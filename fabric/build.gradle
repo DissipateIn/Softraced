@@ -32,3 +32,6 @@ dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
     }
 }
 tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference' }
+
+// The tests are plain main() programs run by 'selfTest' above, not JUnit tests, so Gradle's own 'test' task has nothing to run.
+tasks.named('test') { enabled = false }
