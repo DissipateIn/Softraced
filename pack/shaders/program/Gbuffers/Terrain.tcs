@@ -1,0 +1,88 @@
+#include "/lib/Head/Common.inc"
+
+layout(vertices = 3) out;
+
+in vec4 tint[];
+in vec2 texcoord[];
+in vec3 minecraftPos[];
+in vec3 viewPos[];
+flat in mat3 tbnMatrix[];
+flat in uint materialIDs[];
+in vec2 lightmap[];
+#if defined PARALLAX || ANISOTROPIC_FILTER > 0
+in vec2 tileCoord[];
+flat in vec2 tileOffset[];
+flat in vec2 tileScale[];
+out vec2 tc_tileCoord[];
+flat out vec2 tc_tileOffset[];
+flat out vec2 tc_tileScale[];
+#endif
+
+out vec4 tc_tint[];
+out vec2 tc_texcoord[];
+out vec3 tc_minecraftPos[];
+out vec3 tc_viewPos[];
+flat out mat3 tc_tbnMatrix[];
+flat out uint tc_materialIDs[];
+out vec2 tc_lightmap[];
+
+uniform mat4 gbufferModelViewInverse;
+
+float SnowEdgeLevel(in vec3 pointA, in vec3 pointB) {
+    float distanceToCamera = length((pointA + pointB) * 0.5);
+    float nearFactor = 1.0 - smoothstep(5.0, 18.0, distanceToCamera);
+    return nearFactor <= 0.0 ? 1.0 : mix(2.0, float(SNOW_TESSELLATION), nearFactor);
+}
+
+float BushyEdgeLevel(in vec3 pointA, in vec3 pointB) {
+    float distanceToCamera = length((pointA + pointB) * 0.5);
+    float nearFactor = 1.0 - smoothstep(6.0, 28.0, distanceToCamera);
+    return mix(1.0, float(BUSHY_LEAVES_DETAIL), nearFactor);
+}
+
+void main() {
+    int i = gl_InvocationID;
+    gl_out[gl_InvocationID].gl_Position = gl_in[i].gl_Position;
+    tc_tint[gl_InvocationID] = tint[i];
+    tc_texcoord[gl_InvocationID] = texcoord[i];
+    tc_minecraftPos[gl_InvocationID] = minecraftPos[i];
+    tc_viewPos[gl_InvocationID] = viewPos[i];
+    tc_tbnMatrix[gl_InvocationID] = tbnMatrix[i];
+    tc_materialIDs[gl_InvocationID] = materialIDs[i];
+    tc_lightmap[gl_InvocationID] = lightmap[i];
+#if defined PARALLAX || ANISOTROPIC_FILTER > 0
+    tc_tileCoord[gl_InvocationID] = tileCoord[i];
+    tc_tileOffset[gl_InvocationID] = tileOffset[i];
+    tc_tileScale[gl_InvocationID] = tileScale[i];
+#endif
+    if (i == 0) {
+        float level0 = 1.0;
+        float level1 = 1.0;
+        float level2 = 1.0;
+#ifdef BUSHY_LEAVES
+        if (materialIDs[0] == 7u) {
+            level0 = BushyEdgeLevel(viewPos[1], viewPos[2]);
+            level1 = BushyEdgeLevel(viewPos[2], viewPos[0]);
+            level2 = BushyEdgeLevel(viewPos[0], viewPos[1]);
+        }
+#endif
+#ifdef SNOW_PHYSICS
+        uint id = materialIDs[0];
+        vec3 worldNormal = normalize(mat3(gbufferModelViewInverse) * tbnMatrix[0][2]);
+        bool snowLayer = id == 10u;
+        bool snowSurface = worldNormal.y > 0.92 || abs(worldNormal.y) < 0.08;
+        if (snowLayer && snowSurface) {
+            level0 = SnowEdgeLevel(viewPos[1], viewPos[2]);
+            level1 = SnowEdgeLevel(viewPos[2], viewPos[0]);
+            level2 = SnowEdgeLevel(viewPos[0], viewPos[1]);
+        }
+#endif
+        level0 = clamp(level0, 1.0, 64.0);
+        level1 = clamp(level1, 1.0, 64.0);
+        level2 = clamp(level2, 1.0, 64.0);
+        gl_TessLevelOuter[0] = level0;
+        gl_TessLevelOuter[1] = level1;
+        gl_TessLevelOuter[2] = level2;
+        gl_TessLevelInner[0] = clamp((level0 + level1 + level2) / 3.0, 1.0, 64.0);
+    }
+}

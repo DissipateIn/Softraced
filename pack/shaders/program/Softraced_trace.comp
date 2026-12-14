@@ -1,0 +1,118 @@
+// Softraced pass A: per-pixel ray tracing against the voxel SSBOs uploaded by the Softraced mod.
+//   sr_raw_dir : rgb = noisy direct block light, a = view distance (>0), 0 = sky, -1 = mod inactive
+//   sr_raw_gi  : rgb = noisy one-bounce GI (same alpha convention)
+layout (local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+
+#include "/lib/Head/Common.inc"
+
+#ifdef SR_IN_USE
+
+layout (rgba16f) uniform image2D sr_raw_dir_image;
+layout (rgba16f) uniform image2D sr_raw_gi_image;
+#if defined SR_RESTIR_GI && defined SR_GI_ENABLED
+layout (rgba32f) uniform image2D sr_gres0_a_image;
+layout (rgba32f) uniform image2D sr_gres0_b_image;
+layout (rgba32f) uniform image2D sr_gres1_a_image;
+layout (rgba32f) uniform image2D sr_gres1_b_image;
+#endif
+
+uniform sampler2D depthtex1;
+uniform sampler2D colortex3;
+uniform sampler2D colortex5;
+
+uniform mat4 gbufferProjectionInverse;
+uniform mat4 gbufferModelViewInverse;
+uniform vec3 cameraPosition;
+uniform vec3 worldSunVector;
+uniform vec2 screenSize;
+uniform vec2 taaOffset;
+uniform int frameCounter;
+
+#include "/softraced/sr_lighting.glsl"
+
+vec3 SrDecodeNormal(vec2 e) {
+	vec2 p = e * 2.0 - 1.0;
+	vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
+	if (n.z <= 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
+	return normalize(n);
+}
+
+void main() {
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(px, ivec2(screenSize)))) return;
+
+	if (!srActive()) {                                    // mod not installed / not uploading: let the pack use its fallback lighting
+		imageStore(sr_raw_dir_image, px, vec4(0.0, 0.0, 0.0, -1.0));
+		imageStore(sr_raw_gi_image, px, vec4(0.0, 0.0, 0.0, -1.0));
+		return;
+	}
+
+	float depth = texelFetch(depthtex1, px, 0).x;
+	depth += 0.38 * step(depth, 0.56);                    // undo Derivative's hand depth offset
+	if (depth >= 0.99999) {
+		imageStore(sr_raw_dir_image, px, vec4(0.0));
+		imageStore(sr_raw_gi_image, px, vec4(0.0));
+		return;
+	}
+
+	vec2 uv = (vec2(px) + 0.5) / screenSize;
+	vec3 ndc = vec3(uv, depth) * 2.0 - 1.0;
+	#ifdef TAA_ENABLED
+		ndc.xy -= taaOffset;
+	#endif
+	vec4 v4 = gbufferProjectionInverse * vec4(ndc, 1.0);
+	vec3 viewPos = v4.xyz / v4.w;
+	vec3 scenePos = mat3(gbufferModelViewInverse) * viewPos + gbufferModelViewInverse[3].xyz;
+	vec3 N = normalize(mat3(gbufferModelViewInverse) * SrDecodeNormal(texelFetch(colortex3, px, 0).xy));
+	vec3 local = scenePos + cameraPosition - vec3(srOrigin.xyz);
+
+	srSeed(uvec2(px), uint(frameCounter));
+
+	#ifdef HELD_TORCHLIGHT
+		float handheld = HELDLIGHT_BRIGHTNESS;
+	#else
+		float handheld = 0.0;
+	#endif
+	#ifdef SR_RESTIR
+		vec3 direct = vec3(0.0);                          // ReSTIR passes (deferred4_b / _c) write sr_raw_dir's colour
+	#else
+		vec3 direct = srDirect(local, N, SR_DIRECT_SAMPLES, SR_LIGHT_SCALE, handheld);
+	#endif
+
+	vec3 gi = vec3(0.0);
+	#ifdef SR_GI_ENABLED
+		SrSky sky;
+		sky.sunDir = worldSunVector.y > 0.0 ? worldSunVector : -worldSunVector;   // sun by day, moon by night
+		sky.sunRadiance = 64.0 * SUNLIGHT_INTENSITY * texelFetch(colortex5, ivec2(skyCaptureRes.x, 0), 0).rgb;
+		sky.skyRadiance = 64.0 * SKYLIGHT_INTENSITY * texelFetch(colortex5, ivec2(skyCaptureRes.x, 1), 0).rgb * 0.25;
+		#ifndef IS_OVERWORLD
+			sky.sunRadiance = vec3(0.0);
+			sky.skyRadiance = vec3(0.0);
+		#endif
+		#ifdef SR_RESTIR_GI
+			vec3 gHit, gLo;
+			srGISample(local, N, sky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE, gHit, gLo);
+			gi = gLo;
+			// initial reservoir: M = 1, W = pi / cos  (so that f * W == Lo for the cosine-sampled direction)
+			float gcos = max(dot(N, normalize(gHit - local)), 1e-3);
+			vec4 ga = vec4(gHit, 3.14159265 / gcos), gb = vec4(gLo, 1.0);
+			if ((frameCounter & 1) == 0) { imageStore(sr_gres0_a_image, px, ga); imageStore(sr_gres1_a_image, px, gb); }
+			else { imageStore(sr_gres0_b_image, px, ga); imageStore(sr_gres1_b_image, px, gb); }
+		#else
+			gi = srGI(local, N, sky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE);
+		#endif
+	#endif
+
+	float dist = length(viewPos);
+	#ifdef SR_RESTIR
+		imageStore(sr_raw_dir_image, px, vec4(0.0, 0.0, 0.0, dist));   // alpha marks "surface"; colour filled by the ReSTIR pass
+	#else
+		imageStore(sr_raw_dir_image, px, vec4(direct, dist));
+	#endif
+	imageStore(sr_raw_gi_image, px, vec4(gi, dist));
+}
+
+#else
+void main() {}
+#endif

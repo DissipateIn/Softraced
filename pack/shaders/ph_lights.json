@@ -1,0 +1,407 @@
+{
+  "defines": {
+    "colors": {
+      "strong_white_light": "#ffffff",
+      "medium_white_light": "#ffffff",
+      "weak_white_light": "#ffffff",
+      "ochre_froglight": "#ffa54c",
+      "brewing_stand": "#ffa026",
+      "medium_golden_light": "#ff914c",
+      "weak_golden_light": "#ff914c",
+      "copper_bulbs": "#ff914c",
+      "strong_golden_light": "#ff8c44",
+      "nether_plants": "#ff7f3f",
+      "open_eyeblossom": "#ff7f3f",
+      "medium_orange_light": "#ff7219",
+      "lava": "#ff6019",
+      "redstone_components": "#ff2d19",
+      "redstone_block": "#ff2d19",
+      "verdant_froglight": "#dbff70",
+      "copper_lights": "#a6fec4",
+      "sculk": "#bfffd3",
+      "end_portal_frame": "#bfffd3",
+      "active_sculk_sensor": "#bfffd3",
+      "sea_pickle": "#bfff7f",
+      "pearlescent_froglight": "#bf70ff",
+      "amethyst_cluster": "#bf70ff",
+      "calibrated_sculk_sensor": "#bf70ff",
+      "pink_glow": "#9919ff",
+      "enchanting_table": "#9919ff",
+      "nether_portal": "#9919ff",
+      "soul_lights": "#72baff",
+      "beacon": "#72baff"
+    },
+    "intensities": {
+      "strong_white_light": 257,
+      "medium_white_light": 128,
+      "weak_white_light": 10,
+      "ochre_froglight": 171,
+      "brewing_stand": 86,
+      "medium_golden_light": 171,
+      "weak_golden_light": 128,
+      "bright_golden_light": 257,
+      "copper_bulbs": 171,
+      "strong_golden_light": 300,
+      "nether_plants": 86,
+      "open_eyeblossom": 64,
+      "medium_orange_light": 193,
+      "lava": 150,
+      "redstone_components": 107,
+      "redstone_block": 71,
+      "verdant_froglight": 171,
+      "copper_lights": 83,
+      "sculk": 64,
+      "end_portal_frame": 21,
+      "active_sculk_sensor": 128,
+      "sea_pickle": 21,
+      "pearlescent_froglight": 171,
+      "amethyst_cluster": 86,
+      "calibrated_sculk_sensor": 86,
+      "pink_glow": 53,
+      "enchanting_table": 43,
+      "nether_portal": 257,
+      "soul_lights": 128,
+      "beacon": 300
+    },
+    "radii": {
+      "default": 1.1
+    },
+    "falloffs": {
+      "default": 1
+    }
+  },
+  "lights": {
+    "minecraft": {
+      "radius": "*default",
+      "falloff": "*default",
+      "is_traced": true,
+      "overrides": {
+        "strong_white_light": {
+          "color": "*strong_white_light",
+          "intensity": "*strong_white_light",
+          "blocks": [
+            "minecraft:sea_lantern"
+          ]
+        },
+        "medium_white_light": {
+          "color": "*medium_white_light",
+          "intensity": "*medium_white_light",
+          "blocks": [
+            "minecraft:end_rod"
+          ]
+        },
+        "weak_white_light": {
+          "color": "*weak_white_light",
+          "intensity": "*weak_white_light",
+          "blocks": [
+            "minecraft:glow_lichen"
+          ]
+        },
+        "strong_golden_light": {
+          "color": "*strong_golden_light",
+          "intensity": "*strong_golden_light",
+          "blocks": [
+            "minecraft:glowstone",
+            "minecraft:lantern",
+            "minecraft:redstone_lamp[lit=true]",
+            "minecraft:creaking_heart[active=true]",
+            "minecraft:creaking_heart[creaking_heart_state=dormant]",
+            "minecraft:creaking_heart[creaking_heart_state=awake]"
+          ]
+        },
+        "medium_golden_light": {
+          "color": "*medium_golden_light",
+          "intensity": "*medium_golden_light",
+          "blocks": [
+            "minecraft:torch",
+            "minecraft:wall_torch",
+            "minecraft:campfire[lit=true]",
+            "minecraft:furnace[lit=true]",
+            "minecraft:smoker[lit=true]",
+            "minecraft:blast_furnace[lit=true]",
+            "minecraft:torchflower",
+            "minecraft:potted_torchflower",
+            "minecraft:trial_spawner[ominous=false]"
+          ]
+        },
+        "weak_golden_light": {
+          "color": "*weak_golden_light",
+          "intensity": "*weak_golden_light",
+          "blocks": [
+            "minecraft:cave_vines_plant[berries=true]",
+            "minecraft:cave_vines[berries=true]"
+          ]
+        },
+        "redstone_components": {
+          "color": "*redstone_components",
+          "intensity": "*redstone_components",
+          "blocks": [
+            "minecraft:redstone_torch[lit=true]",
+            "minecraft:redstone_wall_torch[lit=true]",
+            "minecraft:powered_rail[powered=true]",
+            "minecraft:activator_rail[powered=true]",
+            "minecraft:detector_rail[powered=true]",
+            "minecraft:repeater[powered=true]",
+            "minecraft:comparator[powered=true]",
+            "minecraft:observer[powered=true]",
+            "minecraft:redstone_ore[lit=true]",
+            "minecraft:deepslate_redstone_ore[lit=true]"
+          ]
+        },
+        "lava": {
+          "color": "*lava",
+          "intensity": "*lava",
+          "blocks": [
+            "minecraft:lava",
+            "minecraft:flowing_lava",
+            "minecraft:lava_cauldron"
+          ]
+        },
+        "medium_orange_light": {
+          "color": "*medium_orange_light",
+          "intensity": "*medium_orange_light",
+          "blocks": [
+            "minecraft:fire",
+            "minecraft:magma_block",
+            "minecraft:shroomlight"
+          ]
+        },
+        "brewing_stand": {
+          "color": "*brewing_stand",
+          "intensity": "*brewing_stand",
+          "blocks": [
+            "minecraft:brewing_stand"
+          ]
+        },
+        "bright_golden_light": {
+          "color": "*medium_golden_light",
+          "intensity": "*bright_golden_light",
+          "blocks": [
+            "minecraft:jack_o_lantern"
+          ]
+        },
+        "soul_lights": {
+          "color": "*soul_lights",
+          "intensity": "*soul_lights",
+          "blocks": [
+            "minecraft:soul_fire",
+            "minecraft:soul_torch",
+            "minecraft:soul_wall_torch",
+            "minecraft:soul_lantern",
+            "minecraft:soul_campfire[lit=true]"
+          ]
+        },
+        "beacon": {
+          "color": "*beacon",
+          "intensity": "*beacon",
+          "blocks": [
+            "minecraft:beacon"
+          ]
+        },
+        "end_portal_frame": {
+          "color": "*end_portal_frame",
+          "intensity": "*end_portal_frame",
+          "blocks": [
+            "minecraft:end_portal_frame[eye=true]"
+          ]
+        },
+        "sculk": {
+          "color": "*sculk",
+          "intensity": "*sculk",
+          "blocks": [
+            "minecraft:sculk",
+            "minecraft:sculk_vein",
+            "minecraft:sculk_catalyst",
+            "minecraft:sculk_shrieker",
+            "minecraft:sculk_sensor[sculk_sensor_phase=inactive]",
+            "minecraft:sculk_sensor[sculk_sensor_phase=cooldown]",
+            "minecraft:trial_spawner[ominous=true]"
+          ],
+          "overrides": {
+            "sculk_not_traced": {
+              "priority": 100,
+              "is_traced": false,
+              "blocks": [
+                {
+                  "value": "minecraft:sculk_vein",
+                  "priority": 100
+                },
+                {
+                  "value": "minecraft:sculk",
+                  "priority": 100
+                }
+              ]
+            }
+          }
+        },
+        "pink_glow": {
+          "color": "*pink_glow",
+          "intensity": "*pink_glow",
+          "blocks": [
+            "minecraft:spawner",
+            "minecraft:dragon_head",
+            "minecraft:dragon_wall_head",
+            "minecraft:crying_obsidian"
+          ]
+        },
+        "sea_pickle": {
+          "color": "*sea_pickle",
+          "intensity": "*sea_pickle",
+          "blocks": [
+            "minecraft:sea_pickle[waterlogged=true]"
+          ]
+        },
+        "nether_plants": {
+          "color": "*nether_plants",
+          "intensity": "*nether_plants",
+          "blocks": [
+            "minecraft:crimson_fungus",
+            "minecraft:warped_fungus",
+            "minecraft:potted_crimson_fungus",
+            "minecraft:potted_warped_fungus"
+          ]
+        },
+        "candles": {
+          "color": "*medium_golden_light",
+          "intensity": "*medium_golden_light",
+          "blocks": [
+            "minecraft:candle[lit=true]",
+            "minecraft:white_candle[lit=true]",
+            "minecraft:orange_candle[lit=true]",
+            "minecraft:magenta_candle[lit=true]",
+            "minecraft:light_blue_candle[lit=true]",
+            "minecraft:yellow_candle[lit=true]",
+            "minecraft:lime_candle[lit=true]",
+            "minecraft:pink_candle[lit=true]",
+            "minecraft:gray_candle[lit=true]",
+            "minecraft:light_gray_candle[lit=true]",
+            "minecraft:cyan_candle[lit=true]",
+            "minecraft:purple_candle[lit=true]",
+            "minecraft:blue_candle[lit=true]",
+            "minecraft:brown_candle[lit=true]",
+            "minecraft:green_candle[lit=true]",
+            "minecraft:red_candle[lit=true]",
+            "minecraft:black_candle[lit=true]"
+          ]
+        },
+        "ochre_froglight": {
+          "color": "*ochre_froglight",
+          "intensity": "*ochre_froglight",
+          "blocks": [
+            "minecraft:ochre_froglight"
+          ]
+        },
+        "verdant_froglight": {
+          "color": "*verdant_froglight",
+          "intensity": "*verdant_froglight",
+          "blocks": [
+            "minecraft:verdant_froglight"
+          ]
+        },
+        "pearlescent_froglight": {
+          "color": "*pearlescent_froglight",
+          "intensity": "*pearlescent_froglight",
+          "blocks": [
+            "minecraft:pearlescent_froglight"
+          ]
+        },
+        "enchanting_table": {
+          "color": "*enchanting_table",
+          "intensity": "*enchanting_table",
+          "blocks": [
+            "minecraft:enchanting_table"
+          ]
+        },
+        "amethyst_cluster": {
+          "color": "*amethyst_cluster",
+          "intensity": "*amethyst_cluster",
+          "blocks": [
+            "minecraft:small_amethyst_bud",
+            "minecraft:medium_amethyst_bud",
+            "minecraft:large_amethyst_bud",
+            "minecraft:amethyst_cluster"
+          ]
+        },
+        "calibrated_sculk_sensor": {
+          "color": "*calibrated_sculk_sensor",
+          "intensity": "*calibrated_sculk_sensor",
+          "blocks": [
+            "minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive]",
+            "minecraft:calibrated_sculk_sensor[sculk_sensor_phase=cooldown]"
+          ]
+        },
+        "active_sculk_sensor": {
+          "color": "*active_sculk_sensor",
+          "intensity": "*active_sculk_sensor",
+          "blocks": [
+            "minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active]",
+            "minecraft:sculk_sensor[sculk_sensor_phase=active]"
+          ]
+        },
+        "redstone_block": {
+          "color": "*redstone_block",
+          "intensity": "*redstone_block",
+          "blocks": [
+            "minecraft:redstone_block",
+            "minecraft:redstone_wire"
+          ]
+        },
+        "open_eyeblossom": {
+          "color": "*open_eyeblossom",
+          "intensity": "*open_eyeblossom",
+          "blocks": [
+            "minecraft:open_eyeblossom"
+          ]
+        },
+        "copper_lights": {
+          "color": "*copper_lights",
+          "intensity": "*copper_lights",
+          "blocks": [
+            "minecraft:copper_torch",
+            "minecraft:copper_wall_torch",
+            "minecraft:copper_lantern",
+            "minecraft:exposed_copper_lantern",
+            "minecraft:weathered_copper_lantern",
+            "minecraft:oxidized_copper_lantern",
+            "minecraft:waxed_copper_lantern",
+            "minecraft:waxed_exposed_copper_lantern",
+            "minecraft:waxed_weathered_copper_lantern",
+            "minecraft:waxed_oxidized_copper_lantern"
+          ]
+        },
+        "copper_bulbs": {
+          "color": "*copper_bulbs",
+          "intensity": "*copper_bulbs",
+          "blocks": [
+            "minecraft:weathered_copper_bulb[lit=true]",
+            "minecraft:oxidized_copper_bulb[lit=true]",
+            "minecraft:waxed_weathered_copper_bulb[lit=true]",
+            "minecraft:waxed_oxidized_copper_bulb[lit=true]",
+            "minecraft:copper_bulb[lit=true]",
+            "minecraft:exposed_copper_bulb[lit=true]",
+            "minecraft:waxed_copper_bulb[lit=true]",
+            "minecraft:waxed_exposed_copper_bulb[lit=true]"
+          ]
+        },
+        "nether_portal": {
+          "color": "*nether_portal",
+          "intensity": "*nether_portal",
+          "blocks": [
+            "minecraft:nether_portal"
+          ]
+        },
+        "disabled": {
+          "color": "#000000",
+          "intensity": 0,
+          "blocks": [
+            "minecraft:end_portal_frame",
+            "minecraft:respawn_anchor",
+            "minecraft:dragon_egg",
+            "minecraft:vault",
+            { "value": "minecraft:redstone_wire[power=0]", "priority": 100 }
+          ]
+        }
+      }
+    }
+  }
+}

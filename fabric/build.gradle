@@ -1,0 +1,35 @@
+plugins {
+    // Loom 1.19.x is what the Iris 1.12.3 build used. For unobfuscated 26.x versions some Loom releases name the plugin
+    // 'net.fabricmc.fabric-loom' instead - if Gradle cannot find 'fabric-loom', switch the id.
+    id 'fabric-loom' version "${loom_version}"
+    id 'java'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // Minecraft 26.x is unobfuscated: no mappings line.
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    // Compile-time only: Softraced uses Iris' public classes (no mixins), Iris provides them at runtime.
+    compileOnly files("libs/iris-fabric-1.12.3_mc26.3.jar")
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 25 }
+java { withSourcesJar() }
+
+// Plain-main tests (no JUnit): ./gradlew selfTest   (run from the project root: they read packkit/)
+sourceSets { test { java { srcDir 'src/test/java' } } }
+dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
+['CoreSelfTest', 'FeatureSelfTest', 'RestirReference'].each { name ->
+    tasks.register("self${name}", JavaExec) {
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "dev.softraced.core.${name}"
+        workingDir = projectDir
+    }
+}
+tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference' }

@@ -1,0 +1,74 @@
+// Softraced ReSTIR pass 2: spatial reuse over neighbours (normal/distance gated) and final shading with a shadow ray.
+//   writes sr_raw_dir (rgb = direct block light, a = view distance, 0 = sky, -1 = inactive) for the shared filter pass.
+layout (local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+
+#include "/lib/Head/Common.inc"
+
+#if defined SR_IN_USE && defined SR_RESTIR
+
+layout (rgba32f) uniform image2D sr_res_a_image;
+layout (rgba32f) uniform image2D sr_res_b_image;
+layout (rgba16f) uniform image2D sr_raw_dir_image;
+uniform sampler2D depthtex1;
+uniform sampler2D colortex3;
+uniform mat4 gbufferProjectionInverse;
+uniform mat4 gbufferModelViewInverse;
+uniform mat4 gbufferPreviousModelView;
+uniform mat4 gbufferPreviousProjection;
+uniform vec3 cameraPosition;
+uniform vec3 previousCameraPosition;
+uniform vec2 screenSize;
+uniform vec2 taaOffset;
+uniform int frameCounter;
+
+#include "/softraced/sr_restir.glsl"
+#include "/program/Softraced_pixel.inc"
+
+void main() {
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = ivec2(screenSize);
+	if (any(greaterThanEqual(px, size))) return;
+	bool even = (frameCounter & 1) == 0;
+	if (!srActive()) { imageStore(sr_raw_dir_image, px, vec4(0.0, 0.0, 0.0, -1.0)); return; }
+	vec3 local, N; float dist;
+	if (!SrReconstruct(px, local, N, dist)) { imageStore(sr_raw_dir_image, px, vec4(0.0)); return; }
+	srSeed(uvec2(px) + uvec2(5u, 313u), uint(frameCounter));
+	#ifdef HELD_TORCHLIGHT
+		float hs = HELDLIGHT_BRIGHTNESS;
+	#else
+		float hs = 0.0;
+	#endif
+	SrReservoir own = srResLoad(even ? imageLoad(sr_res_a_image, px) : imageLoad(sr_res_b_image, px));
+	SrReservoir r = srResEmpty();
+	srResUpdate(r, int(own.y), srTarget(int(own.y), local, N, hs) * own.W * own.M, own.M);
+	for (int i = 0; i < SR_RESTIR_SPATIAL; i++) {
+		vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * 12.0;
+		ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
+		vec3 l2, N2; float d2;
+		if (!SrReconstruct(q, l2, N2, d2)) continue;
+		if (dot(N, N2) < 0.9 || abs(d2 - dist) > 0.1 * dist + 0.1) continue;
+		SrReservoir nb = srResLoad(even ? imageLoad(sr_res_a_image, q) : imageLoad(sr_res_b_image, q));
+		srResMerge(r, nb, local, N, hs, SR_RESTIR_MCAP);
+	}
+	#if SR_RESTIR_DISOCC > 0
+		// disocclusion repair: pixels with little temporal history (M small) pull extra reservoirs from a wider area
+		if (own.M < 3.0) {
+			for (int i = 0; i < SR_RESTIR_DISOCC; i++) {
+				vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * 32.0;
+				ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
+				vec3 l2, N2; float d2;
+				if (!SrReconstruct(q, l2, N2, d2)) continue;
+				if (dot(N, N2) < 0.85 || abs(d2 - dist) > 0.15 * dist + 0.15) continue;
+				srResMerge(r, srResLoad(even ? imageLoad(sr_res_a_image, q) : imageLoad(sr_res_b_image, q)), local, N, hs, SR_RESTIR_MCAP);
+			}
+		}
+	#endif
+	srResFinish(r, local, N, hs);
+	vec3 direct = srResShade(r, local, N, hs, SR_LIGHT_SCALE);
+	imageStore(sr_raw_dir_image, px, vec4(direct, dist));
+}
+
+#else
+void main() {}
+#endif

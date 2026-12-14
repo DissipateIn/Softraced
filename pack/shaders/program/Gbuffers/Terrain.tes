@@ -1,0 +1,154 @@
+#include "/lib/Head/Common.inc"
+
+layout(triangles, equal_spacing, ccw) in;
+
+uniform mat4 gbufferModelView;
+uniform mat4 gbufferModelViewInverse;
+uniform mat4 gbufferProjection;
+uniform vec3 cameraPosition;
+uniform vec2 taaOffset;
+uniform int frameCounter;
+
+in vec4 tc_tint[];
+in vec2 tc_texcoord[];
+in vec3 tc_minecraftPos[];
+in vec3 tc_viewPos[];
+flat in mat3 tc_tbnMatrix[];
+flat in uint tc_materialIDs[];
+in vec2 tc_lightmap[];
+#if defined PARALLAX || ANISOTROPIC_FILTER > 0
+in vec2 tc_tileCoord[];
+flat in vec2 tc_tileOffset[];
+flat in vec2 tc_tileScale[];
+out vec2 tileCoord;
+flat out vec2 tileOffset;
+flat out vec2 tileScale;
+#endif
+
+out vec4 tint;
+out vec2 texcoord;
+out vec3 minecraftPos;
+out vec3 viewPos;
+flat out mat3 tbnMatrix;
+flat out uint materialIDs;
+out vec2 lightmap;
+out float snowCompression;
+out float snowCoverage;
+
+#include "/lib/Snow/SnowSurface.glsl"
+
+#ifdef BUSHY_LEAVES
+float BushyHash(in vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float BushyNoise(in vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = BushyHash(i);
+    float n100 = BushyHash(i + vec3(1.0, 0.0, 0.0));
+    float n010 = BushyHash(i + vec3(0.0, 1.0, 0.0));
+    float n110 = BushyHash(i + vec3(1.0, 1.0, 0.0));
+    float n001 = BushyHash(i + vec3(0.0, 0.0, 1.0));
+    float n101 = BushyHash(i + vec3(1.0, 0.0, 1.0));
+    float n011 = BushyHash(i + vec3(0.0, 1.0, 1.0));
+    float n111 = BushyHash(i + vec3(1.0, 1.0, 1.0));
+    return mix(mix(mix(n000, n100, f.x), mix(n010, n110, f.x), f.y),
+               mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
+}
+
+vec3 BushyVector(in vec3 p) {
+    return vec3(BushyNoise(p), BushyNoise(p + vec3(17.3, 5.1, 31.7)), BushyNoise(p + vec3(41.9, 23.5, 7.3))) * 2.0 - 1.0;
+}
+#endif
+
+bool PositionLess(in vec3 a, in vec3 b) {
+    if (a.x != b.x) return a.x < b.x;
+    if (a.y != b.y) return a.y < b.y;
+    return a.z < b.z;
+}
+
+vec3 SeamlessPosition(in vec3 a, in vec3 b, in vec3 c, in vec3 bary) {
+    vec3 pA = a;
+    vec3 pB = b;
+    float t;
+    if (bary.z <= 0.0) {
+        t = bary.y;
+    } else if (bary.x <= 0.0) {
+        pA = b;
+        pB = c;
+        t = bary.z;
+    } else if (bary.y <= 0.0) {
+        pA = c;
+        pB = a;
+        t = bary.x;
+    } else {
+        return a * bary.x + b * bary.y + c * bary.z;
+    }
+    if (PositionLess(pB, pA)) {
+        vec3 swapPosition = pA;
+        pA = pB;
+        pB = swapPosition;
+        t = 1.0 - t;
+    }
+    return pA + (pB - pA) * t;
+}
+
+void main() {
+    vec3 bary = gl_TessCoord;
+    vec3 worldPosition = SeamlessPosition(tc_minecraftPos[0], tc_minecraftPos[1], tc_minecraftPos[2], bary);
+    tint = tc_tint[0] * bary.x + tc_tint[1] * bary.y + tc_tint[2] * bary.z;
+    texcoord = tc_texcoord[0] * bary.x + tc_texcoord[1] * bary.y + tc_texcoord[2] * bary.z;
+    lightmap = tc_lightmap[0] * bary.x + tc_lightmap[1] * bary.y + tc_lightmap[2] * bary.z;
+    materialIDs = tc_materialIDs[0];
+    tbnMatrix = tc_tbnMatrix[0];
+    snowCompression = 0.0;
+    snowCoverage = 0.0;
+#if defined PARALLAX || ANISOTROPIC_FILTER > 0
+    tileCoord = tc_tileCoord[0] * bary.x + tc_tileCoord[1] * bary.y + tc_tileCoord[2] * bary.z;
+    tileOffset = tc_tileOffset[0];
+    tileScale = tc_tileScale[0];
+#endif
+#ifdef SNOW_PHYSICS
+    bool snowLayer = materialIDs == 10u;
+    vec3 worldNormal = normalize(mat3(gbufferModelViewInverse) * tc_tbnMatrix[0][2]);
+    float topFace = smoothstep(0.94, 0.995, worldNormal.y);
+    float sideFace = 1.0 - smoothstep(0.06, 0.14, abs(worldNormal.y));
+    if (snowLayer && topFace > 0.001) {
+        snowCompression = SnowCompressionAt(worldPosition);
+        float snowHeight = SnowVolumeHeight(worldPosition, snowCompression);
+        worldPosition.y += snowHeight;
+        snowCoverage = 1.0;
+    } else if (snowLayer && sideFace > 0.001) {
+        float patchBottom = min(tc_minecraftPos[0].y, min(tc_minecraftPos[1].y, tc_minecraftPos[2].y));
+        float patchTop = max(tc_minecraftPos[0].y, max(tc_minecraftPos[1].y, tc_minecraftPos[2].y));
+        float patchHeight = max(patchTop - patchBottom, 0.0001);
+        vec3 snowTopPosition = vec3(worldPosition.x, patchTop, worldPosition.z);
+        float sideCompression = SnowCompressionAt(snowTopPosition);
+        float sideSnowHeight = SnowVolumeHeight(snowTopPosition, sideCompression);
+        float sideTopWeight = clamp((worldPosition.y - patchBottom) / patchHeight, 0.0, 1.0);
+        float sideSnowBand = clamp(0.08 / patchHeight, 0.0, 1.0);
+        snowCoverage = smoothstep(1.0 - sideSnowBand, 1.0, sideTopWeight);
+        worldPosition.y += sideSnowHeight * sideTopWeight;
+    }
+#endif
+#ifdef BUSHY_LEAVES
+    if (materialIDs == 7u) {
+        float bushFade = 1.0 - smoothstep(16.0, 30.0, length((tc_viewPos[0] + tc_viewPos[1] + tc_viewPos[2]) * (1.0 / 3.0)));
+        if (bushFade > 0.0) {
+            vec3 offset = BushyVector(worldPosition * 2.6) * 0.65 + BushyVector(worldPosition * 5.8 + 11.0) * 0.35;
+            worldPosition += offset * (0.3 * BUSHY_LEAVES_INTENSITY * bushFade);
+        }
+    }
+#endif
+    minecraftPos = worldPosition;
+    vec4 viewPosition = gbufferModelView * vec4(worldPosition - cameraPosition, 1.0);
+    viewPos = viewPosition.xyz;
+    gl_Position = gbufferProjection * viewPosition;
+#ifdef TAA_ENABLED
+    gl_Position.xy += taaOffset * gl_Position.w;
+#endif
+}

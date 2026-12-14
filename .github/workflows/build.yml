@@ -1,0 +1,43 @@
+name: Build Softraced (Forge 1.20.1 + Fabric 26.3)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.8 }
+      - name: Build Forge 1.20.1
+        working-directory: forge
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: { name: softraced-forge-1.20.1-jar, path: forge/build/libs/*.jar }
+  fabric:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 9.2.1 }
+      - name: Fetch Iris 1.12.3 (compile-time only, LGPL - not stored in repo)
+        working-directory: fabric
+        run: |
+          mkdir -p libs
+          URL=$(curl -s 'https://api.modrinth.com/v2/project/iris/version?loaders=%5B%22fabric%22%5D' | jq -r '[.[] | select(.version_number | contains("1.12.3"))][0].files[0].url')
+          echo "Iris URL: $URL"
+          curl -sL "$URL" -o libs/iris-fabric-1.12.3_mc26.3.jar
+      - name: Self-tests
+        working-directory: fabric
+        run: gradle selfTest --no-daemon
+        continue-on-error: true
+      - name: Build Fabric 26.3
+        working-directory: fabric
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: { name: softraced-fabric-26.3-jar, path: fabric/build/libs/*.jar }

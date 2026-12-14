@@ -1,0 +1,64 @@
+// Softraced ReSTIR pass 1: initial light candidates + temporal reuse, visibility check, store reservoir of this frame.
+//   sr_res_a/b (rgba32f) ping-pong by frame parity; the current frame writes the parity that matches frameCounter & 1.
+layout (local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+
+#include "/lib/Head/Common.inc"
+
+#if defined SR_IN_USE && defined SR_RESTIR
+
+layout (rgba32f) uniform image2D sr_res_a_image;
+layout (rgba32f) uniform image2D sr_res_b_image;
+uniform sampler2D depthtex1;
+uniform sampler2D colortex3;
+uniform mat4 gbufferProjectionInverse;
+uniform mat4 gbufferModelViewInverse;
+uniform mat4 gbufferPreviousModelView;
+uniform mat4 gbufferPreviousProjection;
+uniform vec3 cameraPosition;
+uniform vec3 previousCameraPosition;
+uniform vec2 screenSize;
+uniform vec2 taaOffset;
+uniform int frameCounter;
+
+#include "/softraced/sr_restir.glsl"
+#include "/program/Softraced_pixel.inc"
+
+void main() {
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(px, ivec2(screenSize)))) return;
+	bool even = (frameCounter & 1) == 0;
+	SrReservoir r = srResEmpty();
+	vec3 local, N; float dist;
+	if (srActive() && SrReconstruct(px, local, N, dist)) {
+		srSeed(uvec2(px) + uvec2(17u, 91u), uint(frameCounter));
+		#ifdef HELD_TORCHLIGHT
+			float hs = HELDLIGHT_BRIGHTNESS;
+		#else
+			float hs = 0.0;
+		#endif
+		r = srResInitial(local, N, SR_RESTIR_CANDIDATES, hs);
+		if (srResVisible(r, local, N) < 0.5) r.W = 0.0;           // occluded sample: keep M, drop its contribution
+
+		// temporal reuse: reproject to last frame, reuse its reservoir (light slots are stable between frames)
+		vec3 worldPos = local + vec3(srOrigin.xyz);
+		vec3 prevView = mat3(gbufferPreviousModelView) * (worldPos - previousCameraPosition) + gbufferPreviousModelView[3].xyz;
+		vec4 prevClip = gbufferPreviousProjection * vec4(prevView, 1.0);
+		vec2 prevUv = prevClip.xy / prevClip.w * 0.5 + 0.5;
+		if (prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
+			ivec2 pq = ivec2(prevUv * screenSize);
+			SrReservoir prev = srResLoad(even ? imageLoad(sr_res_b_image, pq) : imageLoad(sr_res_a_image, pq));
+			SrReservoir m = srResEmpty();
+			srResUpdate(m, int(r.y), srTarget(int(r.y), local, N, hs) * r.W * r.M, r.M);
+			srResMerge(m, prev, local, N, hs, SR_RESTIR_MCAP);
+			srResFinish(m, local, N, hs);
+			if (m.y >= 0.0) r = m;
+		}
+	}
+	vec4 o = srResStore(r);
+	if (even) imageStore(sr_res_a_image, px, o); else imageStore(sr_res_b_image, px, o);
+}
+
+#else
+void main() {}
+#endif

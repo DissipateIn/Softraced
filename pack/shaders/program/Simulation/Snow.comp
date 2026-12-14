@@ -1,0 +1,141 @@
+#include "/Settings.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+const ivec3 workGroups = ivec3(128, 128, 1);
+const ivec2 simulationSize = ivec2(1024, 1024);
+
+layout(rg16f) uniform image2D snowStateA;
+layout(rg16f) uniform image2D snowStateB;
+layout(rgba32f) uniform image2D playerMotionStateA;
+layout(rgba32f) uniform image2D playerMotionStateB;
+
+uniform vec3 eyePosition;
+uniform vec3 playerLookVector;
+uniform float frameTime;
+uniform int frameCounter;
+uniform bool is_sneaking;
+uniform bool is_on_ground;
+
+vec2 ReadSnowState(in vec2 position, in bool readA) {
+    vec2 basePosition = floor(position);
+    vec2 blend = fract(position);
+    ivec2 baseCoord = ivec2(basePosition);
+    ivec2 p00 = clamp(baseCoord, ivec2(0), simulationSize - 1);
+    ivec2 p10 = clamp(baseCoord + ivec2(1, 0), ivec2(0), simulationSize - 1);
+    ivec2 p01 = clamp(baseCoord + ivec2(0, 1), ivec2(0), simulationSize - 1);
+    ivec2 p11 = clamp(baseCoord + ivec2(1, 1), ivec2(0), simulationSize - 1);
+    vec2 a = readA ? imageLoad(snowStateA, p00).rg : imageLoad(snowStateB, p00).rg;
+    vec2 b = readA ? imageLoad(snowStateA, p10).rg : imageLoad(snowStateB, p10).rg;
+    vec2 c = readA ? imageLoad(snowStateA, p01).rg : imageLoad(snowStateB, p01).rg;
+    vec2 d = readA ? imageLoad(snowStateA, p11).rg : imageLoad(snowStateB, p11).rg;
+    return mix(mix(a, b, blend.x), mix(c, d, blend.x), blend.y);
+}
+
+float FootprintShape(in vec2 point, in vec2 forward) {
+    vec2 side = vec2(-forward.y, forward.x);
+    float along = dot(point, forward);
+    float across = dot(point, side);
+    float sole = exp(-pow(along / 0.145, 4.0) - pow(across / 0.085, 4.0));
+    float toe = exp(-pow((along - 0.071) / 0.047, 2.0) - pow(across / 0.060, 2.0));
+    float heel = exp(-pow((along + 0.083) / 0.046, 2.0) - pow(across / 0.055, 2.0));
+    return clamp(max(sole, max(toe * 0.82, heel * 0.64)), 0.0, 1.0);
+}
+
+void main() {
+    ivec2 coord = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(coord, simulationSize))) return;
+
+    float dt = min(clamp(frameTime, 0.001, 0.05), 0.025);
+    bool readA = (frameCounter & 1) == 0;
+    vec4 previousMotionState = readA ? imageLoad(playerMotionStateA, ivec2(0)) : imageLoad(playerMotionStateB, ivec2(0));
+    bool motionStateValid = previousMotionState.w >= 0.0 && previousMotionState.w < 2.0;
+    vec3 previousEyePosition = motionStateValid ? previousMotionState.xyz : eyePosition;
+    vec2 movement = eyePosition.xz - previousEyePosition.xz;
+    float movementDistance = length(movement);
+    bool teleported = !motionStateValid || movementDistance > 8.0 || abs(eyePosition.y - previousEyePosition.y) > 8.0;
+    if (teleported) movement = vec2(0.0);
+    if (teleported) movementDistance = 0.0;
+    float playerSpeed = movementDistance / max(frameTime, 0.001);
+    vec2 facingVector = playerLookVector.xz;
+    vec2 lookDirection = dot(facingVector, facingVector) > 1e-5 ? normalize(facingVector) : vec2(0.0, 1.0);
+    vec2 travelDirection = movementDistance > 0.001 ? movement / movementDistance : lookDirection;
+    vec2 side = vec2(-travelDirection.y, travelDirection.x);
+
+    float snowWorldSize = 104.0;
+    float snowTexelsPerBlock = float(simulationSize.x) / snowWorldSize;
+    vec2 currentSnowCenter = floor(eyePosition.xz * snowTexelsPerBlock + 0.5) / snowTexelsPerBlock;
+    vec2 previousSnowCenter = floor(previousEyePosition.xz * snowTexelsPerBlock + 0.5) / snowTexelsPerBlock;
+    vec2 snowShift = round((currentSnowCenter - previousSnowCenter) * snowTexelsPerBlock);
+    vec2 snowSourcePosition = vec2(coord) + snowShift;
+    bool snowSourceValid = !teleported && all(greaterThanEqual(snowSourcePosition, vec2(1.0))) && all(lessThan(snowSourcePosition, vec2(simulationSize - 1)));
+    vec2 snowLocalPosition = (vec2(coord) + 0.5 - float(simulationSize.x) * 0.5) * (snowWorldSize / float(simulationSize.x));
+    vec2 snowPlayerOffset = eyePosition.xz - currentSnowCenter;
+
+#ifdef SNOW_PHYSICS
+    vec2 snowState = snowSourceValid ? ReadSnowState(snowSourcePosition, readA) : vec2(0.0);
+    float compression = snowState.x;
+    float storedGroundHeight = snowState.y + previousEyePosition.y - eyePosition.y;
+    const float footstepDistance = 0.46;
+    float oldStrideState = motionStateValid ? clamp(previousMotionState.w, 0.0, 1.9999) : 0.0;
+    float oldFootParity = mod(floor(oldStrideState), 2.0);
+    float oldStridePhase = fract(oldStrideState) * footstepDistance;
+    float groundedDistance = is_on_ground ? movementDistance : 0.0;
+    float accumulatedDistance = oldStridePhase + groundedDistance;
+    int stepCount = min(int(floor(accumulatedDistance / footstepDistance)), 4);
+    float newStridePhase = mod(accumulatedDistance, footstepDistance);
+    float newFootParity = mod(oldFootParity + float(stepCount), 2.0);
+    float newStrideState = newFootParity + newStridePhase / footstepDistance;
+    float footSpacing = is_sneaking ? 0.105 : 0.13;
+    float playerFootOffset = is_sneaking ? 1.27 : 1.62;
+    float groundHeight = -playerFootOffset;
+#if SNOW_STYLE == 1
+    if (is_on_ground && movementDistance > 0.001) {
+        for (int stepIndex = 0; stepIndex < 4; ++stepIndex) {
+            if (stepIndex < stepCount) {
+                float distanceAlongStep = footstepDistance - oldStridePhase + float(stepIndex) * footstepDistance;
+                vec2 stepPosition = previousEyePosition.xz - currentSnowCenter + travelDirection * distanceAlongStep;
+                float footParity = mod(oldFootParity + float(stepIndex), 2.0);
+                float lateralOffset = (footParity < 1.0 ? -1.0 : 1.0) * footSpacing;
+                stepPosition += side * lateralOffset;
+                float stamp = FootprintShape(snowLocalPosition - stepPosition, travelDirection);
+                compression = max(compression, stamp);
+                if (stamp > 0.001) storedGroundHeight = groundHeight;
+            }
+        }
+    }
+    if (is_on_ground && movementDistance < 0.015) {
+        vec2 restingLeft = snowPlayerOffset + side * -footSpacing + travelDirection * 0.035;
+        vec2 restingRight = snowPlayerOffset + side * footSpacing + travelDirection * 0.035;
+        float restingStamp = max(FootprintShape(snowLocalPosition - restingLeft, travelDirection), FootprintShape(snowLocalPosition - restingRight, travelDirection));
+        compression += restingStamp * (1.0 - compression) * (1.0 - exp(-dt * 1.8));
+        if (restingStamp > 0.08) storedGroundHeight = groundHeight;
+    }
+#else
+    vec2 previousPlayerOffset = previousEyePosition.xz - currentSnowCenter;
+    vec2 playerSegment = snowPlayerOffset - previousPlayerOffset;
+    float segmentLengthSquared = dot(playerSegment, playerSegment);
+    float pathPosition = segmentLengthSquared > 1e-5 ? clamp(dot(snowLocalPosition - previousPlayerOffset, playerSegment) / segmentLengthSquared, 0.0, 1.0) : 1.0;
+    vec2 closestPathPoint = previousPlayerOffset + playerSegment * pathPosition;
+    float distanceToPath = length(snowLocalPosition - closestPathPoint);
+    float displacementHalfWidth = max(SNOW_DISPLACEMENT_WIDTH * 0.5, 0.01);
+    float wideStamp = 1.0 - smoothstep(displacementHalfWidth * 0.62, displacementHalfWidth, distanceToPath);
+    if (is_on_ground) {
+        compression = max(compression, wideStamp);
+        if (wideStamp > 0.001) storedGroundHeight = groundHeight;
+    }
+#endif
+    compression = clamp(compression, 0.0, 1.0);
+    if (compression < 0.001) storedGroundHeight = 0.0;
+    if (readA) imageStore(snowStateB, coord, vec4(compression, storedGroundHeight, 0.0, 0.0));
+    else imageStore(snowStateA, coord, vec4(compression, storedGroundHeight, 0.0, 0.0));
+    if (all(equal(coord, ivec2(0)))) {
+        if (readA) imageStore(playerMotionStateB, ivec2(0), vec4(eyePosition, teleported ? 0.0 : newStrideState));
+        else imageStore(playerMotionStateA, ivec2(0), vec4(eyePosition, teleported ? 0.0 : newStrideState));
+    }
+#else
+    if (all(equal(coord, ivec2(0)))) {
+        if (readA) imageStore(playerMotionStateB, ivec2(0), vec4(eyePosition, teleported ? 0.0 : previousMotionState.w));
+        else imageStore(playerMotionStateA, ivec2(0), vec4(eyePosition, teleported ? 0.0 : previousMotionState.w));
+    }
+#endif
+}

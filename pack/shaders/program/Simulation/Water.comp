@@ -1,0 +1,125 @@
+layout (local_size_x = 8, local_size_y = 8) in;
+const ivec3 workGroups = ivec3(64, 64, 1);
+
+layout (rg16f) uniform image2D waterStateA;
+layout (rg16f) uniform image2D waterStateB;
+
+#include "/lib/Head/Common.inc"
+#include "/lib/Head/Uniforms.inc"
+
+uniform vec3 eyePosition;
+
+#define WATER_MAP_SIZE 512
+#define WATER_MAP_RES 8.0
+
+vec3 ScreenToWorld(in vec2 uv, in float depth) {
+	vec3 ndc = vec3(uv, depth) * 2.0 - 1.0;
+	#ifdef TAA_ENABLED
+		ndc.xy -= taaOffset;
+	#endif
+	vec4 viewPos = gbufferProjectionInverse * vec4(ndc, 1.0);
+	viewPos.xyz /= viewPos.w;
+	return mat3(gbufferModelViewInverse) * viewPos.xyz + gbufferModelViewInverse[3].xyz + cameraPosition;
+}
+
+bool PlayerTouchesWater(in vec3 feet) {
+	if (isEyeInWater == 1) return true;
+
+	vec2 jitter = vec2(fract(float(frameCounter) * 0.6180339), fract(float(frameCounter) * 0.7548777));
+
+	for (int j = 0; j < 8; ++j) {
+		for (int i = 0; i < 12; ++i) {
+			vec2 uv = (vec2(float(i), float(j)) + jitter) / vec2(12.0, 8.0);
+			ivec2 texel = ivec2(uv * screenSize);
+
+			float depth = texelFetch(depthtex0, texel, 0).x;
+			if (depth >= 1.0) continue;
+			if (int(texelFetch(colortex7, texel, 0).z * 255.0) != 17) continue;
+
+			vec3 worldPos = ScreenToWorld(uv, depth);
+			if (length(worldPos.xz - feet.xz) > 1.4) continue;
+			if (worldPos.y > feet.y - 0.3 && worldPos.y < feet.y + 1.9) return true;
+		}
+	}
+
+	return false;
+}
+
+vec2 LoadState(in ivec2 texel, in bool readFromA) {
+	vec2 data = readFromA ? imageLoad(waterStateA, texel).rg : imageLoad(waterStateB, texel).rg;
+	if (any(isnan(data)) || any(isinf(data))) return vec2(0.0);
+	return clamp(data, -2.0, 2.0);
+}
+
+float WaterNeighbour(in ivec2 texel, in ivec2 offset, in ivec2 cell, in ivec2 lo, in ivec2 prevLo, in bool readFromA, in float fallback) {
+	ivec2 neighbourCell = cell + offset;
+	if (any(lessThan(neighbourCell, lo)) || any(greaterThanEqual(neighbourCell, lo + WATER_MAP_SIZE))) return fallback;
+
+	ivec2 neighbourTexel = (texel + offset) & (WATER_MAP_SIZE - 1);
+	ivec2 neighbourPrev = prevLo + ((neighbourTexel - prevLo) & (WATER_MAP_SIZE - 1));
+	if (any(notEqual(neighbourCell, neighbourPrev))) return fallback;
+
+	return LoadState(neighbourTexel, readFromA).x;
+}
+
+void main() {
+	ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(texel, ivec2(WATER_MAP_SIZE)))) return;
+
+	bool writeToA = (frameCounter & 1) == 0;
+	bool readFromA = !writeToA;
+
+	ivec2 lo = ivec2(floor(cameraPosition.xz * WATER_MAP_RES)) - WATER_MAP_SIZE / 2;
+	ivec2 prevLo = ivec2(floor(previousCameraPosition.xz * WATER_MAP_RES)) - WATER_MAP_SIZE / 2;
+	ivec2 cell = lo + ((texel - lo) & (WATER_MAP_SIZE - 1));
+	ivec2 prevCell = prevLo + ((texel - prevLo) & (WATER_MAP_SIZE - 1));
+
+	vec2 state = vec2(0.0);
+	if (all(equal(cell, prevCell))) state = LoadState(texel, readFromA);
+
+	float height = state.x;
+	float momentum = state.y;
+
+	float dt = clamp(frameTime, 0.001, 0.05);
+	vec3 delta = cameraPosition - previousCameraPosition;
+	if (length(delta) > 6.0) delta = vec3(0.0);
+	vec3 velocity = delta / dt;
+
+	vec3 feet = vec3(eyePosition.x, eyePosition.y - 1.62, eyePosition.z);
+	vec2 cellPos = (vec2(cell) + 0.5) / WATER_MAP_RES;
+
+	float hL = WaterNeighbour(texel, ivec2(-1, 0), cell, lo, prevLo, readFromA, height);
+	float hR = WaterNeighbour(texel, ivec2( 1, 0), cell, lo, prevLo, readFromA, height);
+	float hD = WaterNeighbour(texel, ivec2(0, -1), cell, lo, prevLo, readFromA, height);
+	float hU = WaterNeighbour(texel, ivec2(0,  1), cell, lo, prevLo, readFromA, height);
+
+	float rippleSpeed = 3.0 * WATER_RIPPLE_SPEED;
+	float damping = clamp(1.0 - 0.1 / WATER_WAVE_MOMENTUM, 0.0, 0.999);
+
+	float courant = clamp(sqr(rippleSpeed * WATER_MAP_RES * dt), 0.0, 0.45);
+	float average = (hL + hR + hD + hU) * 0.25;
+
+	float previousHeight = height;
+	momentum += 4.0 * courant * (average - height);
+	momentum *= pow(damping, dt * 60.0);
+	momentum = clamp(momentum, -0.5, 0.5);
+	height += momentum;
+	height += (average - previousHeight) * clamp(0.08 * dt * 60.0, 0.0, 0.25);
+	height *= pow(0.9975, dt * 60.0);
+
+		vec2 toFeet = cellPos - feet.xz;
+		float playerWeight = exp(-dot(toFeet, toFeet) / 0.25);
+		if (playerWeight > 0.02) {
+			if (PlayerTouchesWater(feet)) {
+				float speed = length(velocity.xz);
+				float amplitude = clamp(speed * 0.012 + abs(velocity.y) * 0.02, 0.0, 0.12) * WATER_PLAYER_STRENGTH * clamp(dt * 60.0, 0.0, 2.0);
+				momentum -= playerWeight * amplitude;
+				height -= playerWeight * 0.012 * WATER_PLAYER_STRENGTH * saturate(speed * 0.5);
+			}
+		}
+
+
+	vec4 result = vec4(clamp(height, -2.0, 2.0), clamp(momentum, -2.0, 2.0), 0.0, 0.0);
+	if (writeToA) imageStore(waterStateA, texel, result);
+	else imageStore(waterStateB, texel, result);
+}
