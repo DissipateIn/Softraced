@@ -39,5 +39,17 @@ jobs:
       - name: Build Fabric 26.3
         working-directory: fabric
         run: gradle build --no-daemon
+      - name: Inspect Minecraft API (diagnostic)
+        if: always()
+        run: |
+          for j in $(find ~/.gradle -name '*.jar' | grep -i 'minecraft' | head -40); do
+            if unzip -l "$j" 2>/dev/null | grep -q 'net/minecraft/client/Minecraft.class'; then
+              echo "MC JAR: $j"
+              javap -cp "$j" -public net.minecraft.client.Minecraft | grep -i 'screen\|window\|keyboard\|mouse' | head -40
+              unzip -l "$j" | grep -i '/Window.class\|/Screen.class\|InputConstants\|KeyMapping.class' | head
+              break
+            fi
+          done
+          echo "--- lwjgl jars"; find ~/.gradle -iname 'lwjgl*' -name '*.jar' | sed 's#.*/##' | sort -u | head -40
       - uses: actions/upload-artifact@v4
         with: { name: softraced-fabric-26.3-jar, path: fabric/build/libs/*.jar }
