@@ -1,7 +1,6 @@
 plugins {
-    // Loom 1.19.x is what the Iris 1.12.3 build used. For unobfuscated 26.x versions some Loom releases name the plugin
-    // 'net.fabricmc.fabric-loom' instead - if Gradle cannot find 'fabric-loom', switch the id.
-    id 'fabric-loom' version "${loom_version}"
+    // Minecraft 26.x is unobfuscated: Loom's non-remapping plugin id is 'net.fabricmc.fabric-loom' (the old 'fabric-loom' id needs mappings).
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'java'
 }
 
