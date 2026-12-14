@@ -39,12 +39,5 @@ jobs:
       - name: Build Fabric 26.3
         working-directory: fabric
         run: gradle build --no-daemon
-      - name: Inspect Minecraft API (diagnostic)
-        if: always()
-        run: |
-          J=/home/runner/.gradle/caches/fabric-loom/26.3/minecraft-client.jar
-          echo "=== InputConstants methods"; javap -cp "$J" -public com.mojang.blaze3d.platform.InputConstants | grep -v 'static final int' | head -40
-          echo "=== Screen core"; javap -cp "$J" -public net.minecraft.client.gui.screens.Screen | grep -i 'init\|onClose\|rebuild\|addRenderable\|<init>\|minecraft' | head
-          echo "=== KeyboardHandler"; javap -cp "$J" -public net.minecraft.client.KeyboardHandler | head -20
       - uses: actions/upload-artifact@v4
         with: { name: softraced-fabric-26.3-jar, path: fabric/build/libs/*.jar }

@@ -53,5 +53,5 @@ public final class SettingsScreen extends Screen {
     }
 
     @Override
-    public void onClose() { this.minecraft.setScreen(parent); }
+    public void onClose() { this.minecraft.setScreenAndShow(parent); }
 }
