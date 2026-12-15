@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ['v*']
 jobs:
   forge:
     runs-on: ubuntu-latest
@@ -66,19 +65,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: softraced-fabric-26.3-jar, path: fabric/build/libs/*.jar }
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Publishes a GitHub release (tag v<mod_version>) with the three jars once per version number; later pushes with the same version skip it.
+    if: github.ref == 'refs/heads/main'
     needs: [forge, neoforge, fabric]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: dist }
       - name: Create release with all three jars
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VER=$(grep '^mod_version=' fabric/gradle.properties | cut -d= -f2)
+          TAG="v$VER"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then echo "Release $TAG already exists"; exit 0; fi
           mkdir out
           for f in dist/*/*.jar; do case "$f" in *-sources.jar|*-dev.jar) ;; *) cp "$f" out/ ;; esac; done
           ls -l out
-          gh release create "${{ github.ref_name }}" out/*.jar --repo "${{ github.repository }}" --title "Softraced ${{ github.ref_name }}" --notes "Forge 1.20.1, NeoForge 1.21.1 and Fabric 26.3 builds. Download the jar for your loader, put it in your mods folder. Not tested in-game yet."
+          gh release create "$TAG" out/*.jar --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Softraced $VER" --notes "Forge 1.20.1, NeoForge 1.21.1 and Fabric 26.3 builds. Download the jar for your loader and put it in your mods folder. Not tested in-game yet."
