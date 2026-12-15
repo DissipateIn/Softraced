@@ -417,6 +417,21 @@ public final class FeatureSelfTest {
         wk2.start(() -> emt.tick(wmt, pvmt));
         Thread.sleep(300); wk2.stop();
         wk2.lock(); try { check(emt.grid.kindAt(120, 1, 120) == VoxelGrid.OPAQUE, "world scanned on the worker thread is visible afterwards"); } finally { wk2.unlock(); }
+
+        // ---- 0.9.2: undefined emitters get a texture-coloured light ----
+        float[] blueC = SrEngine.emitterColour(new BlockData("mod:glow", null, 12, false, true, false, 0x808080, null, new int[]{0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF}));
+        check(blueC[2] == 1f && blueC[0] < 0.4f, "emitter colour follows the block's texture (blue: " + blueC[0] + "," + blueC[1] + "," + blueC[2] + ")");
+        float[] unk = SrEngine.emitterColour(new BlockData("mod:x", null, 12, false, true, false, -1, null));
+        check(unk[0] == 1f && unk[2] < 0.5f, "unknown emitter colour falls back to warm orange");
+        FakeWorld wfl = new FakeWorld();
+        wfl.defs.put("mod:glow_lamp", new BlockData("mod:glow_lamp", null, 12, false, true, false, 0x808080, null, new int[]{0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF}));
+        wfl.put(120, 5, 120, "mod:glow_lamp");
+        SrEngine efl = new SrEngine(); efl.config.scanColumnsPerTick = 2000;
+        efl.loadPack("{\"defines\":{},\"lights\":{\"minecraft\":{\"overrides\":{\"t\":{\"intensity\":100,\"blocks\":[\"minecraft:torch\"]}}}}}", null, null);
+        for (int i = 0; i < 3; i++) efl.tick(wfl, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
+        boolean blueLight = false;
+        for (var sl : efl.scene.slots) if (sl != null && sl.b() > sl.r() * 2) blueLight = true;
+        check(blueLight, "modded emitter without definition still lights the scene in its own colour");
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         if (fails > 0) System.exit(1);
     }

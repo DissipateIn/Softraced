@@ -47,3 +47,6 @@ To make another pack compatible: add the five `#define SR_MOD_*` lines from this
 ## 0.9.1
 - **Multi-threading** (setting "Multi-threading", `multiThread` in `config/softraced.json`, on by default): world scanning, light selection and GPU data packing run on a background thread; only the OpenGL upload stays on the game thread.
 - Pack: the history images are merged (ping-pong halves side by side) so the pack needs 8 images instead of 14. Old Oculus/Iris builds allow only 16 images per pack.
+
+## 0.9.2
+- Emitters without a light definition (modded lights, unlisted blocks) now cast a light coloured from their own texture instead of staying dark; the pack replaces the lightmap block light by the traced one, so undefined emitters used to vanish.

@@ -252,6 +252,26 @@ public final class SrEngine {
             Map.entry("brown", new float[]{.45f, .3f, .15f}), Map.entry("green", new float[]{.25f, .45f, .15f}), Map.entry("red", new float[]{.8f, .15f, .15f}),
             Map.entry("black", new float[]{.08f, .08f, .08f}));
 
+    /**
+     * Light colour (sRGB 0..1, brightest channel = 1) of an emitter that has no light definition: average of its texture face colours
+     * (or the map colour), saturation boosted a little so glowing blocks keep their hue; orange when nothing is known.
+     */
+    static float[] emitterColour(BlockData d) {
+        double r = 0, g = 0, b = 0; int n = 0;
+        int[] fc = d.faceColors();
+        if (fc != null && fc.length == 6) for (int c : fc) { r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; n++; }
+        else if (d.mapColor() >= 0) { r = (d.mapColor() >> 16) & 255; g = (d.mapColor() >> 8) & 255; b = d.mapColor() & 255; n = 1; }
+        if (n == 0) return new float[]{1f, 0.57f, 0.3f};
+        float fr = (float) (r / n / 255.0), fg = (float) (g / n / 255.0), fb = (float) (b / n / 255.0);
+        float m = Math.max(fr, Math.max(fg, fb));
+        if (m < 0.02f) return new float[]{1f, 0.57f, 0.3f};
+        fr /= m; fg /= m; fb /= m;
+        float lum = 0.3f * fr + 0.59f * fg + 0.11f * fb;
+        fr = Math.max(0f, lum + (fr - lum) * 1.25f); fg = Math.max(0f, lum + (fg - lum) * 1.25f); fb = Math.max(0f, lum + (fb - lum) * 1.25f);
+        m = Math.max(fr, Math.max(fg, fb));
+        return new float[]{fr / m, fg / m, fb / m};
+    }
+
     private Info classify(BlockData d) {
         if (d.air()) return new Info(0, VoxelGrid.AIR, null);
         String path = d.key().substring(d.key().indexOf(':') + 1);
@@ -268,8 +288,12 @@ public final class SrEngine {
             var l = lightDefs.lookup(d.key(), d.stateKey());
             if (l != null) light = new SceneState.LightRec(0, 0, 0, 0, l.radius(), l.r(), l.g(), l.b(), l.intensity(), false, l.traced());
         }
-        if (light == null && lightDefs == null && d.emission() >= 4)
-            light = new SceneState.LightRec(0, 0, 0, 0, 1.0f, 1f, 0.57f, 0.3f, d.emission() * d.emission() * 0.87f, false, true);
+        // Emitters without a definition (modded lights, unlisted blocks): coloured from the block's own texture colours instead of
+        // staying dark (the pack replaces the lightmap block light by the traced one) or turning orange.
+        if (light == null && d.emission() >= (lightDefs == null ? 4 : 1)) {
+            float[] ec = emitterColour(d);
+            light = new SceneState.LightRec(0, 0, 0, 0, 1.0f, ec[0], ec[1], ec[2], d.emission() * d.emission() * 0.87f, false, true);
+        }
 
         // colour
         float r = .5f, g = .5f, b = .5f, opacity = 1f;
