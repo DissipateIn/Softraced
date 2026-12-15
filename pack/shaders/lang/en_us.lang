@@ -563,6 +563,10 @@ option.SR_MOD_LIGHTS_PER_CHUNK=Lights Per Chunk
 option.SR_MOD_LIGHTS_PER_CHUNK.comment=Traced lights kept per 16x16 chunk.
 option.SR_MOD_HANDHELD_LIGHTS=Handheld Lights
 option.SR_MOD_HANDHELD_LIGHTS.comment=Light from held torches, lanterns and other light-emitting blocks.
+option.SR_MOD_FOLIAGE_TINT=Grass/Leaf Tint
+option.SR_MOD_FOLIAGE_TINT.comment=Softraced mod: green tint on grass and leaves in bounced light (fixed plains-like colour, not the real biome colour).
+option.SR_MOD_TEXTURE_COLORS=Texture Colours And Materials
+option.SR_MOD_TEXTURE_COLORS.comment=Softraced mod: per-face colours and roughness/metal data from your resource pack's block textures (LabPBR _s textures). Run /softraced reload after changing resource packs.
 option.SR_MOD_BLOCK_UPDATE_SPEED=Block Update Speed
 option.SR_MOD_BLOCK_UPDATE_SPEED.comment=Brick columns rescanned per tick. Higher = block changes show sooner, more CPU.
 option.SR_RESTIR_GI_SPATIAL=ReSTIR GI Spatial Reuse

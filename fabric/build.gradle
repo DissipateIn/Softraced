@@ -16,6 +16,8 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     // Compile-time only: Softraced uses Iris' public classes (no mixins), Iris provides them at runtime.
     compileOnly files("libs/iris-fabric-1.12.3_mc26.3.jar")
+    // Mod Menu API (optional at runtime: the "modmenu" entrypoint is only loaded when Mod Menu is installed)
+    compileOnly files("libs/modmenu-21.0.3.jar")
 }
 
 tasks.withType(JavaCompile).configureEach { options.release = 25 }

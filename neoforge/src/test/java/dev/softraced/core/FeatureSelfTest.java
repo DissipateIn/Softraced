@@ -1,0 +1,355 @@
+package dev.softraced.core;
+
+import java.io.StringReader;
+import java.util.*;
+
+/** Tests for the "Photonics parity" features: 3D shapes, config, light limit, slots, .vox, engine. Run: java dev.softraced.core.FeatureSelfTest */
+public final class FeatureSelfTest {
+    static int fails;
+    static void check(boolean c, String w) { if (!c) { fails++; System.out.println("FAIL: " + w); } else System.out.println("ok:   " + w); }
+
+    /** Fake world: floor of stone at y=0, a slab, a stair, a glowstone-ish light, a red glass pane column. */
+    static class FakeWorld implements WorldView {
+        final Map<Long, String> blocks = new HashMap<>();
+        final Map<String, BlockData> defs = new HashMap<>();
+        FakeWorld() {
+            defs.put("minecraft:air", BlockData.airBlock());
+            defs.put("minecraft:stone", new BlockData("minecraft:stone", null, 0, false, true, false, 0x7d7d7d, null));
+            defs.put("minecraft:oak_slab", new BlockData("minecraft:oak_slab", null, 0, false, false, false, 0xa0824b, List.of(new double[]{0, 0, 0, 1, .5, 1})));
+            defs.put("minecraft:red_stained_glass", new BlockData("minecraft:red_stained_glass", null, 0, false, false, false, 0xff0000, null));
+            defs.put("minecraft:glowstone", new BlockData("minecraft:glowstone", null, 15, false, true, false, 0xffd890, null));
+            defs.put("minecraft:torch", new BlockData("minecraft:torch", null, 14, false, false, false, -1, null));
+            defs.put("minecraft:water", new BlockData("minecraft:water", null, 0, false, false, true, 0x3f76e4, null));
+        }
+        static long k(int x, int y, int z) { return ((long) (x & 0xFFFFF) << 40) ^ ((long) (y & 0xFFFFF) << 20) ^ (z & 0xFFFFF); }
+        void put(int x, int y, int z, String b) { blocks.put(k(x, y, z), b); }
+        public int minY() { return 0; }
+        public int maxYExclusive() { return 128; }
+        public Object stateAt(int x, int y, int z) { return blocks.getOrDefault(k(x, y, z), "minecraft:air"); }
+        public BlockData describe(Object s) { return defs.get(s); }
+    }
+
+    public static void main(String[] a) throws Exception {
+        // ---- ShapeRaster / ShapeTable ----
+        int[] full = ShapeRaster.rasterize(List.of(new double[]{0, 0, 0, 1, 1, 1}));
+        int[] slab = ShapeRaster.rasterize(List.of(new double[]{0, 0, 0, 1, .5, 1}));
+        int[] none = ShapeRaster.rasterize(List.of());
+        check(ShapeRaster.isFull(full) && !ShapeRaster.isFull(slab) && ShapeRaster.isEmpty(none), "rasterize full / slab / empty");
+        check(ShapeRaster.popcount(slab) == 2048, "slab fills half of 4096 sub-voxels");
+        ShapeTable st = new ShapeTable();
+        int s1 = st.register(3, slab), s2 = st.register(3, slab.clone()), s3 = st.register(4, slab);
+        check(s1 == 1 && s2 == s1 && s3 == 2, "shape dedupe");
+        check(st.bit(s1, 5, 7, 5) && !st.bit(s1, 5, 8, 5), "slab top is at y=8");
+
+        // ---- partial tracing vs fine marching of the shape ----
+        VoxelGrid g = new VoxelGrid(64, 64, 64);
+        g.setOrigin(0, 0, 0);
+        int sid = g.shapes.register(9, ShapeRaster.rasterize(List.of(new double[]{0, 0, 0, 1, .5, 1})));
+        g.setKind(10, 10, 10, sid, VoxelGrid.PARTIAL);
+        var over = VoxelTracer.trace(g, 10.5, 12, 10.5, 0, -1, 0, 10);
+        check(over.hit && Math.abs(over.t - 1.5) < 1e-6 && over.ny == 1, "ray from above hits slab top at y=10.5 (t=" + over.t + ")");
+        var through = VoxelTracer.trace(g, 10.5, 10.75, 10.5 - 3, 0, 0, 1, 10);
+        check(!through.hit, "ray over a slab (y=10.75) passes through the empty upper half");
+        var side = VoxelTracer.trace(g, 10.5 - 3, 10.25, 10.5, 1, 0, 0, 10);
+        check(side.hit && Math.abs(side.t - 2.5) < 1e-6 && side.nx == -1, "ray at y=10.25 hits slab side");
+        // randomised comparison with brute-force fine marching on a stair
+        int sid2 = g.shapes.register(9, ShapeRaster.rasterize(List.of(new double[]{0, 0, 0, 1, .5, 1}, new double[]{0, .5, 0, .5, 1, 1})));
+        g.setKind(20, 20, 20, sid2, VoxelGrid.PARTIAL);
+        Random r = new Random(3); int bad = 0, tested = 0;
+        for (int i = 0; i < 3000; i++) {
+            double ox = 18 + r.nextDouble() * 5, oy = 18 + r.nextDouble() * 5, oz = 18 + r.nextDouble() * 5;
+            if ((int) ox == 20 && (int) oy == 20 && (int) oz == 20) continue;
+            double dx = r.nextGaussian(), dy = r.nextGaussian(), dz = r.nextGaussian(), l = Math.sqrt(dx * dx + dy * dy + dz * dz); dx /= l; dy /= l; dz /= l;
+            var h = VoxelTracer.trace(g, ox, oy, oz, dx, dy, dz, 12);
+            boolean brute = false; double bt = 0;
+            for (double t = 0; t < 12; t += 0.002) {
+                int bx = (int) Math.floor(ox + dx * t), by = (int) Math.floor(oy + dy * t), bz = (int) Math.floor(oz + dz * t);
+                if (bx == 20 && by == 20 && bz == 20) {
+                    int cx = (int) Math.floor(((ox + dx * t) - 20) * 16), cy = (int) Math.floor(((oy + dy * t) - 20) * 16), cz = (int) Math.floor(((oz + dz * t) - 20) * 16);
+                    if (g.shapes.bit(sid2, cx, cy, cz)) { brute = true; bt = t; break; }
+                }
+            }
+            tested++;
+            if (brute != h.hit || (brute && Math.abs(bt - h.t) > 0.02)) bad++;
+        }
+        check(bad <= tested / 100, "stair sub-voxel DDA matches fine marching (" + bad + "/" + tested + " off)");
+
+        // ---- transmittance: partial blocks block light ----
+        float[] pal = new float[SrLayout.MAX_PALETTE * 4]; float[] out = new float[3];
+        VoxelTracer.transmittance(g, pal, 10.5, 10.25, 7.5, 10.5, 10.25, 13.5, out);
+        check(out[0] == 0, "slab body blocks light");
+        VoxelTracer.transmittance(g, pal, 10.5, 10.75, 7.5, 10.5, 10.75, 13.5, out);
+        check(out[0] == 1, "light passes above a slab");
+
+        // ---- .vox round trip ----
+        VoxModel m = new VoxModel(); m.sizeX = 16; m.sizeY = 16; m.sizeZ = 16;
+        for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) m.voxels.add(new int[]{x, y, 0, 1 + (x & 1)});
+        m.palette[0] = 0xFF0000FF; m.palette[1] = 0xFF00FF00;
+        VoxModel back = VoxFormat.read(VoxFormat.write(m));
+        check(back.sizeX == 16 && back.voxels.size() == 256 && back.palette[1] == 0xFF00FF00, ".vox write -> read round trip");
+        int[] mask = back.toMask(new float[3]);
+        check(ShapeRaster.popcount(mask) == 256, "vox -> mask keeps voxel count");
+        boolean rejected = false;
+        try { VoxModel big = new VoxModel(); big.sizeX = 32; big.sizeY = 1; big.sizeZ = 1; big.toMask(null); } catch (RuntimeException e) { rejected = true; }
+        check(rejected, "vox larger than 16^3 is rejected");
+
+        // ---- config ----
+        SrConfig c = SrConfig.parse(new StringReader("{\"maxLightsPerChunk\":500,\"handheldLights\":false}"));
+        check(c.maxLightsPerChunk == 100 && !c.handheldLights, "config clamps lights per chunk to 100");
+        check(SrConfig.parse(new StringReader("{}")).maxLightsPerChunk == 20, "config default is 20 lights per chunk");
+        check(SrConfig.parse(new StringReader(new SrConfig().toJson())).maxLightsPerChunk == 20, "config toJson -> parse");
+
+        // ---- light limit per chunk ----
+        List<SceneState.LightRec> many = new ArrayList<>();
+        for (int i = 0; i < 100; i++) many.add(new SceneState.LightRec(i, 1 + (i % 10), 70, 1 + (i / 10), 1f, 1, 1, 1, 100f, false, true));        // 100 lights in chunk (0,0)
+        for (int i = 0; i < 5; i++) many.add(new SceneState.LightRec(1000 + i, 40 + i, 70, 5, 1f, 1, 1, 1, 100f, false, true));                      // 5 lights in chunk (2,0)
+        SrConfig c20 = new SrConfig(); c20.maxLightsPerChunk = 20;
+        var sel = LightSelector.select(many, c20, 8, 70, 8);
+        long inChunk0 = sel.stream().filter(l -> (int) Math.floor(l.x()) >> 4 == 0 && (int) Math.floor(l.z()) >> 4 == 0).count();
+        check(inChunk0 == 20 && sel.size() == 25, "20 lights per chunk limit (chunk0=" + inChunk0 + ", total=" + sel.size() + ")");
+        SrConfig c100 = new SrConfig(); c100.maxLightsPerChunk = 100;
+        check(LightSelector.select(many, c100, 8, 70, 8).size() == 105, "100 lights per chunk keeps all");
+        // nearest wins
+        var near = LightSelector.select(many, c20, 1, 70, 1);
+        check(near.stream().anyMatch(l -> l.key() == 0), "closest light survives the cap");
+
+        // ---- stable slots ----
+        SceneState sc = new SceneState();
+        List<SceneState.LightRec> A = new ArrayList<>(many.subList(0, 30)); sc.assign(A);
+        int[] before = new int[30]; for (int i = 0; i < 30; i++) before[i] = sc.slotOfKey(i);
+        List<SceneState.LightRec> B = new ArrayList<>(A.subList(5, 30)); B.add(many.get(50)); sc.assign(B);
+        boolean stable = true; for (int i = 5; i < 30; i++) stable &= sc.slotOfKey(i) == before[i];
+        check(stable && sc.slotOfKey(0) < 0 && sc.slotOfKey(50) >= 0, "light slots stay stable when other lights come and go");
+        sc.setHandheld(0, new SceneState.LightRec(-1, 0, 0, 0, 1f, 1, 1, 1, 50f, true, false));
+        check(sc.slotOfKey(-1) == 0, "handheld light uses reserved slot 0");
+
+        // ---- engine on a fake world ----
+        FakeWorld w = new FakeWorld();
+        for (int x = 100; x < 160; x++) for (int z = 100; z < 160; z++) w.put(x, 0, z, "minecraft:stone");
+        w.put(128, 1, 128, "minecraft:oak_slab"); w.put(130, 1, 128, "minecraft:red_stained_glass"); w.put(132, 1, 128, "minecraft:glowstone"); w.put(134, 1, 128, "minecraft:torch");
+        w.put(136, 1, 128, "minecraft:water");
+        SrEngine e = new SrEngine();
+        e.config.scanColumnsPerTick = 2000;
+        PlayerView pv = new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, w.describe("minecraft:glowstone"), null);
+        for (int i = 0; i < 4; i++) e.tick(w, pv);
+        int ox = e.grid.originX(), oy = e.grid.originY(), oz = e.grid.originZ();
+        check(e.grid.kindAt(120, 0, 120) == VoxelGrid.OPAQUE, "engine scans stone as opaque");
+        check(e.grid.kindAt(128, 1, 128) == VoxelGrid.PARTIAL, "engine turns a slab into a 3D PARTIAL block");
+        check(e.grid.kindAt(130, 1, 128) == VoxelGrid.TRANSLUCENT && e.grid.kindAt(136, 1, 128) == VoxelGrid.TRANSLUCENT, "glass and water are translucent");
+        check(e.grid.kindAt(132, 1, 128) == VoxelGrid.OPAQUE, "glowstone is an opaque cube");
+        float[] red = new float[3];
+        VoxelTracer.transmittance(e.grid, e.palette.colorOpacity, 129.5, 1.5, 128.5, 131.5, 1.5, 128.5, red);
+        check(red[0] > red[1] * 2 && red[0] > 0.5, "red glass tints light through the engine palette (" + red[0] + "," + red[1] + ")");
+        int active = e.scene.activeLights();
+        check(active >= 3, "engine collected glowstone, torch (+ handheld): " + active);
+        check(e.scene.slotOfKey(-1) == 0, "handheld glowstone occupies slot 0");
+        check(e.scene.slotCount > 0, "scene slotCount set");
+
+        // user overrides: disable handheld
+        e.config.handheldLights = false; e.tick(w, pv);
+        check(e.scene.slotOfKey(-1) < 0, "handheld lights can be disabled in config");
+
+        // export
+        byte[] vox = e.exportVox(w, 130, 1, 128, 6);
+        VoxModel ex = VoxFormat.read(vox);
+        check(ex.sizeX == 13 && ex.voxels.size() > 10, "vox export produces a readable model (" + ex.voxels.size() + " voxels)");
+
+        // ---- custom .vox model replaces block shape ----
+        SrEngine e2 = new SrEngine(); e2.config.scanColumnsPerTick = 2000;
+        VoxModel post = new VoxModel(); post.sizeX = 16; post.sizeY = 16; post.sizeZ = 16;
+        for (int z = 0; z < 16; z++) for (int x = 6; x < 10; x++) for (int y = 6; y < 10; y++) post.voxels.add(new int[]{x, y, z, 1});
+        post.palette[0] = 0xFF2080C0;
+        e2.setModel("minecraft:red_stained_glass", post);    // (translucent blocks keep their block shape; use stone to test)
+        e2.setModel("minecraft:stone", post);
+        e2.tick(w, pv); e2.tick(w, pv);
+        check(e2.grid.kindAt(120, 0, 120) == VoxelGrid.PARTIAL, "custom .vox model turns a full cube into a 3D shape");
+        var hit = VoxelTracer.trace(e2.grid, 120.1, 5, 120.1, 0, -1, 0, 10);
+        check(!hit.hit, "ray beside the model post misses it");
+        hit = VoxelTracer.trace(e2.grid, 120.5, 5, 120.5, 0, -1, 0, 10);
+        check(hit.hit, "ray down the middle hits the model post");
+
+        // ---- 0.4: outline voxelisation list + tint ----
+        check(SrEngine.wantsOutline("minecraft:oak_sign") && SrEngine.wantsOutline("minecraft:player_head") && SrEngine.wantsOutline("minecraft:lantern") && !SrEngine.wantsOutline("minecraft:short_grass"), "outline voxelisation list (signs, heads, lanterns yes; grass no)");
+        FakeWorld w2 = new FakeWorld();
+        w2.defs.put("minecraft:oak_sign", new BlockData("minecraft:oak_sign", null, 0, false, false, false, 0x8f7748, List.of(new double[]{0.25, 0, 0.25, 0.75, 1, 0.75})));
+        w2.defs.put("minecraft:grass_block", new BlockData("minecraft:grass_block", null, 0, false, true, false, 0x7fb238, null));
+        w2.put(120, 1, 120, "minecraft:oak_sign"); w2.put(121, 1, 120, "minecraft:grass_block");
+        SrEngine e3 = new SrEngine(); e3.config.scanColumnsPerTick = 2000;
+        for (int i = 0; i < 3; i++) e3.tick(w2, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
+        check(e3.grid.kindAt(120, 1, 120) == VoxelGrid.PARTIAL, "sign outline voxelised as a 3D block");
+        int gid = e3.grid.blockId(121, 1, 120);
+        float lin = (float) Math.pow(0x7f / 255.0, 2.2);
+        check(Math.abs(e3.palette.colorOpacity[gid * 4] - lin) < 1e-4f, "no biome tint: grass block keeps its plain map colour");
+
+        // ---- 0.5: tall outlines spill into the block above (fences/walls) ----
+        w2.defs.put("minecraft:oak_fence", new BlockData("minecraft:oak_fence", null, 0, false, false, false, 0x8f7748, List.of(new double[]{0.375, 0, 0.375, 0.625, 1.5, 0.625})));
+        w2.put(125, 1, 125, "minecraft:oak_fence");
+        SrEngine e4 = new SrEngine(); e4.config.scanColumnsPerTick = 2000;
+        for (int i = 0; i < 3; i++) e4.tick(w2, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
+        check(e4.grid.kindAt(125, 1, 125) == VoxelGrid.PARTIAL && e4.grid.kindAt(125, 2, 125) == VoxelGrid.PARTIAL, "1.5-block-tall fence fills the half block above it");
+        var fh = VoxelTracer.trace(e4.grid, 125.5, 2.4, 125.5, 0, -1, 0, 3);
+        check(fh.hit && Math.abs(fh.t - 0.0) < 0.2, "ray from above hits the fence overflow at y=2.5");
+        var fm = VoxelTracer.trace(e4.grid, 125.5, 2.8, 123.0, 0, 0, 1, 6);
+        check(!fm.hit, "ray at y=2.8 passes above a 1.5 high fence");
+
+        // ---- per-face colours ----
+        w2.defs.put("minecraft:oak_log", new BlockData("minecraft:oak_log", null, 0, false, true, false, 0x8f7748, null));
+        w2.put(126, 1, 126, "minecraft:oak_log");
+        e4.resetWorld(); for (int i = 0; i < 3; i++) e4.tick(w2, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
+        int lid = e4.grid.blockId(126, 1, 126);
+        int topO = (lid * 6 + 2) * 4, sideO = (lid * 6 + 0) * 4;
+        check(e4.palette.faceColor[topO] > e4.palette.faceColor[sideO] * 1.5f, "oak log top face is lighter than its bark sides");
+        check(GpuPacker.faces(e4.palette).capacity() == SrLayout.SIZE_FACES, "faces buffer size");
+        int[] custom = {0xFF0000, 0xFF0000, 0x00FF00, 0x00FF00, 0x0000FF, 0x0000FF};
+        SrEngine e5 = new SrEngine(); e5.config.scanColumnsPerTick = 2000;
+        w2.defs.put("minecraft:stone", new BlockData("minecraft:stone", null, 0, false, true, false, 0x7d7d7d, null, custom));
+        w2.put(127, 1, 127, "minecraft:stone");
+        for (int i = 0; i < 3; i++) e5.tick(w2, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
+        int sid5 = e5.grid.blockId(127, 1, 127);
+        check(e5.palette.faceColor[(sid5 * 6 + 2) * 4 + 1] > 0.9f && e5.palette.faceColor[(sid5 * 6 + 0) * 4] > 0.9f, "glue-supplied face colours are used");
+
+        // ---- tall / modded dimensions: the window follows the player vertically ----
+        FakeWorld tall = new FakeWorld() { public int minY() { return -64; } public int maxYExclusive() { return 320; } };
+        tall.put(100, 150, 100, "minecraft:stone");
+        SrEngine et = new SrEngine(); et.config.scanColumnsPerTick = 4000;
+        for (int i = 0; i < 4; i++) et.tick(tall, new PlayerView(100.5, 152, 100.5, 0, 0, 1, null, null));
+        check(et.grid.originY() <= 152 - 32 && et.grid.originY() + 128 > 152 && et.grid.kindAt(100, 150, 100) == VoxelGrid.OPAQUE, "overworld-height world: window follows the player up to y=150 (origin " + et.grid.originY() + ")");
+        int o1 = et.grid.originY(); et.tick(tall, new PlayerView(100.5, 160, 100.5, 0, 0, 1, null, null));
+        check(et.grid.originY() == o1, "small vertical moves do not recentre the window");
+        FakeWorld huge = new FakeWorld() { public int minY() { return -2048; } public int maxYExclusive() { return 2048; } };
+        huge.put(100, 1500, 100, "minecraft:stone");
+        et.onWorldChanged();
+        for (int i = 0; i < 4; i++) et.tick(huge, new PlayerView(100.5, 1502, 100.5, 0, 0, 1, null, null));
+        check(et.grid.kindAt(100, 1500, 100) == VoxelGrid.OPAQUE, "custom dimension with a 4096-block height range works (y=1500)");
+        et.onWorldChanged();
+        for (int i = 0; i < 4; i++) et.tick(new FakeWorld() { public int minY() { return 0; } public int maxYExclusive() { return 64; } }, new PlayerView(10.5, 5, 10.5, 0, 0, 1, null, null));
+        check(et.grid.kindAt(100, 1500, 100) == VoxelGrid.AIR, "changing dimension clears old voxels");
+
+        // ---- wide window profile ----
+        SrLayout.setWide(true);
+        check(SrLayout.WINDOW_X == 512 && SrLayout.BRICK_CELLS == 65536 && SrLayout.SIZE_BRICK_INDEX == 262144 && SrLayout.SIZE_OCCUPANCY == 3932160, "wide profile sizes (512 x 128 x 512)");
+        VoxelGrid wg = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        wg.setOrigin(0, 0, 0); wg.set(500, 100, 500, 3, true);
+        check(wg.isSolid(500, 100, 500) && GpuPacker.brickIndex(wg).capacity() == SrLayout.SIZE_BRICK_INDEX && GpuPacker.blockIds(wg).capacity() == SrLayout.SIZE_BLOCK_IDS, "wide grid stores/packs blocks far from the centre");
+        PackedTracerMirror wm = new PackedTracerMirror(wg);
+        float[] ot = new float[1];
+        int[] wh = wm.trace(450.5f, 100.5f, 500.5f, 1, 0, 0, 100f, ot);
+        check(wh != null && wh[0] == 500, "wide-window GLSL mirror finds the block at x=500");
+        SrLayout.setWide(false);
+        check(SrLayout.SIZE_BRICK_INDEX == 65536, "layout reset to the normal profile");
+        // ---- trace area (radius independent of render distance) ----
+        w.put(156, 1, 128, "minecraft:glowstone");
+        SrEngine tr = new SrEngine(); tr.config.scanColumnsPerTick = 2000; tr.config.traceRadius = 16; tr.config.handheldLights = false;
+        PlayerView tp = new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null);
+        for (int i = 0; i < 6; i++) tr.tick(w, tp);
+        check(tr.grid.kindAt(125, 0, 128) == VoxelGrid.OPAQUE && tr.grid.kindAt(152, 0, 128) == VoxelGrid.AIR, "trace radius 16: block 3 away traced, block 24 away not");
+        SrEngine fullArea = new SrEngine(); fullArea.config.scanColumnsPerTick = 2000; fullArea.config.handheldLights = false;
+        for (int i = 0; i < 6; i++) fullArea.tick(w, tp);
+        check(fullArea.grid.kindAt(152, 0, 128) == VoxelGrid.OPAQUE && fullArea.scene.activeLights() > tr.scene.activeLights(), "full area traces far blocks and more lights (" + fullArea.scene.activeLights() + " vs " + tr.scene.activeLights() + ")");
+        tp = new PlayerView(150.5, 3.6, 130.5, 0, 0, 1, null, null);
+        for (int i = 0; i < 12; i++) tr.tick(w, tp);
+        check(tr.grid.kindAt(152, 0, 128) == VoxelGrid.OPAQUE && tr.grid.kindAt(108, 0, 128) == VoxelGrid.AIR, "trace area follows the player: new columns scanned, left columns cleared");
+        SrConfig tc = new SrConfig(); tc.traceRadius = 4000; tc.clamp();
+        check(tc.traceRadius == 256 && tc.effTraceRadius(256) == 128 && tc.effTraceRadius(512) == 256, "traceRadius clamped and capped by window");
+        SettingsModel tm = new SettingsModel(new SrConfig(), false);
+        for (int i = 0; i < 12; i++) { tm.cycle(SettingsModel.TRACE); check(Math.min(tm.edited.traceRadius, 128) >= 16, "trace cycle stays valid"); }
+        tm.cycle(SettingsModel.WIDE);
+        for (int i = 0; i < 20; i++) tm.cycle(SettingsModel.TRACE);
+        check(tm.label(SettingsModel.TRACE).startsWith("Lighting trace area"), "trace label");
+        // ---- shader-pack-provided settings (SR_MOD_*) ----
+        String glsl = "#define SR_MOD_PERF_MODE 1 // [0 1 2]\n#define SR_MOD_TRACE_RADIUS 64 // [16 32]\n//#define SR_MOD_HANDHELD_LIGHTS // x\n#define SR_OTHER 5\n  #define SR_MOD_LIGHTS_PER_CHUNK 40\n";
+        var defs = PackOptions.parseDefaults(glsl);
+        check("1".equals(defs.get("SR_MOD_PERF_MODE")) && "64".equals(defs.get("SR_MOD_TRACE_RADIUS")) && "false".equals(defs.get("SR_MOD_HANDHELD_LIGHTS")) && "40".equals(defs.get("SR_MOD_LIGHTS_PER_CHUNK")) && !defs.containsKey("SR_OTHER"), "pack defaults parsed from Settings.glsl " + defs);
+        var ovs = PackOptions.parseOverrides("FOO=1\nSR_MOD_TRACE_RADIUS=32\nSR_MOD_HANDHELD_LIGHTS=true\n");
+        var mg = PackOptions.merge(defs, ovs);
+        check("32".equals(mg.get("SR_MOD_TRACE_RADIUS")) && "true".equals(mg.get("SR_MOD_HANDHELD_LIGHTS")) && !mg.containsKey("FOO"), "player's choices override pack defaults");
+        SrEngine po = new SrEngine(); po.config.handheldLights = true;
+        int n = po.applyPackOptions(mg);
+        check(n == 4 && po.config.perf() == 1 && po.config.effTraceRadius(256) == 32 && po.config.effMaxLightsPerChunk() == 30 && po.config.handheld(), "engine applies pack options (perf balanced, radius 32, 40 lights x0.75)");
+        check(po.packControlled().contains(SettingsModel.TRACE) && po.packControlled().contains(SettingsModel.PERF) && !po.packControlled().contains(SettingsModel.WIDE), "pack-controlled entries reported");
+        check(po.config.perfMode == 0 && po.config.traceRadius == 256, "pack options never overwrite the user's file values");
+        check(!SrConfig.parse(new StringReader(po.config.toJson())).overlay.containsKey("perf") && !po.config.toJson().contains("overlay"), "overlay is not saved to softraced.json");
+        po.setConfig(new StringReader("{}"));
+        check(po.config.perf() == 1, "config reload keeps the pack overlay");
+        SettingsModel pm = new SettingsModel(po.config, false, po.packControlled());
+        check(pm.isPackControlled(SettingsModel.TRACE) && pm.label(SettingsModel.TRACE).contains("[shader pack]") && !pm.isPackControlled(SettingsModel.WIDE), "settings screen marks pack-controlled entries");
+        check(po.applyPackOptions(java.util.Map.of()) == 0 && po.config.perf() == 0 && po.packControlled().isEmpty(), "switching to a pack without options restores user settings");
+        check(PackOptions.asInt("x") == null && PackOptions.asBool("maybe") == null && PackOptions.asBool("1") == 1, "bad option values are ignored");
+        // ---- texture colours, materials, foliage tint toggle ----
+        TextureColors.Source src = (ns, path) -> switch (path) {
+            case "block/oak_log" -> new TextureColors.Tex(2, 2, new int[]{0xFF604020, 0xFF604020, 0xFF604020, 0xFF604020});
+            case "block/oak_log_top" -> new TextureColors.Tex(2, 4, new int[]{0xFFC0A060, 0xFFC0A060, 0xFFC0A060, 0xFFC0A060, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000});   // animated strip: only 1st frame
+            case "block/gold_block_s" -> new TextureColors.Tex(1, 1, new int[]{0xFFE6FF00});   // R=230 (smooth), G=255 (metal)
+            case "block/glass" -> new TextureColors.Tex(2, 1, new int[]{0x00FFFFFF, 0x00FFFFFF});   // fully transparent
+            case "block/grass_block_top" -> new TextureColors.Tex(1, 1, new int[]{0xFF8E8E8E});
+            case "block/dirt" -> new TextureColors.Tex(1, 1, new int[]{0xFF866043});
+            default -> null;
+        };
+        int[] lf = TextureColors.faces(src, "minecraft:oak_log");
+        check(lf != null && lf[2] == 0xC0A060 && lf[0] == 0x604020 && lf[3] == 0xC0A060, "log faces: top/side from textures, animated strip uses first frame");
+        check(TextureColors.faces(src, "minecraft:glass") == null && TextureColors.faces(src, "minecraft:nothing") == null, "transparent/missing textures give no colours");
+        int[] gf = TextureColors.faces(src, "minecraft:grass_block");
+        check(gf != null && gf[2] == 0x8E8E8E && gf[3] == 0x866043, "grass block bottom uses the dirt texture");
+        float[] gm = TextureColors.material(src, "minecraft:gold_block");
+        check(gm != null && gm[1] == 1f && gm[0] < 0.02f + 0.01f && TextureColors.material(src, "minecraft:oak_log") == null, "LabPBR _s: gold is smooth + metal (" + (gm == null ? "null" : gm[0] + "," + gm[1]) + ")");
+        MaterialTable mt = new MaterialTable();
+        mt.loadUser("{\"minecraft:stone\":{\"roughness\":0.1,\"metallic\":0.5}}");
+        check(mt.lookup("minecraft:stone", "stone", false, null)[1] == 0.5f && mt.lookup("minecraft:gold_block", "gold_block", false, null)[1] == 1f
+                && mt.lookup("minecraft:gold_block", "gold_block", false, new float[]{0.7f, 0f})[0] == 0.7f && mt.lookup("minecraft:dirt", "dirt", false, null)[1] == 0f, "materials: user > texture > guess");
+        BlockPalette bp = new BlockPalette(); bp.setMaterial(3, 0.25f, 1f); bp.setMaterial(4, 0.9f, 0f);
+        float w3 = bp.materialWord(3), w4 = bp.materialWord(4);
+        check(Math.floor(w3) == 255 && Math.abs((w3 - Math.floor(w3)) - 0.25f) < 1e-3 && Math.floor(w4) == 0 && Math.abs(w4 - 0.9f) < 1e-3, "material word packs metal + roughness (" + w3 + "," + w4 + ")");
+
+        FakeWorld tw = new FakeWorld();
+        tw.defs.put("minecraft:oak_leaves", new BlockData("minecraft:oak_leaves", null, 0, false, true, false, 0x4a7a2a, null, new int[]{0x707070, 0x707070, 0x707070, 0x707070, 0x707070, 0x707070}));
+        tw.put(10, 5, 10, "minecraft:oak_leaves");
+        SrEngine te = new SrEngine(); te.config.scanColumnsPerTick = 2000;
+        PlayerView tpv = new PlayerView(10.5, 8, 10.5, 0, 0, 1, null, null);
+        for (int i = 0; i < 3; i++) te.tick(tw, tpv);
+        int llid = te.grid.blockId(10, 5, 10);
+        float plain = te.palette.faceColor[(llid * 6 + 2) * 4 + 1], plainR = te.palette.faceColor[(llid * 6 + 2) * 4];
+        check(Math.abs(plainR - plain) < 1e-4, "foliage tint is off by default (leaves stay grey: " + plainR + "," + plain + ")");
+        SrConfig tcfg = te.config.copy(); tcfg.tintFoliage = true; te.applySettings(tcfg);
+        for (int i = 0; i < 3; i++) te.tick(tw, tpv);
+        llid = te.grid.blockId(10, 5, 10);
+        float ttg = te.palette.faceColor[(llid * 6 + 2) * 4 + 1], ttr = te.palette.faceColor[(llid * 6 + 2) * 4];
+        check(ttg > ttr * 1.5f, "tint ON makes leaves green (r=" + ttr + " g=" + ttg + ")");
+        tcfg.tintFoliage = false; te.applySettings(tcfg);
+        for (int i = 0; i < 3; i++) te.tick(tw, tpv);
+        llid = te.grid.blockId(10, 5, 10);
+        check(Math.abs(te.palette.faceColor[(llid * 6 + 2) * 4 + 1] - te.palette.faceColor[(llid * 6 + 2) * 4]) < 1e-4, "tint OFF again restores grey leaves live");
+        tcfg.textureColors = false; te.applySettings(tcfg);
+        for (int i = 0; i < 3; i++) te.tick(tw, tpv);
+        llid = te.grid.blockId(10, 5, 10);
+        check(te.palette.faceColor[(llid * 6 + 2) * 4 + 1] > te.palette.faceColor[(llid * 6 + 2) * 4] + 0.01f, "texture colours OFF falls back to the map colour (green-ish 0x4a7a2a)");
+        check(te.packControlled().isEmpty() && te.applyPackOptions(java.util.Map.of(PackOptions.TINT, "true", PackOptions.TEXTURES, "false")) == 2 && te.config.tintFoliage() && !te.config.textureColors()
+                && te.packControlled().contains(SettingsModel.TINT) && te.packControlled().contains(SettingsModel.TEXTURES), "pack options SR_MOD_FOLIAGE_TINT / SR_MOD_TEXTURE_COLORS");
+        check(!SrConfig.parse(new StringReader("{}")).tintFoliage && SrConfig.parse(new StringReader("{}")).textureColors, "defaults: tint off, textures on");
+        // ---- performance mode + settings model ----
+        SrConfig pc = new SrConfig();
+        check(pc.effScanColumns(false) == 24 && pc.effMaxLightsPerChunk() == 20 && pc.lightReselectTicks() == 4 && pc.uploadMinTicks(false) == 5, "perf off = unchanged defaults");
+        pc.perfMode = SrConfig.PERF_BALANCED;
+        check(pc.effScanColumns(false) == 12 && pc.effMaxLightsPerChunk() == 15 && pc.uploadMinTicks(true) == 16, "balanced scales work down");
+        pc.perfMode = SrConfig.PERF_LOW_LATENCY;
+        check(pc.effScanColumns(false) == 6 && pc.effMaxLightsPerChunk() == 10 && pc.lightReselectTicks() == 10 && pc.uploadMinTicks(false) == 12, "low latency scales work down more");
+        SrConfig pc2 = SrConfig.parse(new StringReader("{\"perfMode\":9,\"settingsKey\":-4}"));
+        check(pc2.perfMode == 2 && pc2.settingsKey == 0, "perfMode / settingsKey clamped");
+        check(SrConfig.parse(new StringReader(pc.toJson())).perfMode == 2, "perfMode survives toJson -> parse");
+        SrEngine pe = new SrEngine(); pe.config.scanColumnsPerTick = 2000;
+        SrConfig ed = pe.config.copy(); ed.perfMode = 2; ed.wideWindow = true; ed.maxLightsPerChunk = 7;
+        check(pe.applySettings(ed) && pe.config.perfMode == 2 && pe.config.maxLightsPerChunk == 7 && !pe.config.wideWindow && !SrLayout.wide(), "applySettings is live but keeps the running window size and asks for a restart");
+        pe.setConfig(new StringReader("{}"));                       // first load
+        pe.setConfig(new StringReader("{\"wideWindow\":true}"));   // later reload
+        check(!pe.config.wideWindow && !SrLayout.wide(), "reloading config never changes the window size while running");
+        SettingsModel sm = new SettingsModel(new SrConfig(), false);
+        sm.cycle(SettingsModel.PERF); sm.cycle(SettingsModel.PERF); sm.cycle(SettingsModel.PERF);
+        check(sm.edited.perfMode == 0, "perf mode cycles through 3 values and wraps");
+        for (int i = 0; i < 7; i++) sm.cycle(SettingsModel.LIGHTS_PER_CHUNK);
+        check(sm.edited.maxLightsPerChunk >= 5 && sm.edited.maxLightsPerChunk <= 100, "lights-per-chunk cycle stays in range");
+        sm.cycle(SettingsModel.WIDE); check(sm.label(SettingsModel.WIDE).contains("restart"), "wide label warns about restart");
+        sm.reset(); check(sm.edited.maxLightsPerChunk == 20 && !sm.edited.wideWindow, "reset restores defaults");
+        for (int i = 0; i < SettingsModel.COUNT; i++) check(!sm.label(i).isEmpty() && !sm.hint(i).isEmpty(), "label+hint for entry " + i);
+        System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
+        if (fails > 0) System.exit(1);
+    }
+}

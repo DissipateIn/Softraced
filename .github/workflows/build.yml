@@ -1,4 +1,4 @@
-name: Build Softraced (Forge 1.20.1 + Fabric 26.3)
+name: Build Softraced (Forge 1.20.1, NeoForge 1.21.1, Fabric 26.3)
 on:
   workflow_dispatch:
   push:
@@ -17,6 +17,23 @@ jobs:
         run: gradle build --no-daemon
       - uses: actions/upload-artifact@v4
         with: { name: softraced-forge-1.20.1-jar, path: forge/build/libs/*.jar }
+  neoforge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.10.2 }
+      - name: Self-tests
+        working-directory: neoforge
+        run: gradle selfTest --no-daemon
+        continue-on-error: true
+      - name: Build NeoForge 1.21.1
+        working-directory: neoforge
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: { name: softraced-neoforge-1.21.1-jar, path: neoforge/build/libs/*.jar }
   fabric:
     runs-on: ubuntu-latest
     steps:
@@ -32,6 +49,12 @@ jobs:
           URL=$(curl -s 'https://api.modrinth.com/v2/project/iris/version?loaders=%5B%22fabric%22%5D' | jq -r '[.[] | select(.version_number | contains("1.12.3"))][0].files[0].url')
           echo "Iris URL: $URL"
           curl -sL "$URL" -o libs/iris-fabric-1.12.3_mc26.3.jar
+      - name: Fetch Mod Menu 21.0.3 (compile-time only for the optional integration - not stored in repo)
+        working-directory: fabric
+        run: |
+          URL=$(curl -s 'https://api.modrinth.com/v2/project/modmenu/version?loaders=%5B%22fabric%22%5D' | jq -r '[.[] | select(.version_number | contains("21.0.3"))][0].files[0].url')
+          echo "Mod Menu URL: $URL"
+          curl -sL "$URL" -o libs/modmenu-21.0.3.jar
       - name: Self-tests
         working-directory: fabric
         run: gradle selfTest --no-daemon

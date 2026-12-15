@@ -1,0 +1,41 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="LGPL-3.0-only"
+
+[[mods]]
+modId="softraced"
+version="${mod_version}"
+displayName="Softraced"
+authors="Softraced contributors"
+description='''
+Voxel ray tracing (block light, tinted shadows, global illumination) for Iris shader packs.
+Independent implementation - not affiliated with Photonics.
+'''
+
+[[dependencies.softraced]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.softraced]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.softraced]]
+modId="iris"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.softraced]]
+modId="sodium"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="CLIENT"

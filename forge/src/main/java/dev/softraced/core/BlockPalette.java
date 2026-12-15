@@ -9,8 +9,10 @@ public final class BlockPalette {
 
     /** [r,g,b,0] colour per block id and face (+X,-X,+Y,-Y,+Z,-Z). */
     public final float[] faceColor = new float[SrLayout.MAX_PALETTE * SrLayout.FACE_COUNT * 4];
-    /** Roughness 0..1 per id (stored in emission.w; reserved - the shaders do not use it yet). */
+    /** Roughness 0..1 per id (see materialWord). */
     public final float[] roughness = new float[SrLayout.MAX_PALETTE];
+    /** Metalness 0..1 per id. Uploaded together with roughness in emission.w as round(metallic*255) + roughness (roughness < 1). */
+    public final float[] metallic = new float[SrLayout.MAX_PALETTE];
 
     public BlockPalette() {
         java.util.Arrays.fill(roughness, 1f); java.util.Arrays.fill(faceColor, 0.5f); for (int i = 0; i < SrLayout.MAX_PALETTE; i++) { colorOpacity[i*4] = colorOpacity[i*4+1] = colorOpacity[i*4+2] = 0.5f; } }
@@ -32,4 +34,10 @@ public final class BlockPalette {
         for (int f : new int[]{0, 1, 4, 5}) setFace(id, f, side[0], side[1], side[2]);
     }
     public void setRoughness(int id, float v) { if (id >= 0 && id < SrLayout.MAX_PALETTE) roughness[id] = v; }
+    public void setMaterial(int id, float rough, float metal) {
+        if (id < 0 || id >= SrLayout.MAX_PALETTE) return;
+        roughness[id] = Math.max(0f, Math.min(0.999f, rough)); metallic[id] = Math.max(0f, Math.min(1f, metal));
+    }
+    /** emission.w as seen by the shaders. */
+    public float materialWord(int id) { return Math.round(metallic[id] * 255f) + Math.min(0.999f, roughness[id]); }
 }

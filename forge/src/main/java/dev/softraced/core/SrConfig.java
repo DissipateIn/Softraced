@@ -25,6 +25,10 @@ public final class SrConfig {
     public int perfMode = PERF_OFF;
     /** GLFW key code that opens the Softraced settings screen while no other screen is open (75 = K, 0 = disabled). */
     public int settingsKey = 75;
+    /** Biome-style green tint on grass and leaves (fixed plains-like colour, not the real per-biome colour). Off by default. */
+    public boolean tintFoliage = false;
+    /** Use per-face colours and PBR data (LabPBR _s textures) from the active resource pack's block textures. */
+    public boolean textureColors = true;
     /** Radius (blocks) used by the /softraced export command. */
     public int exportRadius = 32;
     /** Extra light definitions (same format as ph_lights.json) that override the shader pack's. */
@@ -38,6 +42,8 @@ public final class SrConfig {
     public int trace() { return overlay.getOrDefault("trace", traceRadius); }
     public int lightsPerChunk() { return overlay.getOrDefault("lights", maxLightsPerChunk); }
     public boolean handheld() { return overlay.containsKey("handheld") ? overlay.get("handheld") != 0 : handheldLights; }
+    public boolean tintFoliage() { return overlay.containsKey("tint") ? overlay.get("tint") != 0 : tintFoliage; }
+    public boolean textureColors() { return overlay.containsKey("tex") ? overlay.get("tex") != 0 : textureColors; }
     public int scan() { return overlay.getOrDefault("scan", scanColumnsPerTick); }
 
     public static SrConfig parse(Reader r) {
@@ -49,6 +55,8 @@ public final class SrConfig {
         if (o.has("handheldLights")) c.handheldLights = o.get("handheldLights").getAsBoolean();
         if (o.has("scanColumnsPerTick")) c.scanColumnsPerTick = o.get("scanColumnsPerTick").getAsInt();
         if (o.has("traceRadius")) c.traceRadius = o.get("traceRadius").getAsInt();
+        if (o.has("tintFoliage")) c.tintFoliage = o.get("tintFoliage").getAsBoolean();
+        if (o.has("textureColors")) c.textureColors = o.get("textureColors").getAsBoolean();
         if (o.has("perfMode")) c.perfMode = o.get("perfMode").getAsInt();
         if (o.has("settingsKey")) c.settingsKey = o.get("settingsKey").getAsInt();
         if (o.has("exportRadius")) c.exportRadius = o.get("exportRadius").getAsInt();
@@ -87,7 +95,7 @@ public final class SrConfig {
     /** Copies the user-facing settings from the settings screen (not blockModels/userLightsFile). */
     public void copySettingsFrom(SrConfig o) {
         maxLightsPerChunk = o.maxLightsPerChunk; maxLights = o.maxLights; handheldLights = o.handheldLights; wideWindow = o.wideWindow;
-        scanColumnsPerTick = o.scanColumnsPerTick; traceRadius = o.traceRadius; perfMode = o.perfMode; settingsKey = o.settingsKey; exportRadius = o.exportRadius;
+        scanColumnsPerTick = o.scanColumnsPerTick; traceRadius = o.traceRadius; tintFoliage = o.tintFoliage; textureColors = o.textureColors; perfMode = o.perfMode; settingsKey = o.settingsKey; exportRadius = o.exportRadius;
         clamp();
     }
 

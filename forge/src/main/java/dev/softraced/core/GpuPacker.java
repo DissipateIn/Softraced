@@ -46,7 +46,7 @@ public final class GpuPacker {
         for (int i = 0; i < SrLayout.MAX_PALETTE; i++) {
             for (int c = 0; c < 4; c++) b.putFloat(p.colorOpacity[i * 4 + c]);
             for (int c = 0; c < 3; c++) b.putFloat(p.emission[i * 4 + c]);
-            b.putFloat(p.roughness[i]);
+            b.putFloat(p.materialWord(i));
         }
         b.flip();
         return b;

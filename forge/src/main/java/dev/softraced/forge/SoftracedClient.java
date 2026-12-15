@@ -68,6 +68,9 @@ final class SoftracedClient {
         public BlockData describe(Object s) { return SoftracedClient.describe((BlockState) s); }
     }
 
+    /** Mirrors config textureColors (read by the static describe). */
+    private static volatile boolean texturesOn = true;
+
     static BlockData describe(BlockState state) {
         if (state.isAir()) return BlockData.airBlock();
         var rl = BuiltInRegistries.BLOCK.getKey(state.getBlock());
@@ -82,8 +85,9 @@ final class SoftracedClient {
                 for (var bb : shape.toAabbs()) boxes.add(new double[]{bb.minX, bb.minY, bb.minZ, bb.maxX, bb.maxY, bb.maxZ});
             }
         }
-        return new BlockData(key, stateKey(key, state), state.getLightEmission(), false, opaque, !state.getFluidState().isEmpty(),
+        BlockData d = new BlockData(key, stateKey(key, state), state.getLightEmission(), false, opaque, !state.getFluidState().isEmpty(),
                 state.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col, boxes);
+        return texturesOn ? BlockTextures.apply(d) : d;
     }
 
     private static BlockData heldBlock(ItemStack stack) {
@@ -108,6 +112,7 @@ final class SoftracedClient {
         LocalPlayer player = mc.player;
         if (level == null || player == null || !OculusBridge.available()) return;
         ensureConfig();
+        texturesOn = engine.config.textureColors();
         if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }   // dimension change (also custom/modded dimensions)
 
         String pack = OculusBridge.currentPackName();
@@ -187,6 +192,7 @@ final class SoftracedClient {
             if (Files.isRegularFile(cfg)) { try (Reader r = Files.newBufferedReader(cfg)) { engine.setConfig(r); } }
             else Files.writeString(cfg, engine.config.toJson());          // first start: write the defaults so users can edit them
         } catch (IOException | RuntimeException e) { SoftracedForge.LOGGER.warn("Could not read softraced.json: {}", e.toString()); }
+        engine.loadMaterials(readConfigFile("softraced_materials.json"));
         Path models = configDir.resolve("softraced_models");
         for (var e : engine.config.blockModels.entrySet()) {
             try { engine.setModel(e.getKey(), VoxFormat.read(Files.readAllBytes(models.resolve(e.getValue())))); }
@@ -199,7 +205,7 @@ final class SoftracedClient {
     public void onCommands(RegisterClientCommandsEvent e) {
         e.getDispatcher().register(Commands.literal("softraced")
                 .then(Commands.literal("settings").executes(c -> { openSettingsNext = true; return 1; }))
-                .then(Commands.literal("reload").executes(c -> { ensureConfig(); loadConfig(); engine.resetWorld(); uploader.invalidate(); say("Softraced config reloaded"); return 1; }))
+                .then(Commands.literal("reload").executes(c -> { ensureConfig(); loadConfig(); BlockTextures.clear(); engine.resetWorld(); uploader.invalidate(); say("Softraced config and resource-pack textures reloaded"); return 1; }))
                 .then(Commands.literal("export")
                         .executes(c -> export(engine.config.exportRadius))
                         .then(Commands.argument("radius", IntegerArgumentType.integer(1, 127)).executes(c -> export(IntegerArgumentType.getInteger(c, "radius"))))));

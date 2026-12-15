@@ -27,7 +27,7 @@ public final class SettingsScreen extends Screen {
 
     @Override
     protected void init() {
-        int w = 260, x = (this.width - w) / 2, y = Math.max(34, this.height / 2 - 100);
+        int w = 310, x = (this.width - w) / 2, cw = w / 2 - 2, rows = (SettingsModel.COUNT + 1) / 2, y = Math.max(34, this.height / 2 - (rows * 24 + 80) / 2);
         this.addRenderableWidget(new StringWidget(x, y - 22, w, 12, this.title, this.font));
         for (int i = 0; i < SettingsModel.COUNT; i++) {
             final int idx = i;
@@ -35,13 +35,13 @@ public final class SettingsScreen extends Screen {
                         model.cycle(idx);
                         btn.setMessage(Component.literal(model.label(idx)));
                     })
-                    .bounds(x, y + i * 24, w, 20)
+                    .bounds(x + (i % 2) * (cw + 4), y + (i / 2) * 24, cw, 20)
                     .tooltip(Tooltip.create(Component.literal(model.hint(idx))))
                     .build();
             if (model.isPackControlled(idx)) b.active = false;
             this.addRenderableWidget(b);
         }
-        int by = y + SettingsModel.COUNT * 24 + 8;
+        int by = y + rows * 24 + 8;
         this.addRenderableWidget(Button.builder(Component.literal("Reset to defaults"), btn -> {
             model.reset(); this.rebuildWidgets();
         }).bounds(x, by, w, 20).build());

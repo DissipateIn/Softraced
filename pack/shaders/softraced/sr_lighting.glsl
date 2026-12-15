@@ -104,6 +104,9 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 	uint cid = id;
 	int face = h.normal.x > 0 ? 0 : (h.normal.x < 0 ? 1 : (h.normal.y > 0 ? 2 : (h.normal.y < 0 ? 3 : (h.normal.z > 0 ? 4 : 5))));
 	vec3 albedo = srFaces[cid * 6u + uint(face)].rgb;
+	// material word (emission.w): floor = metalness*255, fract = roughness (older mods store plain roughness < 1 -> metalness 0)
+	float srMetal = floor(p.emission.w + 0.0001) / 255.0;
+	albedo *= 1.0 - 0.8 * srMetal;                                 // metals have little diffuse; they mostly reflect (handled by the pack's own reflections)
 	vec3 P = hitPos + N * 0.02;
 	vec3 rad = p.emission.rgb;
 	float sunNdl = max(dot(N, sky.sunDir), 0.0);

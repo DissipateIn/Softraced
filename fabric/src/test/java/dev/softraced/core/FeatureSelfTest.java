@@ -275,6 +275,56 @@ public final class FeatureSelfTest {
         check(pm.isPackControlled(SettingsModel.TRACE) && pm.label(SettingsModel.TRACE).contains("[shader pack]") && !pm.isPackControlled(SettingsModel.WIDE), "settings screen marks pack-controlled entries");
         check(po.applyPackOptions(java.util.Map.of()) == 0 && po.config.perf() == 0 && po.packControlled().isEmpty(), "switching to a pack without options restores user settings");
         check(PackOptions.asInt("x") == null && PackOptions.asBool("maybe") == null && PackOptions.asBool("1") == 1, "bad option values are ignored");
+        // ---- texture colours, materials, foliage tint toggle ----
+        TextureColors.Source src = (ns, path) -> switch (path) {
+            case "block/oak_log" -> new TextureColors.Tex(2, 2, new int[]{0xFF604020, 0xFF604020, 0xFF604020, 0xFF604020});
+            case "block/oak_log_top" -> new TextureColors.Tex(2, 4, new int[]{0xFFC0A060, 0xFFC0A060, 0xFFC0A060, 0xFFC0A060, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000});   // animated strip: only 1st frame
+            case "block/gold_block_s" -> new TextureColors.Tex(1, 1, new int[]{0xFFE6FF00});   // R=230 (smooth), G=255 (metal)
+            case "block/glass" -> new TextureColors.Tex(2, 1, new int[]{0x00FFFFFF, 0x00FFFFFF});   // fully transparent
+            case "block/grass_block_top" -> new TextureColors.Tex(1, 1, new int[]{0xFF8E8E8E});
+            case "block/dirt" -> new TextureColors.Tex(1, 1, new int[]{0xFF866043});
+            default -> null;
+        };
+        int[] lf = TextureColors.faces(src, "minecraft:oak_log");
+        check(lf != null && lf[2] == 0xC0A060 && lf[0] == 0x604020 && lf[3] == 0xC0A060, "log faces: top/side from textures, animated strip uses first frame");
+        check(TextureColors.faces(src, "minecraft:glass") == null && TextureColors.faces(src, "minecraft:nothing") == null, "transparent/missing textures give no colours");
+        int[] gf = TextureColors.faces(src, "minecraft:grass_block");
+        check(gf != null && gf[2] == 0x8E8E8E && gf[3] == 0x866043, "grass block bottom uses the dirt texture");
+        float[] gm = TextureColors.material(src, "minecraft:gold_block");
+        check(gm != null && gm[1] == 1f && gm[0] < 0.02f + 0.01f && TextureColors.material(src, "minecraft:oak_log") == null, "LabPBR _s: gold is smooth + metal (" + (gm == null ? "null" : gm[0] + "," + gm[1]) + ")");
+        MaterialTable mt = new MaterialTable();
+        mt.loadUser("{\"minecraft:stone\":{\"roughness\":0.1,\"metallic\":0.5}}");
+        check(mt.lookup("minecraft:stone", "stone", false, null)[1] == 0.5f && mt.lookup("minecraft:gold_block", "gold_block", false, null)[1] == 1f
+                && mt.lookup("minecraft:gold_block", "gold_block", false, new float[]{0.7f, 0f})[0] == 0.7f && mt.lookup("minecraft:dirt", "dirt", false, null)[1] == 0f, "materials: user > texture > guess");
+        BlockPalette bp = new BlockPalette(); bp.setMaterial(3, 0.25f, 1f); bp.setMaterial(4, 0.9f, 0f);
+        float w3 = bp.materialWord(3), w4 = bp.materialWord(4);
+        check(Math.floor(w3) == 255 && Math.abs((w3 - Math.floor(w3)) - 0.25f) < 1e-3 && Math.floor(w4) == 0 && Math.abs(w4 - 0.9f) < 1e-3, "material word packs metal + roughness (" + w3 + "," + w4 + ")");
+
+        FakeWorld tw = new FakeWorld();
+        tw.defs.put("minecraft:oak_leaves", new BlockData("minecraft:oak_leaves", null, 0, false, true, false, 0x4a7a2a, null, new int[]{0x707070, 0x707070, 0x707070, 0x707070, 0x707070, 0x707070}));
+        tw.put(10, 5, 10, "minecraft:oak_leaves");
+        SrEngine te = new SrEngine(); te.config.scanColumnsPerTick = 2000;
+        PlayerView tpv = new PlayerView(10.5, 8, 10.5, 0, 0, 1, null, null);
+        for (int i = 0; i < 3; i++) te.tick(tw, tpv);
+        int llid = te.grid.blockId(10, 5, 10);
+        float plain = te.palette.faceColor[(llid * 6 + 2) * 4 + 1], plainR = te.palette.faceColor[(llid * 6 + 2) * 4];
+        check(Math.abs(plainR - plain) < 1e-4, "foliage tint is off by default (leaves stay grey: " + plainR + "," + plain + ")");
+        SrConfig tcfg = te.config.copy(); tcfg.tintFoliage = true; te.applySettings(tcfg);
+        for (int i = 0; i < 3; i++) te.tick(tw, tpv);
+        llid = te.grid.blockId(10, 5, 10);
+        float ttg = te.palette.faceColor[(llid * 6 + 2) * 4 + 1], ttr = te.palette.faceColor[(llid * 6 + 2) * 4];
+        check(ttg > ttr * 1.5f, "tint ON makes leaves green (r=" + ttr + " g=" + ttg + ")");
+        tcfg.tintFoliage = false; te.applySettings(tcfg);
+        for (int i = 0; i < 3; i++) te.tick(tw, tpv);
+        llid = te.grid.blockId(10, 5, 10);
+        check(Math.abs(te.palette.faceColor[(llid * 6 + 2) * 4 + 1] - te.palette.faceColor[(llid * 6 + 2) * 4]) < 1e-4, "tint OFF again restores grey leaves live");
+        tcfg.textureColors = false; te.applySettings(tcfg);
+        for (int i = 0; i < 3; i++) te.tick(tw, tpv);
+        llid = te.grid.blockId(10, 5, 10);
+        check(te.palette.faceColor[(llid * 6 + 2) * 4 + 1] > te.palette.faceColor[(llid * 6 + 2) * 4] + 0.01f, "texture colours OFF falls back to the map colour (green-ish 0x4a7a2a)");
+        check(te.packControlled().isEmpty() && te.applyPackOptions(java.util.Map.of(PackOptions.TINT, "true", PackOptions.TEXTURES, "false")) == 2 && te.config.tintFoliage() && !te.config.textureColors()
+                && te.packControlled().contains(SettingsModel.TINT) && te.packControlled().contains(SettingsModel.TEXTURES), "pack options SR_MOD_FOLIAGE_TINT / SR_MOD_TEXTURE_COLORS");
+        check(!SrConfig.parse(new StringReader("{}")).tintFoliage && SrConfig.parse(new StringReader("{}")).textureColors, "defaults: tint off, textures on");
         // ---- performance mode + settings model ----
         SrConfig pc = new SrConfig();
         check(pc.effScanColumns(false) == 24 && pc.effMaxLightsPerChunk() == 20 && pc.lightReselectTicks() == 4 && pc.uploadMinTicks(false) == 5, "perf off = unchanged defaults");

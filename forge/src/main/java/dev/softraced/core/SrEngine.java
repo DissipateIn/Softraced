@@ -12,6 +12,7 @@ import java.util.*;
 public final class SrEngine {
     public VoxelGrid grid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
     public final BlockPalette palette = new BlockPalette();
+    public final MaterialTable materials = new MaterialTable();
     public final SceneState scene = new SceneState();
     public SrConfig config = new SrConfig();
     public PackConfig packConfig = new PackConfig();
@@ -61,7 +62,7 @@ public final class SrEngine {
     public java.util.Set<Integer> packControlled() {
         var r = new java.util.TreeSet<Integer>();
         for (String k : config.overlay.keySet()) r.add(switch (k) { case "perf" -> SettingsModel.PERF; case "trace" -> SettingsModel.TRACE; case "lights" -> SettingsModel.LIGHTS_PER_CHUNK;
-            case "handheld" -> SettingsModel.HANDHELD; default -> SettingsModel.SCAN; });
+            case "handheld" -> SettingsModel.HANDHELD; case "tint" -> SettingsModel.TINT; case "tex" -> SettingsModel.TEXTURES; default -> SettingsModel.SCAN; });
         return r;
     }
 
@@ -74,16 +75,21 @@ public final class SrEngine {
         if ((v = PackOptions.asInt(o.get(PackOptions.LIGHTS))) != null) ov.put("lights", Math.max(1, Math.min(100, v)));
         if ((v = PackOptions.asInt(o.get(PackOptions.SCAN))) != null) ov.put("scan", Math.max(1, Math.min(256, v)));
         if ((v = PackOptions.asBool(o.get(PackOptions.HANDHELD))) != null) ov.put("handheld", v);
+        if ((v = PackOptions.asBool(o.get(PackOptions.TINT))) != null) ov.put("tint", v);
+        if ((v = PackOptions.asBool(o.get(PackOptions.TEXTURES))) != null) ov.put("tex", v);
+        boolean look = config.tintFoliage() ^ ov.getOrDefault("tint", config.tintFoliage ? 1 : 0) != 0 || config.textureColors() ^ ov.getOrDefault("tex", config.textureColors ? 1 : 0) != 0;
         config.overlay.clear();
         config.overlay.putAll(ov);
+        if (look) resetWorld();                                   // block colours/materials are classified again
         return ov.size();
     }
 
     /** Applies settings made in the settings screen live. Returns true if a restart is needed for them to fully apply (window size). */
     public boolean applySettings(SrConfig edited) {
-        boolean wide = config.wideWindow;
+        boolean wide = config.wideWindow, tint = config.tintFoliage(), tex = config.textureColors();
         config.copySettingsFrom(edited);
         config.wideWindow = wide;
+        if (tint != config.tintFoliage() || tex != config.textureColors()) resetWorld();
         return edited.wideWindow != wide;
     }
 
@@ -123,6 +129,9 @@ public final class SrEngine {
     public void resetWorld() {
         cache.clear(); worldLights.clear(); grid.clear(); grid.shapes.clear(); scanCursor = 0; colActive = new boolean[0];
     }
+
+    /** softraced_materials.json (per-block roughness/metallic overrides). */
+    public void loadMaterials(String json) { materials.loadUser(json); resetWorld(); }
 
     public int lightDefinitionCount() { return lightDefs == null ? 0 : lightDefs.size(); }
 
@@ -266,13 +275,16 @@ public final class SrEngine {
         if (light != null) { float k = Math.min(light.intensity() * 0.02f, 8f); er = light.r() * k; eg = light.g() * k; eb = light.b() * k; }
         palette.set(id, r, g, b, opacity, er, eg, eb);
         // per-face colours: glue-supplied (texture averages) wins, otherwise the built-in table
-        int[] fc = d.faceColors();
+        int[] fc = config.textureColors() ? d.faceColors() : null;
         if (fc != null && fc.length == 6) for (int f = 0; f < 6; f++) palette.setFace(id, f, lin(((fc[f] >> 16) & 255) / 255f), lin(((fc[f] >> 8) & 255) / 255f), lin((fc[f] & 255) / 255f));
         else if (FaceColors.TABLE.containsKey(d.key())) {
             int[] t = FaceColors.TABLE.get(d.key());
             palette.setFaces(id, linRgb(t[0]), linRgb(t[1]), linRgb(t[2]));
         }
-        palette.setRoughness(id, roughnessOf(path, kind));
+        float[] mat = materials.lookup(d.key(), path, kind == VoxelGrid.TRANSLUCENT, config.textureColors() ? d.material() : null);
+        palette.setMaterial(id, mat[0], mat[1]);
+        int tint = config.tintFoliage() ? tintFor(path) : -1;
+        if (tint >= 0) applyTint(id, path, tint, config.textureColors() && fc != null || FaceColors.TABLE.containsKey(d.key()));
         int overflowId = 0;
         if (overflowMask != null && !ShapeRaster.isEmpty(overflowMask)) overflowId = grid.shapes.register(id, overflowMask);
 
@@ -299,12 +311,28 @@ public final class SrEngine {
 
     private static float[] linRgb(int c) { return new float[]{lin(((c >> 16) & 255) / 255f), lin(((c >> 8) & 255) / 255f), lin((c & 255) / 255f)}; }
 
-    /** Reserved PBR-ish data (stored in the palette, not used by the shaders yet). */
-    private static float roughnessOf(String path, int kind) {
-        if (kind == VoxelGrid.TRANSLUCENT) return 0.05f;
-        if (path.endsWith("_block") && (path.startsWith("iron") || path.startsWith("gold") || path.startsWith("copper") || path.startsWith("netherite") || path.startsWith("diamond") || path.startsWith("emerald"))) return 0.3f;
-        if (path.contains("polished") || path.equals("obsidian") || path.equals("ice") || path.equals("packed_ice") || path.equals("blue_ice")) return 0.4f;
-        return 0.9f;
+    /** Fixed plains-like biome tint (sRGB) for grass and leaves; Minecraft's real per-biome colour is not sampled. -1 = not tinted. */
+    static int tintFor(String path) {
+        if (path.equals("grass_block") || path.equals("short_grass") || path.equals("tall_grass") || path.equals("fern") || path.equals("large_fern")
+                || path.equals("sugar_cane")) return 0x79C05A;
+        if (path.equals("oak_leaves") || path.equals("jungle_leaves") || path.equals("acacia_leaves") || path.equals("dark_oak_leaves")
+                || path.equals("mangrove_leaves") || path.equals("vine") || path.equals("lily_pad")) return 0x59AE30;
+        if (path.equals("birch_leaves")) return 0x80A755;
+        if (path.equals("spruce_leaves")) return 0x619961;
+        return -1;
+    }
+
+    /** Multiplies the (grey) texture colours by the tint; without texture data the tint itself becomes the colour. Grass blocks are tinted on top only. */
+    private void applyTint(int id, String path, int tint, boolean haveFaces) {
+        float[] t = linRgb(tint);
+        boolean topOnly = path.equals("grass_block");
+        if (!topOnly) { palette.colorOpacity[id * 4] = t[0]; palette.colorOpacity[id * 4 + 1] = t[1]; palette.colorOpacity[id * 4 + 2] = t[2]; }
+        for (int f = 0; f < SrLayout.FACE_COUNT; f++) {
+            if (topOnly && f != 2) continue;
+            int o = (id * SrLayout.FACE_COUNT + f) * 4;
+            if (haveFaces) { palette.faceColor[o] *= t[0] * 1.6f; palette.faceColor[o + 1] *= t[1] * 1.6f; palette.faceColor[o + 2] *= t[2] * 1.6f; }
+            else { palette.faceColor[o] = t[0]; palette.faceColor[o + 1] = t[1]; palette.faceColor[o + 2] = t[2]; }
+        }
     }
 
     private static float lin(float c) { return (float) Math.pow(c, 2.2); }

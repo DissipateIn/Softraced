@@ -1,0 +1,42 @@
+package dev.softraced.client;
+
+import dev.softraced.core.BlockData;
+import dev.softraced.core.TextureColors;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Reads block textures of the active resource pack (per-face colours, LabPBR _s materials) and attaches them to BlockData. Client thread only. */
+final class BlockTextures {
+    private BlockTextures() {}
+    private static final Map<String, Object[]> CACHE = new HashMap<>();   // block id -> [faces (int[]) or null, material (float[]) or null]
+
+    private static final TextureColors.Source SOURCE = (ns, path) -> {
+        try {
+            var res = Minecraft.getInstance().getResourceManager().getResource(Identifier.fromNamespaceAndPath(ns, "textures/" + path + ".png"));
+            if (res.isEmpty()) return null;
+            try (InputStream in = res.get().open()) {
+                BufferedImage img = ImageIO.read(in);
+                if (img == null) return null;
+                int w = img.getWidth(), h = img.getHeight();
+                int[] px = new int[w * h];
+                img.getRGB(0, 0, w, h, px, 0, w);
+                return new TextureColors.Tex(w, h, px);
+            }
+        } catch (Exception | LinkageError e) { return null; }
+    };
+
+    /** Forget everything (after a resource pack change: /softraced reload). */
+    static void clear() { CACHE.clear(); }
+
+    static BlockData apply(BlockData d) {
+        if (d.air()) return d;
+        Object[] t = CACHE.computeIfAbsent(d.key(), k -> new Object[]{TextureColors.faces(SOURCE, k), TextureColors.material(SOURCE, k)});
+        return t[0] == null && t[1] == null ? d : d.withTextures((int[]) t[0], (float[]) t[1]);
+    }
+}

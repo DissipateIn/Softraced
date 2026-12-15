@@ -11,7 +11,7 @@ import java.util.regex.*;
 public final class PackOptions {
     private PackOptions() {}
     public static final String PERF = "SR_MOD_PERF_MODE", TRACE = "SR_MOD_TRACE_RADIUS", LIGHTS = "SR_MOD_LIGHTS_PER_CHUNK",
-            HANDHELD = "SR_MOD_HANDHELD_LIGHTS", SCAN = "SR_MOD_BLOCK_UPDATE_SPEED";
+            HANDHELD = "SR_MOD_HANDHELD_LIGHTS", SCAN = "SR_MOD_BLOCK_UPDATE_SPEED", TINT = "SR_MOD_FOLIAGE_TINT", TEXTURES = "SR_MOD_TEXTURE_COLORS";
 
     private static final Pattern DEFINE = Pattern.compile("^\\s*(//)?\\s*#define\\s+(SR_MOD_[A-Z_]+)\\s*([^\\s/]*)");
 

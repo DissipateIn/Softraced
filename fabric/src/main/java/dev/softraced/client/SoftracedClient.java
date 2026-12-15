@@ -3,7 +3,12 @@ package dev.softraced.client;
 import dev.softraced.core.*;
 import dev.softraced.iris.GpuUploader;
 import dev.softraced.iris.PackFiles;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -33,6 +38,7 @@ import java.util.*;
 public final class SoftracedClient implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger("Softraced");
 
+    private static SoftracedClient INSTANCE;
     private final SrEngine engine = new SrEngine();
     private final GpuUploader uploader = new GpuUploader();
     private String lastPackName;
@@ -45,7 +51,15 @@ public final class SoftracedClient implements ClientModInitializer {
     public void onInitializeClient() {
         try {
             configDir = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir();
+            INSTANCE = this;
             ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+            ClientCommandRegistrationCallback.EVENT.register((dispatcher, ctx) -> dispatcher.register(
+                    ClientCommands.literal("softraced")
+                            .then(ClientCommands.literal("settings").executes(c -> { openSettingsNext = true; return 1; }))
+                            .then(ClientCommands.literal("reload").executes(c -> { ensureConfig(); loadConfig(); BlockTextures.clear(); engine.resetWorld(); uploader.invalidate(); say("Softraced config and resource-pack textures reloaded"); return 1; }))
+                            .then(ClientCommands.literal("export")
+                                    .executes(c -> export(engine.config.exportRadius))
+                                    .then(ClientCommands.argument("radius", IntegerArgumentType.integer(1, 127)).executes(c -> export(IntegerArgumentType.getInteger(c, "radius")))))));
         } catch (Throwable t) { LOG.error("Softraced could not register its tick hook - disabled", t); return; }
         LOG.info("Softraced initialised (voxel window {}x{}x{}, {} pool bricks)", SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z, SrLayout.MAX_SLOTS);
     }
@@ -59,12 +73,16 @@ public final class SoftracedClient implements ClientModInitializer {
         public BlockData describe(Object s) { return SoftracedClient.describe((BlockState) s); }
     }
 
+    /** Mirrors config textureColors (read by the static describe). */
+    private static volatile boolean texturesOn = true;
+
     static BlockData describe(BlockState state) {
         if (state.isAir()) return BlockData.airBlock();
         String key = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
         boolean opaque = Compat.isOpaqueCube(state);
         List<double[]> boxes = opaque ? null : Compat.collisionBoxes(state, SrEngine.wantsOutline(key));
-        return new BlockData(key, stateKey(key, state), state.getLightEmission(), false, opaque, Compat.hasFluid(state), Compat.mapColor(state, null, BlockPos.ZERO), boxes);
+        BlockData d = new BlockData(key, stateKey(key, state), state.getLightEmission(), false, opaque, Compat.hasFluid(state), Compat.mapColor(state, null, BlockPos.ZERO), boxes);
+        return texturesOn ? BlockTextures.apply(d) : d;
     }
 
     private static BlockData held(Object o) {
@@ -86,6 +104,7 @@ public final class SoftracedClient implements ClientModInitializer {
         var player = mc.player;
         if (level == null || player == null) return;
         ensureConfig();
+        texturesOn = engine.config.textureColors();
         if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }   // dimension change (also custom/modded dimensions)
 
         String pack = PackFiles.currentPackName();
@@ -102,20 +121,45 @@ public final class SoftracedClient implements ClientModInitializer {
     }
 
     // ---------------------------------------------------------------- settings screen (K key by default; "settingsKey" in softraced.json)
-    private boolean keyWasDown;
+    private boolean keyWasDown, openSettingsNext;
 
     private void ensureConfig() { if (!configLoaded) { configLoaded = true; loadConfig(); } }
 
     private void pollSettingsKey(Minecraft mc) {
         try {
+            if (openSettingsNext && mc.gui.screen() == null) { openSettingsNext = false; mc.setScreenAndShow(settingsScreen(null)); return; }
             int key = engine.config.settingsKey;
             // Minecraft 26.x: the current screen is mc.gui.screen(), screens are opened with setScreenAndShow, keys polled with InputConstants.isKeyDown
             if (key <= 0 || mc.gui.screen() != null) { keyWasDown = false; return; }
             boolean down = com.mojang.blaze3d.platform.InputConstants.isKeyDown(key);
-            if (down && !keyWasDown) { ensureConfig(); mc.setScreenAndShow(new SettingsScreen(null, new SettingsModel(engine.config, SrLayout.wide(), engine.packControlled()), this::saveSettings, packStatus())); }
+            if (down && !keyWasDown) mc.setScreenAndShow(settingsScreen(null));
             keyWasDown = down;
         } catch (Throwable t) { keyWasDown = false; }
     }
+
+    private Screen settingsScreen(Screen parent) {
+        ensureConfig();
+        return new SettingsScreen(parent, new SettingsModel(engine.config, SrLayout.wide(), engine.packControlled()), this::saveSettings, packStatus());
+    }
+
+    /** Used by the Mod Menu integration ("Configure" button). */
+    static Screen openSettings(Screen parent) { return INSTANCE == null ? parent : INSTANCE.settingsScreen(parent); }
+
+    private int export(int radius) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return 0;
+        try {
+            BlockPos p = mc.player.blockPosition();
+            byte[] vox = engine.exportVox(new Level(mc.level), p.getX(), p.getY(), p.getZ(), radius);
+            Path dir = configDir.resolve("softraced_exports"); Files.createDirectories(dir);
+            Path f = dir.resolve("export_" + System.currentTimeMillis() + ".vox");
+            Files.write(f, vox);
+            say("Exported " + vox.length / 1024 + " KB to " + f);
+            return 1;
+        } catch (IOException | RuntimeException ex) { say("Export failed: " + ex); return 0; }
+    }
+
+    private static void say(String msg) { var p = Minecraft.getInstance().player; if (p != null) p.sendSystemMessage(Component.literal("[Softraced] " + msg)); }
 
     private String packStatus() {
         if (lastPackName == null) return "Shader pack: none active (Softraced idle)";
@@ -159,6 +203,7 @@ public final class SoftracedClient implements ClientModInitializer {
             if (Files.isRegularFile(cfg)) { try (Reader r = Files.newBufferedReader(cfg)) { engine.setConfig(r); } }
             else Files.writeString(cfg, engine.config.toJson());
         } catch (IOException | RuntimeException e) { LOG.warn("Could not read softraced.json: {}", e.toString()); }
+        engine.loadMaterials(readConfigFile("softraced_materials.json"));
         for (var e : engine.config.blockModels.entrySet()) {
             try { engine.setModel(e.getKey(), VoxFormat.read(Files.readAllBytes(configDir.resolve("softraced_models").resolve(e.getValue())))); }
             catch (IOException | RuntimeException ex) { LOG.warn("Custom model {} -> {} failed: {}", e.getKey(), e.getValue(), ex.toString()); }

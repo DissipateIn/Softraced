@@ -1,0 +1,155 @@
+package dev.softraced.core;
+
+import java.util.Arrays;
+
+/**
+ * Two-level sparse voxel grid over a window that follows the player.
+ * Level 1: dense brick-index array (8x8x8 blocks per brick). Level 2: pooled bricks with two 512-bit
+ * masks (opaque, translucent) and 512 block ids. Flat arrays map 1:1 onto the GPU buffers in SrLayout.
+ * The pool has a fixed capacity (SrLayout.MAX_SLOTS): when full, new bricks are dropped and counted.
+ */
+public final class VoxelGrid {
+    public static final int BRICK = 8, BRICK_VOXELS = 512;
+    public static final int AIR = 0, OPAQUE = 1, TRANSLUCENT = 2, PARTIAL = 3;   // PARTIAL: blockId holds a ShapeTable id
+
+    public final int sizeX, sizeY, sizeZ, bricksX, bricksY, bricksZ;
+    private int originX, originY, originZ;
+
+    private final int[] brickIndex;                 // 0 = empty, else slot+1
+    private final int[] occupancy;                  // 48 ints per slot: [0..15] opaque, [16..31] translucent, [32..47] partial (sub-block shape)
+    private final short[] blockIds;                 // 512 per slot
+    private final int maxSlots;
+    public final ShapeTable shapes = new ShapeTable();
+    private int slotCount;
+    private int[] freeSlots = new int[64];
+    private int freeCount;
+    private long version;                           // bumped on every change (for upload throttling)
+    private long dropped;                           // bricks refused because the pool was full
+
+    public VoxelGrid(int sizeX, int sizeY, int sizeZ) { this(sizeX, sizeY, sizeZ, SrLayout.MAX_SLOTS); }
+
+    public VoxelGrid(int sizeX, int sizeY, int sizeZ, int maxSlots) {
+        if (sizeX % BRICK != 0 || sizeY % BRICK != 0 || sizeZ % BRICK != 0)
+            throw new IllegalArgumentException("window size must be a multiple of " + BRICK);
+        this.sizeX = sizeX; this.sizeY = sizeY; this.sizeZ = sizeZ;
+        bricksX = sizeX / BRICK; bricksY = sizeY / BRICK; bricksZ = sizeZ / BRICK;
+        this.maxSlots = maxSlots;
+        brickIndex = new int[bricksX * bricksY * bricksZ];
+        occupancy = new int[maxSlots * SrLayout.OCC_UINTS_PER_SLOT];
+        blockIds = new short[maxSlots * BRICK_VOXELS];
+    }
+
+    public int sizeX() { return sizeX; }
+    public void setOrigin(int x, int y, int z) { originX = x; originY = y; originZ = z; version++; }
+    public int originX() { return originX; }
+    public int originY() { return originY; }
+    public int originZ() { return originZ; }
+    public long version() { return version; }
+    public long droppedBricks() { return dropped; }
+
+    public boolean contains(int wx, int wy, int wz) {
+        int x = wx - originX, y = wy - originY, z = wz - originZ;
+        return x >= 0 && y >= 0 && z >= 0 && x < sizeX && y < sizeY && z < sizeZ;
+    }
+
+    private int cell(int bx, int by, int bz) { return (bz * bricksY + by) * bricksX + bx; }
+    private static int local(int x, int y, int z) { return ((z & 7) * 8 + (y & 7)) * 8 + (x & 7); }
+
+    /** Compatibility helper: solid=true -> OPAQUE. */
+    public boolean set(int wx, int wy, int wz, int blockId, boolean solid) {
+        return setKind(wx, wy, wz, blockId, solid ? OPAQUE : AIR);
+    }
+
+    /** kind: AIR, OPAQUE or TRANSLUCENT. Returns false if outside the window or the pool is full. */
+    public boolean setKind(int wx, int wy, int wz, int blockId, int kind) {
+        if (!contains(wx, wy, wz)) return false;
+        int x = wx - originX, y = wy - originY, z = wz - originZ;
+        int c = cell(x >> 3, y >> 3, z >> 3);
+        int slot = brickIndex[c] - 1;
+        int l = local(x, y, z);
+        if (slot < 0) {
+            if (kind == AIR) return true;
+            slot = allocSlot();
+            if (slot < 0) { dropped++; return false; }
+            brickIndex[c] = slot + 1;
+        }
+        int S = SrLayout.OCC_UINTS_PER_SLOT;
+        int ow = slot * S + (l >> 5), tw = ow + 16, pw = ow + 32, bit = 1 << (l & 31);
+        int newO = kind == OPAQUE ? (occupancy[ow] | bit) : (occupancy[ow] & ~bit);
+        int newT = kind == TRANSLUCENT ? (occupancy[tw] | bit) : (occupancy[tw] & ~bit);
+        int newP = kind == PARTIAL ? (occupancy[pw] | bit) : (occupancy[pw] & ~bit);
+        short newId = (short) (kind == AIR ? 0 : blockId);
+        if (newO == occupancy[ow] && newT == occupancy[tw] && newP == occupancy[pw] && blockIds[slot * BRICK_VOXELS + l] == newId) return true;
+        occupancy[ow] = newO; occupancy[tw] = newT; occupancy[pw] = newP;
+        blockIds[slot * BRICK_VOXELS + l] = newId;
+        version++;
+        if (kind == AIR && isBrickEmpty(slot)) { freeSlot(slot); brickIndex[c] = 0; }
+        return true;
+    }
+
+    public int kindAt(int wx, int wy, int wz) {
+        if (!contains(wx, wy, wz)) return AIR;
+        int x = wx - originX, y = wy - originY, z = wz - originZ;
+        int slot = brickIndex[cell(x >> 3, y >> 3, z >> 3)] - 1;
+        if (slot < 0) return AIR;
+        int l = local(x, y, z), bit = 1 << (l & 31);
+        int S = SrLayout.OCC_UINTS_PER_SLOT;
+        if ((occupancy[slot * S + (l >> 5)] & bit) != 0) return OPAQUE;
+        if ((occupancy[slot * S + 16 + (l >> 5)] & bit) != 0) return TRANSLUCENT;
+        if ((occupancy[slot * S + 32 + (l >> 5)] & bit) != 0) return PARTIAL;
+        return AIR;
+    }
+
+    public boolean isSolid(int wx, int wy, int wz) { return kindAt(wx, wy, wz) == OPAQUE; }
+
+    /** Version counter that also changes when shapes are registered (upload trigger). */
+    public long dataVersion() { return version + shapes.version(); }
+
+    public int blockId(int wx, int wy, int wz) {
+        if (!contains(wx, wy, wz)) return 0;
+        int x = wx - originX, y = wy - originY, z = wz - originZ;
+        int slot = brickIndex[cell(x >> 3, y >> 3, z >> 3)] - 1;
+        return slot < 0 ? 0 : blockIds[slot * BRICK_VOXELS + local(x, y, z)] & 0xFFFF;
+    }
+
+    public boolean isBrickEmptyAt(int wx, int wy, int wz) {
+        int x = wx - originX, y = wy - originY, z = wz - originZ;
+        return brickIndex[cell(x >> 3, y >> 3, z >> 3)] == 0;
+    }
+
+    public void clear() {
+        Arrays.fill(brickIndex, 0); Arrays.fill(occupancy, 0, Math.max(slotCount, 1) * SrLayout.OCC_UINTS_PER_SLOT, 0);
+        slotCount = 0; freeCount = 0; version++;
+    }
+
+    public int usedBricks() { return slotCount - freeCount; }
+
+    public int[] brickIndexData() { return brickIndex; }
+    public int[] occupancyData() { return occupancy; }
+    public short[] blockIdData() { return blockIds; }
+    public int slotsInUse() { return slotCount; }
+
+    private boolean isBrickEmpty(int slot) {
+        for (int i = 0; i < SrLayout.OCC_UINTS_PER_SLOT; i++) if (occupancy[slot * SrLayout.OCC_UINTS_PER_SLOT + i] != 0) return false;
+        return true;
+    }
+
+    private int allocSlot() {
+        if (freeCount > 0) {
+            int s = freeSlots[--freeCount];
+            Arrays.fill(occupancy, s * SrLayout.OCC_UINTS_PER_SLOT, (s + 1) * SrLayout.OCC_UINTS_PER_SLOT, 0);
+            Arrays.fill(blockIds, s * BRICK_VOXELS, (s + 1) * BRICK_VOXELS, (short) 0);
+            return s;
+        }
+        if (slotCount >= maxSlots) return -1;
+        int s = slotCount++;
+        Arrays.fill(blockIds, s * BRICK_VOXELS, (s + 1) * BRICK_VOXELS, (short) 0);
+        Arrays.fill(occupancy, s * SrLayout.OCC_UINTS_PER_SLOT, (s + 1) * SrLayout.OCC_UINTS_PER_SLOT, 0);
+        return s;
+    }
+
+    private void freeSlot(int slot) {
+        if (freeCount == freeSlots.length) freeSlots = Arrays.copyOf(freeSlots, freeCount * 2);
+        freeSlots[freeCount++] = slot;
+    }
+}
