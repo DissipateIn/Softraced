@@ -3,7 +3,7 @@
 2. Actions -> "Build Softraced (Forge 1.20.1 + Fabric 26.3)" -> Run workflow (~5-10 min).
 3. Open the run, download the artifacts `softraced-forge-1.20.1-jar` / `softraced-fabric-26.3-jar` (use the jar without "-sources").
 4. Shader pack: zip the `pack/` folder contents (or use the Derivative zip) and put it in `shaderpacks/`.
-If a job fails, send me the log of the red step. Features: see fabric/FEATURES.md.
+If a job fails, send me the log of the red step. Features: see FEATURES.md.
 
 ## Settings screen and performance mode (0.6.0)
 
