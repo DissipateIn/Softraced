@@ -5,53 +5,110 @@ import net.irisshaders.iris.gl.buffer.ShaderStorageBufferHolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Keeps the pack's six SSBOs in sync with the CPU voxel grid. Call {@link #tick} once per client tick. */
+import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Keeps the pack's SSBOs in sync with the CPU voxel grid.
+ * Single-thread mode: {@link #tick} does everything on the render thread.
+ * Multi-thread mode: the worker calls {@link #prepare} (CPU packing only, engine lock held) and the render thread calls
+ * {@link #syncHolder} + {@link #uploadPending} (the only parts that touch OpenGL).
+ */
 public final class GpuUploader {
     private static final Logger LOG = LoggerFactory.getLogger("Softraced/upload");
 
+    /** Packed buffers by SSBO index; null entries are unchanged. */
+    public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; }
+
     private ShaderStorageBufferHolder lastHolder;
+    private final AtomicReference<Packed> pending = new AtomicReference<>();
+    private volatile boolean ready, disabled, everUploaded;
+    private volatile int epoch;
+    // worker-side state (guarded by the engine lock)
+    private int seenEpoch = -1, ticksSinceFull = 1000, frame;
     private long uploadedVersion = -1;
-    private int ticksSinceFull = 1000;
-    private boolean everUploaded, disabled;
+    private boolean sentFull;
     private int originX, originY, originZ;
-    private int frame;
 
-    /** True once data has been uploaded to the current pipeline (i.e. the pack can see Softraced). */
     public boolean isLive() { return everUploaded && !disabled; }
+    /** Forces a full re-upload (call with the engine lock held or from the render thread in single-thread mode). */
+    public void invalidate() { pending.set(null); everUploaded = false; epoch++; }
 
-    public void tick(SrEngine engine) {
-        VoxelGrid grid = engine.grid; BlockPalette palette = engine.palette; SceneState scene = engine.scene;
+    /** Render thread: follows pipeline changes. Returns true when the pack's buffers are usable. */
+    public boolean syncHolder() {
         ShaderStorageBufferHolder h;
-        try { h = IrisBridge.holder(); } catch (Throwable t) { disableOnce("Iris API unavailable: " + t); return; }
-        if (h == null) { lastHolder = null; everUploaded = false; return; }   // no shader pack / not our pack
-        if (h != lastHolder) {                                                 // new pipeline (pack reload, dimension change)
-            lastHolder = h; uploadedVersion = -1; everUploaded = false; disabled = false; ticksSinceFull = 1000;
-            if (!sizesMatch(h)) { disabled = true; return; }
+        try { h = IrisBridge.holder(); } catch (Throwable t) { disableOnce("Iris API unavailable: " + t); return false; }
+        if (h == null) { lastHolder = null; ready = false; everUploaded = false; return false; }
+        if (h != lastHolder) {
+            lastHolder = h; disabled = false; everUploaded = false; pending.set(null); epoch++;
+            ready = sizesMatch(h);
+            if (!ready) disabled = true;
         }
-        if (disabled) return;
+        return ready && !disabled;
+    }
+
+    /** Single-thread mode entry (render thread). */
+    public void tick(SrEngine engine) {
+        if (!syncHolder()) return;
+        Packed p = prepare(engine);
+        if (p != null) upload(p);
+    }
+
+    /** CPU only: builds the buffers that changed. May run on the worker thread (engine lock held). */
+    public Packed prepare(SrEngine engine) {
+        if (!ready || disabled) return null;
         try {
+            VoxelGrid grid = engine.grid; BlockPalette palette = engine.palette; SceneState scene = engine.scene;
+            if (seenEpoch != epoch) { seenEpoch = epoch; uploadedVersion = -1; ticksSinceFull = 1000; sentFull = false; }
             ticksSinceFull++;
+            Packed p = null;
             if (grid.dataVersion() != uploadedVersion && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
-                IrisBridge.write(h, SrLayout.BUF_FACES, GpuPacker.faces(palette));
-                IrisBridge.write(h, SrLayout.BUF_SHAPES, GpuPacker.shapes(grid.shapes));
-                IrisBridge.write(h, SrLayout.BUF_BRICK_INDEX, GpuPacker.brickIndex(grid));
-                IrisBridge.write(h, SrLayout.BUF_OCCUPANCY, GpuPacker.occupancy(grid));
-                IrisBridge.write(h, SrLayout.BUF_BLOCK_IDS, GpuPacker.blockIds(grid));
-                IrisBridge.write(h, SrLayout.BUF_PALETTE, GpuPacker.palette(palette));   // palette grows as new block types are seen
+                p = new Packed();
+                p.data[SrLayout.BUF_FACES] = GpuPacker.faces(palette);
+                p.data[SrLayout.BUF_SHAPES] = GpuPacker.shapes(grid.shapes);
+                p.data[SrLayout.BUF_BRICK_INDEX] = GpuPacker.brickIndex(grid);
+                p.data[SrLayout.BUF_OCCUPANCY] = GpuPacker.occupancy(grid);
+                p.data[SrLayout.BUF_BLOCK_IDS] = GpuPacker.blockIds(grid);
+                p.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette);
                 originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
-                uploadedVersion = grid.dataVersion(); ticksSinceFull = 0; everUploaded = true;
+                uploadedVersion = grid.dataVersion(); ticksSinceFull = 0; sentFull = true;
             }
-            if (everUploaded) {                                                // lights + camera every tick (handheld light)
+            if (sentFull) {
+                if (p == null) p = new Packed();
                 scene.originX = originX; scene.originY = originY; scene.originZ = originZ; scene.frame = frame++;
-                IrisBridge.write(h, SrLayout.BUF_SCENE, GpuPacker.scene(scene));
+                p.data[SrLayout.BUF_SCENE] = GpuPacker.scene(scene);
             }
+            return p;
+        } catch (Throwable t) {
+            disableOnce("packing failed: " + t);
+            return null;
+        }
+    }
+
+    /** Worker thread: hands a packed set to the render thread (merging with one it has not picked up yet). */
+    public void publish(Packed p) {
+        if (p == null) return;
+        pending.updateAndGet(old -> {
+            if (old == null) return p;
+            for (int i = 0; i < p.data.length; i++) if (p.data[i] == null) p.data[i] = old.data[i];
+            return p;
+        });
+    }
+
+    /** Render thread: uploads whatever the worker published. */
+    public void uploadPending() {
+        Packed p = pending.getAndSet(null);
+        if (p != null && ready && !disabled) upload(p);
+    }
+
+    private void upload(Packed p) {
+        try {
+            for (int i = 0; i < p.data.length; i++) if (p.data[i] != null) IrisBridge.write(lastHolder, i, p.data[i]);
+            everUploaded = true;
         } catch (Throwable t) {
             disableOnce("upload failed: " + t);
         }
     }
-
-    /** Re-upload the palette (e.g. after a resource reload). */
-    public void invalidate() { everUploaded = false; uploadedVersion = -1; }
 
     private boolean sizesMatch(ShaderStorageBufferHolder h) {
         int[] idx = {SrLayout.BUF_FACES, SrLayout.BUF_SHAPES, SrLayout.BUF_BRICK_INDEX, SrLayout.BUF_OCCUPANCY, SrLayout.BUF_BLOCK_IDS, SrLayout.BUF_SCENE, SrLayout.BUF_PALETTE};

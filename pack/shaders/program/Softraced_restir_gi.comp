@@ -4,13 +4,15 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 #include "/lib/Head/Common.inc"
 
+// History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
+ivec2 srPA(ivec2 p) { return p; }
+ivec2 srPB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
+
 #if defined SR_IN_USE && defined SR_RESTIR_GI && defined SR_GI_ENABLED
 
 layout (rgba16f) uniform image2D sr_raw_gi_image;
-layout (rgba32f) uniform image2D sr_gres0_a_image;
-layout (rgba32f) uniform image2D sr_gres0_b_image;
-layout (rgba32f) uniform image2D sr_gres1_a_image;
-layout (rgba32f) uniform image2D sr_gres1_b_image;
+layout (rgba32f) uniform image2D sr_gres0_image;
+layout (rgba32f) uniform image2D sr_gres1_image;
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
 uniform mat4 gbufferProjectionInverse;
@@ -27,8 +29,8 @@ uniform int frameCounter;
 #include "/program/Softraced_pixel.inc"
 
 SrGiRes loadPrev(ivec2 q, bool even) {   // previous frame's parity
-	return even ? srGiResLoad(imageLoad(sr_gres0_b_image, q), imageLoad(sr_gres1_b_image, q))
-	            : srGiResLoad(imageLoad(sr_gres0_a_image, q), imageLoad(sr_gres1_a_image, q));
+	return even ? srGiResLoad(imageLoad(sr_gres0_image, srPB(q)), imageLoad(sr_gres1_image, srPB(q)))
+	            : srGiResLoad(imageLoad(sr_gres0_image, srPA(q)), imageLoad(sr_gres1_image, srPA(q)));
 }
 
 void main() {
@@ -40,8 +42,8 @@ void main() {
 	if (!srActive() || !SrReconstruct(px, local, N, dist)) return;      // marker pixels keep whatever pass a wrote
 	srSeed(uvec2(px) + uvec2(211u, 7u), uint(frameCounter));
 
-	SrGiRes own = even ? srGiResLoad(imageLoad(sr_gres0_a_image, px), imageLoad(sr_gres1_a_image, px))
-	                   : srGiResLoad(imageLoad(sr_gres0_b_image, px), imageLoad(sr_gres1_b_image, px));
+	SrGiRes own = even ? srGiResLoad(imageLoad(sr_gres0_image, srPA(px)), imageLoad(sr_gres1_image, srPA(px)))
+	                   : srGiResLoad(imageLoad(sr_gres0_image, srPB(px)), imageLoad(sr_gres1_image, srPB(px)));
 	SrGiAcc acc;
 	acc.y = own;
 	acc.M = 1.0;
@@ -76,8 +78,8 @@ void main() {
 	vec3 gi = srGiContribution(acc.y, local, N) * W * 1.0;
 	acc.y.W = W;
 	float mStore = min(acc.M, SR_RESTIR_GI_MCAP);
-	if (even) { imageStore(sr_gres0_a_image, px, vec4(acc.y.hit, W)); imageStore(sr_gres1_a_image, px, vec4(acc.y.Lo, mStore)); }
-	else      { imageStore(sr_gres0_b_image, px, vec4(acc.y.hit, W)); imageStore(sr_gres1_b_image, px, vec4(acc.y.Lo, mStore)); }
+	if (even) { imageStore(sr_gres0_image, srPA(px), vec4(acc.y.hit, W)); imageStore(sr_gres1_image, srPA(px), vec4(acc.y.Lo, mStore)); }
+	else      { imageStore(sr_gres0_image, srPB(px), vec4(acc.y.hit, W)); imageStore(sr_gres1_image, srPB(px), vec4(acc.y.Lo, mStore)); }
 	imageStore(sr_raw_gi_image, px, vec4(gi, dist));
 }
 

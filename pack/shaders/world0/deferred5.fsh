@@ -27,13 +27,11 @@ uniform sampler2D shadowcolor1;
 #include "/lib/Head/Uniforms.inc"
 
 #ifdef SR_IN_USE
-	uniform sampler2D sr_dir_a;
-	uniform sampler2D sr_dir_b;
-	uniform sampler2D sr_gi_a;
-	uniform sampler2D sr_gi_b;
+	uniform sampler2D sr_dir;
+	uniform sampler2D sr_gi;
 	// result of the Softraced passes of THIS frame (parity matches deferred4_e); alpha < 0 = Softraced mod not active
-	vec4 SrFetchDirect(ivec2 t) { return (frameCounter & 1) == 0 ? texelFetch(sr_dir_a, t, 0) : texelFetch(sr_dir_b, t, 0); }
-	vec4 SrFetchGI(ivec2 t)     { return (frameCounter & 1) == 0 ? texelFetch(sr_gi_a, t, 0)  : texelFetch(sr_gi_b, t, 0); }
+	vec4 SrFetchDirect(ivec2 t) { return texelFetch(sr_dir, (frameCounter & 1) == 0 ? t : t + ivec2(int(screenSize.x), 0), 0); }
+	vec4 SrFetchGI(ivec2 t)     { return texelFetch(sr_gi, (frameCounter & 1) == 0 ? t : t + ivec2(int(screenSize.x), 0), 0); }
 #endif
 #ifdef PHOTONICS_IN_USE
 	#include "/photonics/ph_samplers.glsl"

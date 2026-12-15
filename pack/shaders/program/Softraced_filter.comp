@@ -5,16 +5,17 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 #include "/lib/Head/Common.inc"
 
+// History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
+ivec2 srPA(ivec2 p) { return p; }
+ivec2 srPB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
+
 #ifdef SR_IN_USE
 
 layout (rgba16f) uniform image2D sr_raw_dir_image;
 layout (rgba16f) uniform image2D sr_raw_gi_image;
-layout (rgba16f) uniform image2D sr_dir_a_image;
-layout (rgba16f) uniform image2D sr_dir_b_image;
-layout (rgba16f) uniform image2D sr_gi_a_image;
-layout (rgba16f) uniform image2D sr_gi_b_image;
-layout (rgba16f) uniform image2D sr_dirf_a_image;   // fast (responsive) direct history
-layout (rgba16f) uniform image2D sr_dirf_b_image;
+layout (rgba16f) uniform image2D sr_dir_image;
+layout (rgba16f) uniform image2D sr_gi_image;
+layout (rgba16f) uniform image2D sr_dirf_image;   // fast (responsive) direct history
 
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
@@ -50,8 +51,8 @@ void main() {
 
 	if (rawDir.a <= 0.0) {                               // inactive (-1) or sky (0): pass the marker through
 		vec4 marker = vec4(0.0, 0.0, 0.0, rawDir.a);
-		if (even) { imageStore(sr_dir_a_image, px, marker); imageStore(sr_gi_a_image, px, marker); }
-		else      { imageStore(sr_dir_b_image, px, marker); imageStore(sr_gi_b_image, px, marker); }
+		if (even) { imageStore(sr_dir_image, srPA(px), marker); imageStore(sr_gi_image, srPA(px), marker); }
+		else      { imageStore(sr_dir_image, srPB(px), marker); imageStore(sr_gi_image, srPB(px), marker); }
 		return;
 	}
 
@@ -98,14 +99,14 @@ void main() {
 	vec4 histDir = vec4(0.0), histGi = vec4(0.0);
 	if (prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
 		ivec2 pq = ivec2(prevUv * screenSize);
-		histDir = even ? imageLoad(sr_dir_b_image, pq) : imageLoad(sr_dir_a_image, pq);
-		histGi  = even ? imageLoad(sr_gi_b_image, pq)  : imageLoad(sr_gi_a_image, pq);
+		histDir = even ? imageLoad(sr_dir_image, srPB(pq)) : imageLoad(sr_dir_image, srPA(pq));
+		histGi  = even ? imageLoad(sr_gi_image, srPB(pq))  : imageLoad(sr_gi_image, srPA(pq));
 		if (histDir.a > 0.0 && abs(histDir.a - length(prevView)) < 0.08 * length(prevView) + 0.1) blend = 1.0 - SR_TEMPORAL;
 	}
 	vec3 outDir = mix(histDir.rgb, curDir, blend);
 	// fast history: short-memory copy of the direct light; when it disagrees with the slow history (light or shadow changed) trust it
 	vec4 histFast = vec4(0.0);
-	if (blend < 1.0) histFast = even ? imageLoad(sr_dirf_b_image, ivec2(prevUv * screenSize)) : imageLoad(sr_dirf_a_image, ivec2(prevUv * screenSize));
+	if (blend < 1.0) histFast = even ? imageLoad(sr_dirf_image, srPB(ivec2(prevUv * screenSize))) : imageLoad(sr_dirf_image, srPA(ivec2(prevUv * screenSize)));
 	vec3 fastDir = blend < 1.0 && histFast.a > 0.0 ? mix(histFast.rgb, curDir, 0.5) : curDir;
 	float lumSlow = srLumF(outDir), lumFast = srLumF(fastDir);
 	float disagree = clamp(abs(lumSlow - lumFast) / (lumSlow + lumFast + 0.02) * 4.0, 0.0, 1.0);
@@ -114,9 +115,9 @@ void main() {
 	if (blend >= 1.0) { outDir = curDir; outGi = curGi; }
 
 	float dist = rawDir.a;
-	if (even) imageStore(sr_dirf_a_image, px, vec4(fastDir, dist)); else imageStore(sr_dirf_b_image, px, vec4(fastDir, dist));
-	if (even) { imageStore(sr_dir_a_image, px, vec4(outDir, dist)); imageStore(sr_gi_a_image, px, vec4(outGi, dist)); }
-	else      { imageStore(sr_dir_b_image, px, vec4(outDir, dist)); imageStore(sr_gi_b_image, px, vec4(outGi, dist)); }
+	if (even) imageStore(sr_dirf_image, srPA(px), vec4(fastDir, dist)); else imageStore(sr_dirf_image, srPB(px), vec4(fastDir, dist));
+	if (even) { imageStore(sr_dir_image, srPA(px), vec4(outDir, dist)); imageStore(sr_gi_image, srPA(px), vec4(outGi, dist)); }
+	else      { imageStore(sr_dir_image, srPB(px), vec4(outDir, dist)); imageStore(sr_gi_image, srPB(px), vec4(outGi, dist)); }
 }
 
 #else

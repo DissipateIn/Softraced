@@ -391,6 +391,32 @@ public final class FeatureSelfTest {
         check(eBig.grid.kindAt(122, 5, 120) == VoxelGrid.AIR && eBig.grid.kindAt(119, 5, 120) == VoxelGrid.AIR, "...and only that cell");
         var whit = VoxelTracer.trace(eBig.grid, 121.5, 9, 120.5, 0, -1, 0, 10);
         check(whit.hit && Math.abs(whit.t - (9 - 5 - 1)) < 1e-6, "ray hits the spilled part of the model (t=" + whit.t + ")");
+
+        // ---- 0.9.1: multi-thread setting + worker ----
+        check(SrConfig.parse(new StringReader("{}")).multiThread, "multiThread is on by default");
+        check(!SrConfig.parse(new StringReader("{\"multiThread\":false}")).multiThread, "multiThread can be switched off in config");
+        SettingsModel smt = new SettingsModel(new SrConfig(), false);
+        smt.cycle(SettingsModel.MULTI);
+        check(!smt.edited.multiThread && smt.label(SettingsModel.MULTI).contains("OFF"), "settings screen toggles multi-threading");
+        SrWorker wk = new SrWorker(5);
+        java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
+        wk.start(runs::incrementAndGet);
+        Thread.sleep(150);
+        check(wk.isRunning() && runs.get() >= 3, "worker runs its job repeatedly (" + runs.get() + " runs)");
+        wk.lock();                                      // the game thread can take the lock (waits at most one iteration)
+        int held = runs.get(); Thread.sleep(60);
+        check(runs.get() == held, "worker is paused while the engine lock is held");
+        wk.unlock();
+        wk.stop();
+        check(!wk.isRunning(), "worker stops");
+        // engine ticked from a worker thread gives the same grid as on the main thread
+        FakeWorld wmt = new FakeWorld(); wmt.put(120, 1, 120, "minecraft:stone");
+        SrEngine emt = new SrEngine(); emt.config.scanColumnsPerTick = 2000;
+        SrWorker wk2 = new SrWorker(5);
+        PlayerView pvmt = new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null);
+        wk2.start(() -> emt.tick(wmt, pvmt));
+        Thread.sleep(300); wk2.stop();
+        wk2.lock(); try { check(emt.grid.kindAt(120, 1, 120) == VoxelGrid.OPAQUE, "world scanned on the worker thread is visible afterwards"); } finally { wk2.unlock(); }
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         if (fails > 0) System.exit(1);
     }

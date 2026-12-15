@@ -55,7 +55,7 @@ final class SoftracedClient {
     private final Path configDir = FMLPaths.CONFIGDIR.get();
     private String lastPackName;
     private Object lastLevel;
-    private int failures;
+    private volatile int failures;
     private boolean configLoaded;
 
     // ---------------------------------------------------------------- world / player adapters
@@ -110,24 +110,57 @@ final class SoftracedClient {
     private void tick(Minecraft mc) {
         ClientLevel level = mc.level;
         LocalPlayer player = mc.player;
-        if (level == null || player == null || !OculusBridge.available()) return;
+        if (level == null || player == null || !OculusBridge.available()) { mtLevelRef = null; return; }
         ensureConfig();
         texturesOn = engine.config.textureColors();
-        if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }   // dimension change (also custom/modded dimensions)
-
-        String pack = OculusBridge.currentPackName();
-        if (!Objects.equals(pack, lastPackName)) {
-            lastPackName = pack;
-            engine.loadPack(PackFiles.read("shaders/ph_lights.json").orElse(null), readConfigFile("softraced_lights.json"),
-                    PackFiles.read("shaders/shaders.properties").orElse(null));
-            uploader.invalidate();
-            refreshPackOptions(true);
-        } else if (++optsTimer % 40 == 0) refreshPackOptions(false);   // picks up changes made in the pack's menu (Iris writes shaderpacks/<pack>.txt on Apply)
+        boolean mt = engine.config.multiThread;
         Vec3 look = player.getViewVector(1.0F);
-        engine.tick(new Level(level), new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
-                heldBlock(player.getMainHandItem()), heldBlock(player.getOffhandItem())));
-        uploader.tick(engine);
+        PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
+                heldBlock(player.getMainHandItem()), heldBlock(player.getOffhandItem()));
+        boolean locked;
+        if (mt) locked = worker.tryLock();                                   // never wait for the worker on the game thread
+        else { if (worker.isRunning()) worker.stop(); worker.lock(); locked = true; }
+        if (locked) {
+            try {
+                mtLevelRef = level;
+            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }   // dimension change (also custom/modded dimensions)
+    
+            String pack = OculusBridge.currentPackName();
+            if (!Objects.equals(pack, lastPackName)) {
+                lastPackName = pack;
+                engine.loadPack(PackFiles.read("shaders/ph_lights.json").orElse(null), readConfigFile("softraced_lights.json"),
+                        PackFiles.read("shaders/shaders.properties").orElse(null));
+                uploader.invalidate();
+                refreshPackOptions(true);
+            } else if (++optsTimer % 40 == 0) refreshPackOptions(false);   // picks up changes made in the pack's menu (Iris writes shaderpacks/<pack>.txt on Apply)
+                if (!mt) engine.tick(new Level(level), view);
+            } finally { worker.unlock(); }
+        }
+        if (mt) {
+            mtView = view;
+            worker.start(this::workerStep);
+            if (uploader.syncHolder()) uploader.uploadPending();            // the only OpenGL work left on the game thread
+        } else uploader.tick(engine);
     }
+
+    // ---------------------------------------------------------------- multi-threading (config "multiThread")
+    private final SrWorker worker = new SrWorker(50);
+    private volatile Object mtLevelRef;
+    private volatile PlayerView mtView;
+
+    /** Runs on the worker thread with the engine lock held: world scan, light selection, GPU data packing. */
+    private void workerStep() {
+        if (failures >= 5) return;
+        Object l = mtLevelRef; PlayerView v = mtView;
+        if (l == null || v == null) return;
+        try {
+            engine.tick(new Level((ClientLevel) l), v);
+            uploader.publish(uploader.prepare(engine));
+        } catch (Throwable t) {
+            if (++failures == 1 || failures == 5) SoftracedForge.LOGGER.error("Softraced worker failed ({}/5){}", failures, failures == 5 ? " - disabled until restart" : "", t);
+        }
+    }
+
 
     // ---------------------------------------------------------------- settings screen (K key, /softraced settings, Mods menu -> Config)
     private boolean keyWasDown, openSettingsNext;
@@ -174,7 +207,9 @@ final class SoftracedClient {
     }
 
     private void saveSettings(SettingsModel m) {
-        boolean restart = m.apply(engine);
+        boolean restart;
+        worker.lock();
+        try { restart = m.apply(engine); } finally { worker.unlock(); }
         try { Files.writeString(configDir.resolve("softraced.json"), m.json()); }
         catch (IOException ex) { SoftracedForge.LOGGER.warn("Could not save softraced.json: {}", ex.toString()); }
         if (restart) say("Window size changes after you restart Minecraft (and enable \"Wide Voxel Window\" in the shader pack).");
@@ -205,7 +240,7 @@ final class SoftracedClient {
     public void onCommands(RegisterClientCommandsEvent e) {
         e.getDispatcher().register(Commands.literal("softraced")
                 .then(Commands.literal("settings").executes(c -> { openSettingsNext = true; return 1; }))
-                .then(Commands.literal("reload").executes(c -> { ensureConfig(); loadConfig(); BlockTextures.clear(); engine.resetWorld(); uploader.invalidate(); say("Softraced config and resource-pack textures reloaded"); return 1; }))
+                .then(Commands.literal("reload").executes(c -> { ensureConfig(); worker.lock(); try { loadConfig(); BlockTextures.clear(); engine.resetWorld(); uploader.invalidate(); } finally { worker.unlock(); } say("Softraced config and resource-pack textures reloaded"); return 1; }))
                 .then(Commands.literal("export")
                         .executes(c -> export(engine.config.exportRadius))
                         .then(Commands.argument("radius", IntegerArgumentType.integer(1, 127)).executes(c -> export(IntegerArgumentType.getInteger(c, "radius"))))));
@@ -216,7 +251,9 @@ final class SoftracedClient {
         if (mc.level == null || mc.player == null) return 0;
         try {
             BlockPos p = mc.player.blockPosition();
-            byte[] vox = engine.exportVox(new Level(mc.level), p.getX(), p.getY(), p.getZ(), radius);
+            byte[] vox;
+            worker.lock();
+            try { vox = engine.exportVox(new Level(mc.level), p.getX(), p.getY(), p.getZ(), radius); } finally { worker.unlock(); }
             Path dir = configDir.resolve("softraced_exports"); Files.createDirectories(dir);
             Path f = dir.resolve("export_" + System.currentTimeMillis() + ".vox");
             Files.write(f, vox);

@@ -5,10 +5,13 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 #include "/lib/Head/Common.inc"
 
+// History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
+ivec2 srPA(ivec2 p) { return p; }
+ivec2 srPB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
+
 #if defined SR_IN_USE && defined SR_RESTIR
 
-layout (rgba32f) uniform image2D sr_res_a_image;
-layout (rgba32f) uniform image2D sr_res_b_image;
+layout (rgba32f) uniform image2D sr_res_image;
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
 uniform mat4 gbufferProjectionInverse;
@@ -47,7 +50,7 @@ void main() {
 		vec2 prevUv = prevClip.xy / prevClip.w * 0.5 + 0.5;
 		if (prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
 			ivec2 pq = ivec2(prevUv * screenSize);
-			SrReservoir prev = srResLoad(even ? imageLoad(sr_res_b_image, pq) : imageLoad(sr_res_a_image, pq));
+			SrReservoir prev = srResLoad(even ? imageLoad(sr_res_image, srPB(pq)) : imageLoad(sr_res_image, srPA(pq)));
 			SrReservoir m = srResEmpty();
 			srResUpdate(m, int(r.y), srTarget(int(r.y), local, N, hs) * r.W * r.M, r.M);
 			srResMerge(m, prev, local, N, hs, SR_RESTIR_MCAP);
@@ -56,7 +59,7 @@ void main() {
 		}
 	}
 	vec4 o = srResStore(r);
-	if (even) imageStore(sr_res_a_image, px, o); else imageStore(sr_res_b_image, px, o);
+	if (even) imageStore(sr_res_image, srPA(px), o); else imageStore(sr_res_image, srPB(px), o);
 }
 
 #else

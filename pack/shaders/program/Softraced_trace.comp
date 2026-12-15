@@ -6,15 +6,17 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 #include "/lib/Head/Common.inc"
 
+// History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
+ivec2 srPA(ivec2 p) { return p; }
+ivec2 srPB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
+
 #ifdef SR_IN_USE
 
 layout (rgba16f) uniform image2D sr_raw_dir_image;
 layout (rgba16f) uniform image2D sr_raw_gi_image;
 #if defined SR_RESTIR_GI && defined SR_GI_ENABLED
-layout (rgba32f) uniform image2D sr_gres0_a_image;
-layout (rgba32f) uniform image2D sr_gres0_b_image;
-layout (rgba32f) uniform image2D sr_gres1_a_image;
-layout (rgba32f) uniform image2D sr_gres1_b_image;
+layout (rgba32f) uniform image2D sr_gres0_image;
+layout (rgba32f) uniform image2D sr_gres1_image;
 #endif
 
 uniform sampler2D depthtex1;
@@ -127,8 +129,8 @@ void main() {
 			// initial reservoir: M = 1, W = pi / cos  (so that f * W == Lo for the cosine-sampled direction)
 			float gcos = max(dot(N, normalize(gHit - local)), 1e-3);
 			vec4 ga = vec4(gHit, 3.14159265 / gcos), gb = vec4(gLo, 1.0);
-			if ((frameCounter & 1) == 0) { imageStore(sr_gres0_a_image, px, ga); imageStore(sr_gres1_a_image, px, gb); }
-			else { imageStore(sr_gres0_b_image, px, ga); imageStore(sr_gres1_b_image, px, gb); }
+			if ((frameCounter & 1) == 0) { imageStore(sr_gres0_image, srPA(px), ga); imageStore(sr_gres1_image, srPA(px), gb); }
+			else { imageStore(sr_gres0_image, srPB(px), ga); imageStore(sr_gres1_image, srPB(px), gb); }
 		#else
 			gi = srGIN(local, N, Ng, sky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE);
 		#endif

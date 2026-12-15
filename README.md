@@ -43,3 +43,7 @@ To make another pack compatible: add the five `#define SR_MOD_*` lines from this
 - **Random block model variants**: per-face colours now come from the real `blockstates/*.json` + `models/block/*.json` (random variants averaged by weight, multipart base parts); name guessing remains the fallback.
 - **Multi-block models**: `.vox` models up to 32×32×32 (2×2×2 blocks), extending towards +X/+Y/+Z from the placed block; spilled cells appear only where the neighbouring cell is empty.
 - Not run in Minecraft; the GLSL changes have never been compiled by a GPU driver.
+
+## 0.9.1
+- **Multi-threading** (setting "Multi-threading", `multiThread` in `config/softraced.json`, on by default): world scanning, light selection and GPU data packing run on a background thread; only the OpenGL upload stays on the game thread.
+- Pack: the history images are merged (ping-pong halves side by side) so the pack needs 8 images instead of 14. Old Oculus/Iris builds allow only 16 images per pack.
