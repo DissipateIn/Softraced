@@ -349,6 +349,48 @@ public final class FeatureSelfTest {
         sm.cycle(SettingsModel.WIDE); check(sm.label(SettingsModel.WIDE).contains("restart"), "wide label warns about restart");
         sm.reset(); check(sm.edited.maxLightsPerChunk == 20 && !sm.edited.wideWindow, "reset restores defaults");
         for (int i = 0; i < SettingsModel.COUNT; i++) check(!sm.label(i).isEmpty() && !sm.hint(i).isEmpty(), "label+hint for entry " + i);
+
+        // ---- 0.9: blockstate / model JSON random variants ----
+        java.util.Map<String, String> files = new java.util.HashMap<>();
+        files.put("blockstates/mossy.json", "{\"variants\":{\"\":[{\"model\":\"block/mossy_a\"},{\"model\":\"block/mossy_b\"}]}}");
+        files.put("models/block/mossy_a.json", "{\"parent\":\"block/cube_all\",\"textures\":{\"all\":\"block/ta\"}}");
+        files.put("models/block/mossy_b.json", "{\"parent\":\"block/cube_all\",\"textures\":{\"all\":\"block/tb\"}}");
+        files.put("models/block/cube_all.json", "{\"parent\":\"block/cube\",\"textures\":{\"particle\":\"#all\",\"down\":\"#all\",\"up\":\"#all\",\"north\":\"#all\",\"east\":\"#all\",\"south\":\"#all\",\"west\":\"#all\"}}");
+        files.put("models/block/cube.json", "{\"elements\":[{\"from\":[0,0,0],\"to\":[16,16,16],\"faces\":{\"down\":{\"texture\":\"#down\"},\"up\":{\"texture\":\"#up\"},\"north\":{\"texture\":\"#north\"},\"south\":{\"texture\":\"#south\"},\"west\":{\"texture\":\"#west\"},\"east\":{\"texture\":\"#east\"}}}]}");
+        files.put("blockstates/post.json", "{\"multipart\":[{\"apply\":{\"model\":\"block/post_core\"}},{\"when\":{\"north\":\"true\"},\"apply\":{\"model\":\"block/post_arm\"}}]}");
+        files.put("models/block/post_core.json", "{\"textures\":{\"t\":\"block/ta\"},\"elements\":[{\"from\":[6,0,6],\"to\":[10,16,10],\"faces\":{\"up\":{\"texture\":\"#t\"},\"east\":{\"texture\":\"#t\"}}}]}");
+        files.put("models/block/post_arm.json", "{\"textures\":{\"t\":\"block/tb\"},\"elements\":[{\"from\":[7,6,0],\"to\":[9,9,6],\"faces\":{\"up\":{\"texture\":\"#t\"}}}]}");
+        TextureColors.Source jsrc = new TextureColors.Source() {
+            public TextureColors.Tex load(String ns, String path) {
+                if (path.equals("block/ta")) return new TextureColors.Tex(1, 1, new int[]{0xFF202020});
+                if (path.equals("block/tb")) return new TextureColors.Tex(1, 1, new int[]{0xFF606060});
+                return null;
+            }
+            public String loadText(String ns, String path) { return files.get(path); }
+        };
+        int[] mv = TextureColors.faces(jsrc, "minecraft:mossy");
+        check(mv != null && mv[2] == 0x404040 && mv[0] == 0x404040 && mv[3] == 0x404040, "random variants: colours of both models are averaged");
+        int[] pv2 = TextureColors.faces(jsrc, "minecraft:post");
+        check(pv2 != null && pv2[2] == 0x202020 && pv2[0] == 0x202020, "multipart: unconditional parts decide, conditional arms are ignored (up=" + (pv2 == null ? "null" : Integer.toHexString(pv2[2])) + ")");
+        check(pv2 != null && pv2[1] == 0x202020, "faces no element covers borrow a covered face");
+        check(TextureColors.faces(jsrc, "minecraft:nothing") == null, "no blockstate and no texture -> null");
+
+        // ---- 0.9: multi-block (2x1x1) vox model ----
+        VoxModel wide = new VoxModel(); wide.sizeX = 32; wide.sizeY = 16; wide.sizeZ = 16;
+        for (int x = 16; x < 32; x++) for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) wide.voxels.add(new int[]{x, y, z, 1});
+        check(wide.cellCounts()[0] == 2 && wide.cellCounts()[1] == 1 && wide.toCells(null).length == 2, "32x16x16 model spans 2 cells");
+        boolean tooBig = false;
+        try { VoxModel hu = new VoxModel(); hu.sizeX = 33; hu.sizeY = 1; hu.sizeZ = 1; hu.cellCounts(); } catch (RuntimeException ex2) { tooBig = true; }
+        check(tooBig, "models above 32^3 are rejected");
+        FakeWorld w5 = new FakeWorld();
+        w5.put(120, 5, 120, "minecraft:stone");
+        SrEngine eBig = new SrEngine(); eBig.config.scanColumnsPerTick = 2000;
+        eBig.setModel("minecraft:stone", wide);
+        for (int i = 0; i < 3; i++) eBig.tick(w5, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
+        check(eBig.grid.kindAt(121, 5, 120) == VoxelGrid.PARTIAL, "multi-block model fills the neighbouring empty cell");
+        check(eBig.grid.kindAt(122, 5, 120) == VoxelGrid.AIR && eBig.grid.kindAt(119, 5, 120) == VoxelGrid.AIR, "...and only that cell");
+        var whit = VoxelTracer.trace(eBig.grid, 121.5, 9, 120.5, 0, -1, 0, 10);
+        check(whit.hit && Math.abs(whit.t - (9 - 5 - 1)) < 1e-6, "ray hits the spilled part of the model (t=" + whit.t + ")");
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         if (fails > 0) System.exit(1);
     }

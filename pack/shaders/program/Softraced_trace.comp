@@ -38,6 +38,17 @@ vec3 SrDecodeNormal(vec2 e) {
 	return normalize(n);
 }
 
+// scene-space position of a pixel (used to rebuild the geometric normal when the stored normal is normal-mapped)
+vec3 srViewPosAt(ivec2 q) {
+	q = clamp(q, ivec2(0), ivec2(screenSize) - 1);
+	float d = texelFetch(depthtex1, q, 0).x;
+	d += 0.38 * step(d, 0.56);
+	vec2 uv = (vec2(q) + 0.5) / screenSize;
+	vec3 ndc = vec3(uv, d) * 2.0 - 1.0;
+	vec4 v4 = gbufferProjectionInverse * vec4(ndc, 1.0);
+	return v4.xyz / v4.w;
+}
+
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
 	if (any(greaterThanEqual(px, ivec2(screenSize)))) return;
@@ -65,6 +76,25 @@ void main() {
 	vec3 viewPos = v4.xyz / v4.w;
 	vec3 scenePos = mat3(gbufferModelViewInverse) * viewPos + gbufferModelViewInverse[3].xyz;
 	vec3 N = normalize(mat3(gbufferModelViewInverse) * SrDecodeNormal(texelFetch(colortex3, px, 0).xy));
+	vec3 Ng = N;
+	#ifdef SR_GI_NORMALMAP
+		{
+			vec3 vx = srViewPosAt(px + ivec2(1, 0)) - viewPos;
+			vec3 vy = srViewPosAt(px + ivec2(0, 1)) - viewPos;
+			vec3 vx2 = viewPos - srViewPosAt(px - ivec2(1, 0));
+			vec3 vy2 = viewPos - srViewPosAt(px - ivec2(0, 1));
+			if (dot(vx2, vx2) < dot(vx, vx)) vx = vx2;     // pick the smaller depth step to avoid edge artefacts
+			if (dot(vy2, vy2) < dot(vy, vy)) vy = vy2;
+			vec3 gv = cross(vx, vy);
+			float gl = length(gv);
+			if (gl > 1e-12 && length(vx) < 0.5 && length(vy) < 0.5) {
+				gv /= gl;
+				if (dot(gv, viewPos) > 0.0) gv = -gv;       // face the camera
+				vec3 gw = normalize(mat3(gbufferModelViewInverse) * gv);
+				if (dot(gw, N) > 0.3) Ng = gw;              // only trust it when it roughly agrees with the stored normal
+			}
+		}
+	#endif
 	vec3 local = scenePos + cameraPosition - vec3(srOrigin.xyz);
 
 	srSeed(uvec2(px), uint(frameCounter));
@@ -92,7 +122,7 @@ void main() {
 		#endif
 		#ifdef SR_RESTIR_GI
 			vec3 gHit, gLo;
-			srGISample(local, N, sky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE, gHit, gLo);
+			srGISampleN(local, N, Ng, sky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE, gHit, gLo);
 			gi = gLo;
 			// initial reservoir: M = 1, W = pi / cos  (so that f * W == Lo for the cosine-sampled direction)
 			float gcos = max(dot(N, normalize(gHit - local)), 1e-3);
@@ -100,7 +130,7 @@ void main() {
 			if ((frameCounter & 1) == 0) { imageStore(sr_gres0_a_image, px, ga); imageStore(sr_gres1_a_image, px, gb); }
 			else { imageStore(sr_gres0_b_image, px, ga); imageStore(sr_gres1_b_image, px, gb); }
 		#else
-			gi = srGI(local, N, sky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE);
+			gi = srGIN(local, N, Ng, sky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE);
 		#endif
 	#endif
 

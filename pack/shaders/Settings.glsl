@@ -227,6 +227,8 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_RESTIR_DISOCC 2 // Extra wide-area reservoir samples for freshly uncovered pixels (cuts ReSTIR noise while moving). [0 1 2 3 4 6]
 #define SR_GI_SHARP // Sharper global illumination (tighter denoiser), slightly noisier.
 #define SR_BLOCKLIGHT_GI // Block lights (torches, lava ...) also bounce into global illumination.
+#define SR_BLOCKLIGHT_GI_SAMPLES 4 // Light candidates resampled per GI bounce for blocklight GI (all lights in range are considered). [1 2 4 8 16]
+#define SR_GI_NORMALMAP // GI respects normal-mapped surfaces: cosine weighting uses the mapped normal, ray origin/horizon use the geometric normal.
 #define SR_DENOISE_SHADOW_WEIGHT // Denoiser keeps shadow edges crisp.
 #define SR_SHADOW_WEIGHT 0.6 // How strongly shadow edges are preserved (lower = crisper, noisier). [0.2 0.3 0.4 0.6 0.8 1.2]
 //#define SR_WIDE_WINDOW // 32-chunk voxel window (default 16). Needs "wideWindow": true in config/softraced.json, ~4x memory. Restart the world after changing.

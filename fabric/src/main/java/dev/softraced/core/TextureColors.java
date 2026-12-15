@@ -17,7 +17,11 @@ public final class TextureColors {
     /** Decoded texture: ARGB pixels, row-major. Animated textures are vertical strips; only the first square frame is used. */
     public record Tex(int w, int h, int[] argb) {}
 
-    public interface Source { Tex load(String namespace, String texturePath); }   // texturePath like "block/stone" (no extension)
+    public interface Source {
+        Tex load(String namespace, String texturePath);
+        /** Text of a resource file below assets/<namespace>/ (e.g. "blockstates/oak_log.json", "models/block/cube_all.json"), or null. */
+        default String loadText(String namespace, String path) { return null; }
+    }   // texturePath like "block/stone" (no extension)
 
     private static final Map<String, String> BOTTOM_ALIAS = Map.of("grass_block", "dirt", "podzol", "dirt", "mycelium", "dirt", "dirt_path", "dirt");
 
@@ -42,6 +46,8 @@ public final class TextureColors {
 
     /** {+X,-X,+Y,-Y,+Z,-Z} sRGB colours, or null if no texture was found for this block. */
     public static int[] faces(Source s, String key) {
+        int[] v = ModelVariants.faces(s, key);       // real blockstate/model JSON incl. random variants
+        if (v != null) return v;
         int i = key.indexOf(':');
         String ns = i < 0 ? "minecraft" : key.substring(0, i), p = key.substring(i + 1);
         int top = first(s, ns, p + "_top", p + "_end", p + "_up", p);

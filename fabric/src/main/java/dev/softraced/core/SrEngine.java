@@ -26,9 +26,12 @@ public final class SrEngine {
     private int columns() { return (SrLayout.WINDOW_X / 8) * (SrLayout.WINDOW_Z / 8); }
 
     /** overflow = shape id placed into the block ABOVE when this block's outline is taller than 1 (fences, walls). */
-    private record Info(int id, int kind, SceneState.LightRec lightTemplate, int overflow) {
-        Info(int id, int kind, SceneState.LightRec l) { this(id, kind, l, 0); }
+    private record Info(int id, int kind, SceneState.LightRec lightTemplate, int overflow, int[] spills) {
+        Info(int id, int kind, SceneState.LightRec l) { this(id, kind, l, 0, null); }
+        Info(int id, int kind, SceneState.LightRec l, int overflow) { this(id, kind, l, overflow, null); }
     }
+    /** Multi-block models: spills = {dx, dy, dz, shapeId, ...} for the cells of the model beyond the placed block (offsets 0..1 towards +X/+Y/+Z). */
+    private int bigModels;
 
     // ------------------------------------------------------------------ pack / config data
     /** All arguments may be null. */
@@ -103,7 +106,13 @@ public final class SrEngine {
     }
 
     /** Registers a custom 3D model for a block id (e.g. "minecraft:lantern"). Throws if larger than 16^3. */
-    public void setModel(String blockKey, VoxModel m) { m.toMask(null); models.put(blockKey, m); cache.clear(); }
+    public void setModel(String blockKey, VoxModel m) {
+        m.cellCounts();                                   // throws if larger than 2x2x2 blocks (32^3 voxels)
+        models.put(blockKey, m);
+        bigModels = 0;
+        for (VoxModel v : models.values()) { int[] c = v.cellCounts(); if (c[0] * c[1] * c[2] > 1) bigModels++; }
+        cache.clear();
+    }
 
     private boolean originInit;
 
@@ -201,7 +210,10 @@ public final class SrEngine {
             int prevOver = 0;                                                   // tall outline (fence/wall) spilling into this cell from below
             for (int y = grid.originY(); y < top; y++) {
                 Info info = info(world, world.stateAt(x, y, z));
+                int spill = 0;
+                if (bigModels > 0 && info.kind() == VoxelGrid.AIR) spill = spillInto(world, x, y, z);   // part of a multi-block model whose origin is a neighbour
                 if (prevOver != 0 && info.kind() == VoxelGrid.AIR) grid.setKind(x, y, z, prevOver, VoxelGrid.PARTIAL);
+                else if (spill != 0) grid.setKind(x, y, z, spill, VoxelGrid.PARTIAL);
                 else grid.setKind(x, y, z, info.id(), info.kind());
                 prevOver = info.overflow();
                 long key = (((long) x & 0x3FFFFFF) << 38) | (((long) z & 0x3FFFFFF) << 12) | ((long) (y - grid.originY()) & 0xFFF);
@@ -211,6 +223,17 @@ public final class SrEngine {
                 } else if (!worldLights.isEmpty()) worldLights.remove(key);
             }
         }
+    }
+
+    /** Shape id a multi-block model placed at (x-dx, y-dy, z-dz) puts into this (empty) cell, or 0. */
+    private int spillInto(WorldView world, int x, int y, int z) {
+        for (int dz = 0; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) for (int dx = 0; dx <= 1; dx++) {
+            if (dx + dy + dz == 0 || y - dy < world.minY()) continue;
+            int[] sp = info(world, world.stateAt(x - dx, y - dy, z - dz)).spills();
+            if (sp == null) continue;
+            for (int k = 0; k < sp.length; k += 4) if (sp[k] == dx && sp[k + 1] == dy && sp[k + 2] == dz) return sp[k + 3];
+        }
+        return 0;
     }
 
     private Info info(WorldView world, Object state) {
@@ -259,11 +282,25 @@ public final class SrEngine {
         }
 
         // 3D shape: custom .vox model wins, otherwise the block's own outline (stairs, slabs, fences, lanterns...)
-        int[] mask = null, overflowMask = null;
+        int[] mask = null, overflowMask = null, spillsOut = null;
         VoxModel model = models.get(d.key());
         if (model != null) {
             float[] avg = {r, g, b};
-            mask = model.toMask(avg);
+            int[][] cells = model.toCells(avg);
+            int[] cc = model.cellCounts();
+            mask = cells[0];
+            if (cells.length > 1) {
+                int pid = id;
+                java.util.ArrayList<Integer> sp = new java.util.ArrayList<>();
+                for (int iz = 0; iz < cc[2]; iz++) for (int iy = 0; iy < cc[1]; iy++) for (int ix = 0; ix < cc[0]; ix++) {
+                    if (ix + iy + iz == 0) continue;
+                    int[] cm = cells[(iz * cc[1] + iy) * cc[0] + ix];
+                    if (ShapeRaster.isEmpty(cm)) continue;
+                    int sid = grid.shapes.register(pid, cm);
+                    if (sid != 0) { sp.add(ix); sp.add(iy); sp.add(iz); sp.add(sid); }
+                }
+                if (!sp.isEmpty()) spillsOut = sp.stream().mapToInt(Integer::intValue).toArray();
+            }
             r = lin(avg[0]); g = lin(avg[1]); b = lin(avg[2]);
         } else if (kind == VoxelGrid.AIR && d.boxes() != null && !d.boxes().isEmpty()) {
             mask = ShapeRaster.rasterize(d.boxes());
@@ -292,10 +329,10 @@ public final class SrEngine {
             if (ShapeRaster.isFull(mask)) kind = VoxelGrid.OPAQUE;
             else {
                 int sid = grid.shapes.register(id, mask);
-                if (sid != 0) return new Info(sid, VoxelGrid.PARTIAL, light, overflowId);     // blockId of a PARTIAL voxel is its shape id
+                if (sid != 0) return new Info(sid, VoxelGrid.PARTIAL, light, overflowId, spillsOut);     // blockId of a PARTIAL voxel is its shape id
             }
         }
-        return new Info(id, kind, light);
+        return new Info(id, kind, light, 0, spillsOut);
     }
 
     /**

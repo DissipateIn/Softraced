@@ -104,42 +104,75 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 	uint cid = id;
 	int face = h.normal.x > 0 ? 0 : (h.normal.x < 0 ? 1 : (h.normal.y > 0 ? 2 : (h.normal.y < 0 ? 3 : (h.normal.z > 0 ? 4 : 5))));
 	vec3 albedo = srFaces[cid * 6u + uint(face)].rgb;
+	// material word (emission.w): floor = metalness*255, fract = roughness (older mods store plain roughness < 1 -> metalness 0)
+	float srMetal = floor(p.emission.w + 0.0001) / 255.0;
+	albedo *= 1.0 - 0.8 * srMetal;                                 // metals have little diffuse; they mostly reflect (handled by the pack's own reflections)
 	vec3 P = hitPos + N * 0.02;
 	vec3 rad = p.emission.rgb;
 	float sunNdl = max(dot(N, sky.sunDir), 0.0);
 	if (sunNdl > 0.0) rad += albedo * sky.sunRadiance * sunNdl * srTransmittance(P, P + sky.sunDir * 96.0);
 	rad += albedo * srSkyAt(N, sky) * 0.5;                          // cheap skylight term (no sky visibility test)
-	// one random nearby light, shadow-tested (blocklight GI)
+	// blocklight GI: resampled importance sampling (RIS) over ALL lights in the scene, one shadow ray for the chosen one
 	#ifdef SR_BLOCKLIGHT_GI
-	int n = min(int(srHeader.y), 32);
+	int n = int(srHeader.y);
 	if (n > 0) {
-		int i = min(int(srRand() * float(n)), n - 1);
-		vec3 dir; float dist;
-		SrLight l = srLights[i];
-		vec3 e = srLightIrradiance(l, P, dir, dist) * max(dot(N, dir), 0.0);
-		if (dot(e, e) > 0.0) rad += albedo * e * srTransmittance(P, l.posRadius.xyz) * float(n) * lightScale;
+		#ifndef SR_BLOCKLIGHT_GI_SAMPLES
+		#define SR_BLOCKLIGHT_GI_SAMPLES 4
+		#endif
+		int cand = min(SR_BLOCKLIGHT_GI_SAMPLES, n);
+		float sumP = 0.0, selP = 0.0; int sel = -1;
+		for (int c = 0; c < cand; c++) {
+			int i = min(int(srRand() * float(n)), n - 1);
+			vec3 d; float ds;
+			vec3 ec = srLightIrradiance(srLights[i], P, d, ds) * max(dot(N, d), 0.0);
+			float pc = ec.r + ec.g + ec.b;
+			if (pc <= 0.0) continue;
+			sumP += pc;
+			if (srRand() * sumP < pc) { sel = i; selP = pc; }
+		}
+		if (sel >= 0) {
+			vec3 dir; float dist;
+			SrLight l = srLights[sel];
+			vec3 e = srLightIrradiance(l, P, dir, dist) * max(dot(N, dir), 0.0);
+			// estimate = f / p_hat(sel) * (n * sum(p_hat) / candidates)
+			float w = float(n) * sumP / (float(cand) * selP);
+			rad += albedo * e * srTransmittance(P, l.posRadius.xyz) * w * lightScale;
+		}
 	}
 	#endif
 	return rad;
 }
 
-// GI sample for ReSTIR GI: one cosine-weighted path segment, returns the hit point and the outgoing radiance there.
-// A sky miss returns a far-away hit point (1e4 blocks) and the sky radiance.
-void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
+// Directions below the geometric surface (possible when sampling around a normal-mapped normal) are mirrored above it.
+vec3 srGIDir(vec3 N, vec3 Ng) {
 	vec3 dir = srCosineHemisphere(N);
-	vec3 o = pos + N * 0.02;
+	float d = dot(dir, Ng);
+	if (d < 0.02) dir = normalize(dir - (d - 0.02) * Ng);
+	return dir;
+}
+
+// GI sample for ReSTIR GI: one cosine-weighted path segment, returns the hit point and the outgoing radiance there.
+// N = (normal-mapped) shading normal for the cosine weighting, Ng = geometric normal for the ray origin / horizon clamp.
+// A sky miss returns a far-away hit point (1e4 blocks) and the sky radiance.
+void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
+	vec3 dir = srGIDir(N, Ng);
+	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
 	if (!h.hit) { hitPos = o + dir * 1.0e4; Lo = srSkyAt(dir, sky); return; }
 	hitPos = o + dir * h.t;
 	Lo = srShadeHit(h, hitPos, sky, lightScale);
 }
+void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
+	srGISampleN(pos, N, N, sky, maxDist, lightScale, hitPos, Lo);
+}
 
 // One cosine-weighted path segment: returns incoming radiance estimate at (pos, N).
-vec3 srGI(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale) {
-	vec3 dir = srCosineHemisphere(N);
-	vec3 o = pos + N * 0.02;
+vec3 srGIN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale) {
+	vec3 dir = srGIDir(N, Ng);
+	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
 	if (!h.hit) return srSkyAt(dir, sky);
 	return srShadeHit(h, o + dir * h.t, sky, lightScale);
 }
+vec3 srGI(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale) { return srGIN(pos, N, N, sky, maxDist, lightScale); }
 #endif

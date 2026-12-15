@@ -36,3 +36,10 @@ To make another pack compatible: add the five `#define SR_MOD_*` lines from this
 - **NeoForge 1.21.1** build (`neoforge/`), needs Iris 1.8.14-beta.1 and Sodium 0.8.15 for 1.21.1. Same features as the Forge and Fabric builds.
 - **Fabric 26.3**: built against Fabric API 0.169.4+26.3; adds a Mod Menu "Configure" button (Mod Menu 21.0.3) and the `/softraced settings|reload|export` client commands, so all three builds now have the same commands and settings screen.
 - Settings screen: two columns.
+
+## 0.9.0 – the remaining features
+- **Blocklight GI over all lights**: resampled importance sampling (RIS) among every light in range instead of one of the first 32 (`SR_BLOCKLIGHT_GI_SAMPLES`).
+- **Normal-map-aware GI** (`SR_GI_NORMALMAP`): cosine weighting uses the mapped normal; ray origin and horizon clamp use the geometric normal rebuilt from depth.
+- **Random block model variants**: per-face colours now come from the real `blockstates/*.json` + `models/block/*.json` (random variants averaged by weight, multipart base parts); name guessing remains the fallback.
+- **Multi-block models**: `.vox` models up to 32×32×32 (2×2×2 blocks), extending towards +X/+Y/+Z from the placed block; spilled cells appear only where the neighbouring cell is empty.
+- Not run in Minecraft; the GLSL changes have never been compiled by a GPU driver.

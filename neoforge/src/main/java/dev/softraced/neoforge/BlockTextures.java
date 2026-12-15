@@ -16,7 +16,15 @@ final class BlockTextures {
     private BlockTextures() {}
     private static final Map<String, Object[]> CACHE = new HashMap<>();   // block id -> [faces (int[]) or null, material (float[]) or null]
 
-    private static final TextureColors.Source SOURCE = (ns, path) -> {
+    private static final TextureColors.Source SOURCE = new TextureColors.Source() {
+      @Override public String loadText(String ns, String path) {
+        try {
+            var res = Minecraft.getInstance().getResourceManager().getResource(ResourceLocation.fromNamespaceAndPath(ns, path));
+            if (res.isEmpty()) return null;
+            try (InputStream in = res.get().open()) { return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8); }
+        } catch (Exception | LinkageError e) { return null; }
+      }
+      @Override public TextureColors.Tex load(String ns, String path) {
         try {
             var res = Minecraft.getInstance().getResourceManager().getResource(ResourceLocation.fromNamespaceAndPath(ns, "textures/" + path + ".png"));
             if (res.isEmpty()) return null;
@@ -29,6 +37,7 @@ final class BlockTextures {
                 return new TextureColors.Tex(w, h, px);
             }
         } catch (Exception | LinkageError e) { return null; }
+      }
     };
 
     /** Forget everything (after a resource pack change: /softraced reload). */
