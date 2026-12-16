@@ -89,6 +89,9 @@ Improve the existing voxel representation with:
 Replace the brightness-and-distance-only light selection assumptions with a
 combined importance metric covering:
 
+- [x] Approximate unshadowed irradiance using emitted intensity, color, emitter
+  size, distance attenuation, and a soft influence-range weighting.
+- [x] Deterministic tie-breaking to keep equal-score selections stable.
 - Estimated contribution to the current pixel.
 - Distance and attenuation.
 - Surface orientation.
