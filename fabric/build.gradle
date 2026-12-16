@@ -12,6 +12,10 @@ buildscript {
 apply plugin: 'fabric-loom'
 apply plugin: 'java'
 
+loom {
+    noIntermediateMappings()
+}
+
 version = project.mod_version
 group = project.maven_group
 
@@ -19,8 +23,7 @@ repositories { mavenCentral() }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    // Minecraft 26.x is unobfuscated: no mappings line.
+    // Minecraft 26.x is unobfuscated; Loom's noIntermediateMappings() selects the official namespace directly.
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     // Compile-time only: Softraced uses Iris' public classes (no mixins), Iris provides them at runtime.

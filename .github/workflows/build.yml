@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p libs
-          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/iris/version?loaders=%5B%22fabric%22%5D' | jq -er '[.[] | select(.version_number | contains("1.12.3"))][0].files[0].url')
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/iris/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%2226.3%22%5D' | jq -er '[.[] | select(.version_number | contains("1.12.3")) | select(any(.game_versions[]; . == "26.3"))][0].files[0].url')
           echo "Iris URL: $URL"
           curl -fL --retry 3 "$URL" -o libs/iris-fabric-1.12.3_mc26.3.jar
           test -s libs/iris-fabric-1.12.3_mc26.3.jar
@@ -49,7 +49,7 @@ jobs:
         working-directory: fabric
         run: |
           set -euo pipefail
-          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/modmenu/version?loaders=%5B%22fabric%22%5D' | jq -er '[.[] | select(.version_number | contains("21.0.3"))][0].files[0].url')
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/modmenu/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%2226.3%22%5D' | jq -er '[.[] | select(.version_number | contains("21.0.3")) | select(any(.game_versions[]; . == "26.3"))][0].files[0].url')
           echo "Mod Menu URL: $URL"
           curl -fL --retry 3 "$URL" -o libs/modmenu-21.0.3.jar
           test -s libs/modmenu-21.0.3.jar
