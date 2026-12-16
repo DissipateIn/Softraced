@@ -91,10 +91,6 @@ public final class RestirGiReference {
     public static void main(String[] args) {
         check(shouldUseReusedSample(true), "visible reused GI samples are retained");
         check(!shouldUseReusedSample(false), "occluded reused GI samples fall back to the fresh receiver sample");
-        double[] glassTint = {0.55, 0.8, 0.95};
-        double[] transmitted = {2.0 * glassTint[0], 2.0 * glassTint[1], 2.0 * glassTint[2]};
-        check(transmitted[0] < 2.0 && transmitted[1] < 2.0 && transmitted[2] < 2.0,
-                "translucent GI visibility attenuates each radiance channel");
 
         double[] hitNormal = normalize(new double[]{0.2, 0.7, -0.5});
         long packed = packMeta(17, hitNormal);
