@@ -1,8 +1,16 @@
-plugins {
-    // Fabric Loom 1.20 is used for this Fabric 26.x build.
-    id 'fabric-loom' version "${loom_version}"
-    id 'java'
+buildscript {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath "net.fabricmc:fabric-loom:${loom_version}"
+    }
 }
+
+apply plugin: 'fabric-loom'
+apply plugin: 'java'
 
 version = project.mod_version
 group = project.maven_group
