@@ -37,7 +37,7 @@ This project is experimental.
 - Core, feature, ReSTIR DI/GI, and pack-layout CPU test suites run for all three loaders.
 - Fabric 26.3 now builds and passes its available self-tests in GitHub Actions.
 - CI validates Java self-tests, loader builds, and active Softraced compute shaders with `glslangValidator`; it does not establish runtime compatibility on graphics drivers.
-- ReSTIR GI uses a bounded Jacobian approximation; CPU tests cover its clamp bounds, but difficult-scene visual validation remains outstanding.
+- ReSTIR GI uses a bounded Jacobian approximation; CPU reference tests cover analytic distance/cosine ratios, degenerate and back-facing cases, sky samples, and clamp bounds. The clamp is intentionally biased; difficult-scene visual validation remains outstanding.
 - Temporal filtering now includes luminance moments, material/albedo rejection, and three iterative à-trous stages; runtime visual quality and GPU timing still require testing.
 
 Do not treat a compiled JAR as proof of in-game compatibility.

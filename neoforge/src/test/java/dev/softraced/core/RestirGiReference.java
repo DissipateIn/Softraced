@@ -127,6 +127,27 @@ public final class RestirGiReference {
                 "GI reuse Jacobian clamps small corrections");
         check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 4.0}) == 0.0,
                 "GI reuse rejects a sample behind its hit surface");
+        double[] analyticHit = {0.0, 0.0, 2.0};
+        double[] analyticNormal = {0.0, 0.0, -1.0};
+        double[] analyticSource = {0.0, 0.0, 0.0};
+        check(Math.abs(jacobian(analyticHit, analyticNormal, analyticSource,
+                new double[]{0.0, 0.0, 1.0}) - 4.0) < 1e-12,
+                "GI Jacobian follows inverse-square distance scaling");
+        check(Math.abs(jacobian(analyticHit, analyticNormal, analyticSource,
+                new double[]{0.0, 0.0, -2.0}) - 0.25) < 1e-12,
+                "GI Jacobian decreases with the squared receiver distance");
+        check(Math.abs(jacobian(analyticHit, analyticNormal, analyticSource,
+                new double[]{1.0, 0.0, 1.0}) - Math.sqrt(2.0)) < 1e-12,
+                "GI Jacobian includes the hit-surface cosine term");
+        check(jacobian(analyticHit, analyticNormal, analyticSource, analyticHit) == 0.0,
+                "GI Jacobian rejects a degenerate target at the hit point");
+        check(jacobian(analyticHit, analyticNormal, analyticSource,
+                new double[]{0.0, 0.0, 4.0}) == 0.0,
+                "GI Jacobian rejects receivers behind the hit surface");
+        check(jacobian(analyticHit, new double[]{0.0, 0.0, 0.0},
+                analyticSource, new double[]{0.0, 0.0, 4.0}) == 1.0,
+                "sky GI samples bypass the surface Jacobian");
+
 
         double[] normal = normalize(new double[]{0.2, 0.7, -0.5});
         double[] decodedReceiverNormal = decodeReceiverNormal(encodeReceiverNormal(normal));
