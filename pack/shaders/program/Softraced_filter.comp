@@ -138,7 +138,7 @@ void main() {
 	for (int ky = -2; ky <= 2; ky++) for (int kx = -2; kx <= 2; kx++) {
 		if (kx == 0 && ky == 0) continue;
 		ivec2 q = clamp(px + ivec2(kx, ky), ivec2(0), size - 1);
-		if (!srSpatialMaterialMatches(px, q)) continue;
+		if (!srSpatialMaterialMatches(centerMaterial, q)) continue;
 		vec4 d = imageLoad(sr_raw_dir_image, q);
 		if (d.a <= 0.0) continue;
 		vec3 N1 = SrDecodeNormal(texelFetch(colortex3, q, 0).xy);
