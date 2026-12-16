@@ -27,21 +27,22 @@ void main() {
     ivec2 size = ivec2(screenSize);
     if (any(greaterThanEqual(px, size))) return;
     bool even = (frameCounter & 1) == 0;
-    ivec2 center = even ? srAtrousA(px) : srAtrousB(px);
+    ivec2 historyPos = even ? srAtrousA(px) : srAtrousB(px);
+    ivec2 scratchPos = px;
     #ifdef SR_ATROUS_FINAL
-        vec4 centerDir = imageLoad(sr_atrous_dir_image, center);
-        vec4 centerGi = imageLoad(sr_atrous_gi_image, center);
+        vec4 centerDir = imageLoad(sr_atrous_dir_image, scratchPos);
+        vec4 centerGi = imageLoad(sr_atrous_gi_image, scratchPos);
     #else
-        vec4 centerDir = imageLoad(sr_dir_image, center);
-        vec4 centerGi = imageLoad(sr_gi_image, center);
+        vec4 centerDir = imageLoad(sr_dir_image, historyPos);
+        vec4 centerGi = imageLoad(sr_gi_image, historyPos);
     #endif
     if (centerDir.a <= 0.0) {
         #ifdef SR_ATROUS_FINAL
-            imageStore(sr_dir_image, center, centerDir);
-            imageStore(sr_gi_image, center, centerGi);
+            imageStore(sr_dir_image, historyPos, centerDir);
+            imageStore(sr_gi_image, historyPos, centerGi);
         #else
-            imageStore(sr_atrous_dir_image, center, centerDir);
-            imageStore(sr_atrous_gi_image, center, centerGi);
+            imageStore(sr_atrous_dir_image, scratchPos, centerDir);
+            imageStore(sr_atrous_gi_image, scratchPos, centerGi);
         #endif
         return;
     }
@@ -55,13 +56,14 @@ void main() {
     for (int ky = -2; ky <= 2; ky++) for (int kx = -2; kx <= 2; kx++) {
         if (kx == 0 && ky == 0) continue;
         ivec2 q = clamp(px + ivec2(kx, ky) * SR_ATROUS_RADIUS, ivec2(0), size - 1);
-        ivec2 samplePos = even ? srAtrousA(q) : srAtrousB(q);
+        ivec2 historySamplePos = even ? srAtrousA(q) : srAtrousB(q);
+        ivec2 scratchSamplePos = q;
         #ifdef SR_ATROUS_FINAL
-            vec4 sampleDir = imageLoad(sr_atrous_dir_image, samplePos);
-            vec4 sampleGi = imageLoad(sr_atrous_gi_image, samplePos);
+            vec4 sampleDir = imageLoad(sr_atrous_dir_image, scratchSamplePos);
+            vec4 sampleGi = imageLoad(sr_atrous_gi_image, scratchSamplePos);
         #else
-            vec4 sampleDir = imageLoad(sr_dir_image, samplePos);
-            vec4 sampleGi = imageLoad(sr_gi_image, samplePos);
+            vec4 sampleDir = imageLoad(sr_dir_image, historySamplePos);
+            vec4 sampleGi = imageLoad(sr_gi_image, historySamplePos);
         #endif
         if (sampleDir.a <= 0.0) continue;
         vec3 N1 = SrDecodeNormal(texelFetch(colortex3, q, 0).xy);
@@ -89,11 +91,11 @@ void main() {
     vec4 outDir = vec4(sumDir / sumWeightDir, centerDir.a);
     vec4 outGi = vec4(sumGi / sumWeightGi, centerGi.a);
     #ifdef SR_ATROUS_FINAL
-        imageStore(sr_dir_image, center, outDir);
-        imageStore(sr_gi_image, center, outGi);
+        imageStore(sr_dir_image, historyPos, outDir);
+        imageStore(sr_gi_image, historyPos, outGi);
     #else
-        imageStore(sr_atrous_dir_image, center, outDir);
-        imageStore(sr_atrous_gi_image, center, outGi);
+        imageStore(sr_atrous_dir_image, scratchPos, outDir);
+        imageStore(sr_atrous_gi_image, scratchPos, outGi);
     #endif
 }
 #else
