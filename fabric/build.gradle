@@ -58,6 +58,10 @@ java { withSourcesJar() }
 tasks.named("remapSourcesJar") { enabled = false }
 
 tasks.named("processResources", ProcessResources).configure {
+    if (target12111) {
+        exclude 'fabric.mod.json'
+        from('src/12111/resources') { include 'fabric.mod.json' }
+    }
     def props = [
         version: project.mod_version,
         minecraft_version: mcVersion,
@@ -70,6 +74,20 @@ tasks.named("processResources", ProcessResources).configure {
     ]
     inputs.properties props
     filesMatching("fabric.mod.json") { expand props }
+}
+
+if (target12111) {
+    sourceSets.main.java.srcDir 'src/12111/java'
+    sourceSets.main.java.exclude(
+        'dev/softraced/client/BlockTextures.java',
+        'dev/softraced/client/Compat.java',
+        'dev/softraced/client/ModMenuIntegration.java',
+        'dev/softraced/client/SettingsScreen.java',
+        'dev/softraced/client/SoftracedClient.java',
+        'dev/softraced/iris/GpuUploader.java',
+        'dev/softraced/iris/IrisBridge.java',
+        'dev/softraced/iris/PackFiles.java'
+    )
 }
 
 // Plain-main tests (no JUnit): ./gradlew selfTest   (run from the project root: they read packkit/)
