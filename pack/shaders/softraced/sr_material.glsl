@@ -23,6 +23,12 @@ vec4 srMaterialCurrent(ivec2 p) {
     return vec4(albedo, materialClass);
 }
 
+bool srMaterialSignatureMatches(vec4 a, vec4 b) {
+    vec3 delta = abs(a.rgb - b.rgb);
+    return abs(a.a - b.a) <= (0.5 / 255.0)
+        && max(max(delta.r, delta.g), delta.b) <= 0.08;
+}
+
 vec4 srMaterialPrevious(ivec2 p, bool even) {
     return even ? imageLoad(sr_material_image, srPB(p)) : imageLoad(sr_material_image, srPA(p));
 }
