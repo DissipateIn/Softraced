@@ -8,12 +8,17 @@ features or adding larger performance changes.
 
 **Status: in progress**
 
-- Add and verify Minecraft 1.21.11 support. (Fabric foundation profile added;
-  verification remains CI-dependent.)
-- Confirm loader integration and update Gradle dependency compatibility.
-- Keep OpenGL shader packaging and GLSL compilation reliable across the
-  supported loaders.
-- Use native Softraced formats and APIs for new work.
+- [x] Add and verify Minecraft 1.21.11 support. The Fabric foundation profile
+  compiles to Java 21 bytecode and is verified in CI using the Java 25 Loom
+  build runtime.
+- [x] Confirm loader integration and Gradle dependency compatibility. Forge,
+  NeoForge, Fabric 26.3, Fabric 1.21.11, and Vitrail builds and self-tests run
+  in CI.
+- [x] Compile the active Softraced compute shaders in CI with `glslangValidator`.
+  This catches GLSL syntax and declaration-order errors; graphics-driver and
+  in-game validation are still required.
+- [x] Use native Softraced light-definition format for new work while keeping
+  legacy pack compatibility during migration.
 
 ## 2. Rendering correctness
 
