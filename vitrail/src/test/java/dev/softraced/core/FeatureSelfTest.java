@@ -40,6 +40,10 @@ public final class FeatureSelfTest {
         int s1 = st.register(3, slab), s2 = st.register(3, slab.clone()), s3 = st.register(4, slab);
         check(s1 == 1 && s2 == s1 && s3 == 2, "shape dedupe");
         check(st.bit(s1, 5, 7, 5) && !st.bit(s1, 5, 8, 5), "slab top is at y=8");
+        int[] plantMask = PlantVoxelizer.mask();
+        check(PlantVoxelizer.supports("minecraft:short_grass") && PlantVoxelizer.supports("minecraft:poppy")
+            && !PlantVoxelizer.supports("minecraft:oak_sapling") && ShapeRaster.popcount(plantMask) == 512,
+            "common crossed plants get a thin, sparse voxel mask");
 
         // ---- partial tracing vs fine marching of the shape ----
         VoxelGrid g = new VoxelGrid(64, 64, 64);
@@ -52,6 +56,11 @@ public final class FeatureSelfTest {
         check(!through.hit, "ray over a slab (y=10.75) passes through the empty upper half");
         var side = VoxelTracer.trace(g, 10.5 - 3, 10.25, 10.5, 1, 0, 0, 10);
         check(side.hit && Math.abs(side.t - 2.5) < 1e-6 && side.nx == -1, "ray at y=10.25 hits slab side");
+        int plantShape = g.shapes.register(10, plantMask);
+        g.setKind(12, 10, 12, plantShape, VoxelGrid.PARTIAL);
+        var plantHit = VoxelTracer.trace(g, 12.5, 12, 12.5, 0, -1, 0, 4);
+        check(plantHit.hit && plantHit.x == 12 && plantHit.y == 10 && plantHit.z == 12,
+            "crossed plant geometry blocks a vertical lighting ray");
         // randomised comparison with brute-force fine marching on a stair
         int sid2 = g.shapes.register(9, ShapeRaster.rasterize(List.of(new double[]{0, 0, 0, 1, .5, 1}, new double[]{0, .5, 0, .5, 1, 1})));
         g.setKind(20, 20, 20, sid2, VoxelGrid.PARTIAL);

@@ -11,6 +11,7 @@ The project is an independent implementation. It is not affiliated with, or deri
 - 256 x 128 x 256 and optional 512 x 128 x 512 voxel windows
 - Opaque, translucent, and partial-block voxel representations
 - Collision-outline voxelization for non-cube blocks
+- Sparse crossed-plane voxelization for common non-collidable grasses and flowers
 - Stable world-light selection and two handheld-light slots
 - Direct-light ReSTIR and ReSTIR GI shader passes
 - World-space GI hit history with receiver-depth/normal validation; it reuses direct-reservoir metadata when available to avoid an extra image binding
