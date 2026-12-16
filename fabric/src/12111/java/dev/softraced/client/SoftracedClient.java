@@ -114,6 +114,7 @@ public final class SoftracedClient implements ClientModInitializer {
     }
 
     private void tick(Minecraft mc) {
+        pollSettingsKey(mc);
         ClientLevel level = mc.level;
         var player = mc.player;
         if (level == null || player == null) return;
