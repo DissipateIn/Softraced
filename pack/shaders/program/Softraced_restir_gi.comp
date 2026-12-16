@@ -172,19 +172,27 @@ void main() {
 	// Validate only the selected sample (at most one voxel traversal per pixel), not every candidate.
 	vec3 selectedHitLocal = acc.y.hit - vec3(srOrigin.xyz);
 	bool selectedIsFresh = dot(acc.y.hit - own.hit, acc.y.hit - own.hit) < 1e-4;
-	if (!selectedIsFresh && length(selectedHitLocal - local) <= 5000.0
-			&& dot(srTransmittance(local + N * 0.02, selectedHitLocal), vec3(1.0)) <= 0.0) {
-		// The fresh cosine sample was traced from this receiver and is the safe fallback.
-		acc.y = own;
-		acc.M = 1.0;
-		acc.wSum = srGiTarget(own, local, N) * own.W;
+	vec3 selectedVisibility = vec3(1.0);
+	if (length(selectedHitLocal - local) <= 5000.0) {
+		selectedVisibility = srTransmittance(local + N * 0.02, selectedHitLocal);
+		if (!selectedIsFresh && dot(selectedVisibility, vec3(1.0)) <= 0.0) {
+			// The fresh cosine sample was traced from this receiver and is the safe fallback.
+			acc.y = own;
+			acc.M = 1.0;
+			acc.wSum = srGiTarget(own, local, N) * own.W;
+			selectedHitLocal = own.hit - vec3(srOrigin.xyz);
+			selectedVisibility = length(selectedHitLocal - local) <= 5000.0
+				? srTransmittance(local + N * 0.02, selectedHitLocal) : vec3(1.0);
+		}
 	}
 
 	// ------------------------------------------------------------------ final weight & store
 	float tgt = srGiTarget(acc.y, local, N);
 	float W = tgt > 0.0 ? acc.wSum / (max(acc.M, 1.0) * tgt) : 0.0;
 	W = srGiSoftClampW(W);
-	vec3 gi = srGiContribution(acc.y, local, N) * W;
+	// Translucent voxels are skipped by the opaque GI intersection tracer; apply their
+	// accumulated tint here so indirect light is attenuated through glass and similar blocks.
+	vec3 gi = srGiContribution(acc.y, local, N) * W * selectedVisibility;
 	acc.y.W = W;
 	float mStore = min(acc.M, SR_RESTIR_GI_MCAP);
 	float packedMeta = float(srGiPackMeta(mStore, acc.y.hitNormal));
