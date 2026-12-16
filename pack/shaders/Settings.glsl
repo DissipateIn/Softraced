@@ -241,31 +241,6 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_MOD_BLOCK_UPDATE_SPEED 24 // Brick columns the Softraced mod rescans per tick (higher = block changes show sooner, more CPU). [6 12 24 48 96]
 #define SR_TEMPORAL 0.92 // Temporal accumulation strength (higher = smoother but slower to react). [0.5 0.7 0.8 0.85 0.9 0.92 0.95 0.97]
 
-//--// Photonics (mod) //-----------------------------------------------------//
-
-#define PHOTONICS_ENABLED // Use the Photonics mod's ray tracing for block lights, soft shadows and global illumination (needs the Photonics mod, otherwise ignored).
-#define PHOTONICS_LIGHTING_MODE SIMPLE // [SIMPLE RESTIR]
-#define PHOTONICS_ALPHA_MODE BLOCK // [NONE BLOCK VOXEL]
-#define PHOTONICS_MAX_LIGHTS 1000 // [250 300 350 500 550 700 750 1000 1500 2000 2500 3000 3500 4000]
-#define PHOTONICS_GLINT_STRENGTH 0.2 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
-#define PHOTONICS_TWO_HANDHELD_RAYS // Trace a separate ray for each hand.
-#define PHOTONICS_BLOCKLIGHT_SCALE 4.0 // Scales Photonics' ray-traced block light to match Derivative's exposure. [0.5 1.0 1.5 2.0 3.0 4.0 5.0 6.0 8.0 10.0 15.0 20.0]
-#define PHOTONICS_GI_BRIGHTNESS 1.0 // Brightness of Photonics' indirect light (global illumination). [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.5 2.0 3.0 4.0 5.0]
-#define PHOTONICS_AMBIENT_KEEP 0.25 // How much of Derivative's flat sky ambient stays when Photonics GI is available (Photonics' GI normally replaces it). [0.0 0.1 0.2 0.25 0.3 0.4 0.5 0.6 0.8 1.0]
-#define PHOTONICS_REPLACE_GI // Turn off Derivative's shadow-map GI (RSM) while Photonics is active and use Photonics' GI instead.
-
-// Sharp mode
-#define PHOTONICS_SHARP_MAX_SAMPLES 20 // [5 10 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100]
-
-// ReSTIR mode
-#define PHOTONICS_RESTIR_INITIAL_SAMPLES 32 // [1 2 4 8 16 32]
-#define PHOTONICS_RESTIR_SPR_SAMPLES 5 // [0 1 2 3 4 5 6 7 8 9 10]
-#define PHOTONICS_RESTIR_SPR_RADIUS 10 // [5 10 15 20 25 30]
-#define PHOTONICS_RESTIR_ACCUMULATION 32 // [1 2 4 8 16 32 48 64]
-#define PHOTONICS_RESTIR_DENOISER_PASSES 5 // [0 1 2 3 4 5]
-#define PHOTONICS_RESTIR_SOFT_SHADOWS
-//#define PHOTONICS_RESTIR_COMBINED_GI // Photonics adds its GI to the direct result (no separate indirect image).
-
 #define DOF_ENABLED
 #define DOF_IGNORE_HAND
 #define FOCUSING_SPEED 6.0 // [1.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10.0 11.0 12.0 14.0 16.0 20.0 24.0 28.0 30.0]
@@ -304,41 +279,13 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 
 #define DEBUG_NORMAL 0 // [0 1 2]
 
-//--// Photonics detection //-------------------------------------------------//
+//--// Softraced detection //-------------------------------------------------//
 
-// 'PHOTONICS' is defined by the Photonics mod itself when it is installed.
-// Softraced needs no mod-provided define: the pack always declares its buffers and detects the mod at runtime.
 #ifdef SOFTRACED_ENABLED
 	#define SR_IN_USE
 	#if defined SR_GI_ENABLED && defined SR_REPLACE_GI && defined IS_OVERWORLD
 		#undef GI_ENABLED
 	#endif
-#endif
-
-#if defined PHOTONICS && defined PHOTONICS_ENABLED && !defined SR_IN_USE
-	#define PHOTONICS_IN_USE
-
-	// Photonics replaces the shadow-map based GI
-	#if defined PHOTONICS_REPLACE_GI && defined IS_OVERWORLD
-		#undef GI_ENABLED
-	#endif
-#endif
-
-// Decoy usages so the option parser lists boolean options that are only read
-// from shaders.properties or via "#if defined".
-#ifdef PHOTONICS_ENABLED
-#endif
-#ifdef SR_GI_ENABLED
-#endif
-#ifdef SR_REPLACE_GI
-#endif
-#ifdef PHOTONICS_TWO_HANDHELD_RAYS
-#endif
-#ifdef PHOTONICS_RESTIR_SOFT_SHADOWS
-#endif
-#ifdef PHOTONICS_RESTIR_COMBINED_GI
-#endif
-#ifdef PHOTONICS_REPLACE_GI
 #endif
 
 #endif

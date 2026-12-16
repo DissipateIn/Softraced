@@ -13,7 +13,7 @@ public final class VoxModel {
 
     /**
      * Converts to a 16^3 shape mask for a block. MagicaVoxel is Z-up: vox (x, y, z) -> block (x, z, 15 - y), i.e. vox Z becomes
-     * Minecraft Y. Models larger than 16 on any axis are rejected (like 3D-block models of Photonics: 16x16x16 max).
+     * Minecraft Y. Models larger than 16 on any axis are rejected (16x16x16 max).
      * @param avgColor out: average linear-ish sRGB colour (0..1) for GI shading
      */
     public int[] toMask(float[] avgColor) {

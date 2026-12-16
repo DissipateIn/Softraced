@@ -141,9 +141,8 @@ public final class SoftracedClient implements ClientModInitializer {
                 String pack = PackFiles.currentPackName();
                 if (!Objects.equals(pack, lastPackName)) {
                     lastPackName = pack;
-                    engine.loadPack(PackFiles.read("shaders/ph_lights.json").orElse(null),
-                        readConfigFile("softraced_lights.json"),
-                        PackFiles.read("shaders/shaders.properties").orElse(null));
+                    engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null),
+                        readConfigFile("softraced_lights.json"));
                     uploader.invalidate();
                     refreshPackOptions(true);
                 } else if (++optsTimer % 40 == 0) {

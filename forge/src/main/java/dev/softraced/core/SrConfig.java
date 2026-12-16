@@ -8,7 +8,7 @@ public final class SrConfig {
     public static final int PERF_OFF = 0, PERF_BALANCED = 1, PERF_LOW_LATENCY = 2;
     public static final String[] PERF_NAMES = {"Off (full quality)", "Balanced", "Low latency"};
 
-    /** Lights traced per 16x16 chunk column (Photonics-style limit: default 20, up to 100). */
+    /** Lights traced per 16x16 chunk column. */
     public int maxLightsPerChunk = 20;
     /** Hard cap on lights uploaded per frame (2 slots are reserved for handheld lights). */
     public int maxLights = SrLayout.MAX_LIGHTS - SceneState.HANDHELD_SLOTS;
@@ -33,7 +33,7 @@ public final class SrConfig {
     public boolean multiThread = true;
     /** Radius (blocks) used by the /softraced export command. */
     public int exportRadius = 32;
-    /** Extra light definitions (same format as ph_lights.json) that override the shader pack's. */
+    /** Extra native Softraced light definitions that override the shader pack's. */
     public String userLightsFile = "softraced_lights.json";
     /** Custom 3D block models: block id -> .vox file name (16x16x16 max), relative to config/softraced_models/. */
     public java.util.Map<String, String> blockModels = new java.util.LinkedHashMap<>();

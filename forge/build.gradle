@@ -42,9 +42,9 @@ tasks.named('jar', Jar).configure {
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 17 }
 
-// Plain-main tests (no JUnit): ./gradlew selfTest
+// Plain-main tests (no JUnit): ./gradlew selfTest (includes bundled light definitions)
 sourceSets { test { java { srcDir 'src/test/java' } } }
-['CoreSelfTest', 'FeatureSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
@@ -52,5 +52,6 @@ sourceSets { test { java { srcDir 'src/test/java' } } }
     }
 }
 tasks.register('selfTest') {
-    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference'
+    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference'
 }
+tasks.named('selfPackSelfTest') { args '../pack/shaders/softraced_lights.json' }

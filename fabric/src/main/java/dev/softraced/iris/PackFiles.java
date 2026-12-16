@@ -8,7 +8,7 @@ import java.nio.file.*;
 import java.util.Map;
 import java.util.Optional;
 
-/** Reads small text files (ph_lights.json, shaders.properties) from the active shader pack (folder or .zip). */
+/** Reads small text files from the active shader pack (folder or .zip). */
 public final class PackFiles {
     private PackFiles() {}
 
