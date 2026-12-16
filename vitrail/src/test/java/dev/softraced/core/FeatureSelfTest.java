@@ -125,6 +125,28 @@ public final class FeatureSelfTest {
         // nearest wins
         var near = LightSelector.select(many, c20, 1, 70, 1);
         check(near.stream().anyMatch(l -> l.key() == 0), "closest light survives the cap");
+        SceneState.LightRec weakNear = new SceneState.LightRec(2001, 1, 70, 1, 0.3f, 1, 1, 1, 1f, false, true);
+        SceneState.LightRec strongFar = new SceneState.LightRec(2002, 5, 70, 1, 1f, 1, 1, 1, 100f, false, true);
+        SrConfig onePerChunk = new SrConfig(); onePerChunk.maxLightsPerChunk = 1;
+        var contributionSelected = LightSelector.select(List.of(weakNear, strongFar), onePerChunk, 0, 70, 0);
+        check(contributionSelected.size() == 1 && contributionSelected.get(0).key() == strongFar.key(),
+            "per-chunk selection favors estimated irradiance over distance alone");
+        SceneState.LightRec beyondRange = new SceneState.LightRec(2003, 11, 70, 0, 1f, 1, 1, 1, 100f, false, true);
+        SceneState.LightRec nearSource = new SceneState.LightRec(2007, 3, 70, 0, 1f, 1, 1, 1, 100f, false, true);
+        check(LightSelector.score(beyondRange, 0, 70, 0) > 0
+            && LightSelector.score(beyondRange, 0, 70, 0) < LightSelector.score(nearSource, 0, 70, 0),
+            "range softly reduces distant light weights without discarding useful distant sources");
+        SceneState.LightRec pointLight = new SceneState.LightRec(2004, 2, 70, 0, 0.3f, 1, 0, 0, 20f, false, true);
+        SceneState.LightRec largeLight = new SceneState.LightRec(2005, 2, 70, 0, 4f, 1, 0, 0, 20f, false, true);
+        SceneState.LightRec whiteLight = new SceneState.LightRec(2006, 2, 70, 0, 0.3f, 1, 1, 1, 20f, false, true);
+        check(LightSelector.score(pointLight, 0, 70, 0) > LightSelector.score(largeLight, 0, 70, 0)
+            && LightSelector.score(whiteLight, 0, 70, 0) > LightSelector.score(pointLight, 0, 70, 0),
+            "selection accounts for emitter size and emitted color");
+        SceneState.LightRec tiedHighKey = new SceneState.LightRec(2010, 1, 70, 1, 1f, 1, 1, 1, 10f, false, true);
+        SceneState.LightRec tiedLowKey = new SceneState.LightRec(2009, 1, 70, 1, 1f, 1, 1, 1, 10f, false, true);
+        var deterministic = LightSelector.select(List.of(tiedHighKey, tiedLowKey), onePerChunk, 0, 70, 0);
+        check(deterministic.size() == 1 && deterministic.get(0).key() == tiedLowKey.key(),
+            "equal-contribution lights have deterministic key ordering");
 
         // ---- stable slots ----
         SceneState sc = new SceneState();
