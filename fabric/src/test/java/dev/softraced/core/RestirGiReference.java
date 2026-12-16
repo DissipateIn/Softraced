@@ -111,7 +111,6 @@ public final class RestirGiReference {
         check(Math.abs(nextTarget * sourceWeight * sourceM - nextTarget * storedWeight * storedM) < 1e-12,
                 "GI reused candidate weight is invariant under reservoir M compression");
 
-
         double[] hitNormal = normalize(new double[]{0.2, 0.7, -0.5});
         long packed = packMeta(17, hitNormal);
         double[] decoded = unpackNormal(packed);

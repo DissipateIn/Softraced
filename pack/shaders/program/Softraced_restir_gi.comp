@@ -193,7 +193,6 @@ void main() {
 	// Translucent voxels are skipped by the opaque GI intersection tracer; apply their
 	// accumulated tint here so indirect light is attenuated through glass and similar blocks.
 	vec3 gi = srGiContribution(acc.y, local, N) * W * selectedVisibility;
-	acc.y.W = W;
 	float mStore = min(acc.M, SR_RESTIR_GI_MCAP);
 	// M is capped in the stored metadata. Rescale W so the represented aggregate
 	// reuse weight (W * M) is conserved when this reservoir is consumed next frame.
