@@ -100,20 +100,17 @@ void main() {
 			SrGiRes t = loadPrev(pq, even);
 			vec3 hitLocal = t.hit - vec3(srOrigin.xyz);
 			if (t.M > 0.0 && t.W > 0.0) {
-				bool vis = length(hitLocal - local) > 5000.0 || dot(srTransmittance(local + N * 0.02, hitLocal), vec3(1.0)) > 0.0;
-				if (vis) {
-					float m = min(t.M, SR_RESTIR_GI_MCAP);
-					// Reconstruct the previous-frame receiver by undoing the previous model-view
-					// transform. history.a is the stored receiver distance.
-					vec3 prevReceiverView = normalize(prevView) * history.a;
-					vec3 prevReceiverWorld = transpose(mat3(gbufferPreviousModelView))
-						* (prevReceiverView - gbufferPreviousModelView[3].xyz)
-						+ previousCameraPosition;
-					float J = srGiJacobian(t, prevReceiverWorld, worldPos);
-					if (J > 0.0) {
-						srGiAccAdd(acc, t, srGiTarget(t, local, N) * t.W * m * J, m);
-						hasTemporal = true;
-					}
+				float m = min(t.M, SR_RESTIR_GI_MCAP);
+				// Reconstruct the previous-frame receiver by undoing the previous model-view
+				// transform. history.a is the stored receiver distance.
+				vec3 prevReceiverView = normalize(prevView) * history.a;
+				vec3 prevReceiverWorld = transpose(mat3(gbufferPreviousModelView))
+					* (prevReceiverView - gbufferPreviousModelView[3].xyz)
+					+ previousCameraPosition;
+				float J = srGiJacobian(t, prevReceiverWorld, worldPos);
+				if (J > 0.0) {
+					srGiAccAdd(acc, t, srGiTarget(t, local, N) * t.W * m * J, m);
+					hasTemporal = true;
 				}
 			}
 		}
@@ -169,6 +166,19 @@ void main() {
 		}
 	}
 	#endif
+
+	// ------------------------------------------------------------------ final visibility validation
+	// Reused reservoirs may be valid at their source receiver but occluded from this one.
+	// Validate only the selected sample (at most one voxel traversal per pixel), not every candidate.
+	vec3 selectedHitLocal = acc.y.hit - vec3(srOrigin.xyz);
+	bool selectedIsFresh = dot(acc.y.hit - own.hit, acc.y.hit - own.hit) < 1e-4;
+	if (!selectedIsFresh && length(selectedHitLocal - local) <= 5000.0
+			&& dot(srTransmittance(local + N * 0.02, selectedHitLocal), vec3(1.0)) <= 0.0) {
+		// The fresh cosine sample was traced from this receiver and is the safe fallback.
+		acc.y = own;
+		acc.M = 1.0;
+		acc.wSum = srGiTarget(own, local, N) * own.W;
+	}
 
 	// ------------------------------------------------------------------ final weight & store
 	float tgt = srGiTarget(acc.y, local, N);
