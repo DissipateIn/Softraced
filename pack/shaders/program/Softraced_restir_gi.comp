@@ -116,6 +116,9 @@ void main() {
 		}
 	}
 
+	// Cache the receiver's material class once; spatial candidates must not cross material boundaries.
+	float receiverMaterialClass = srMaterialClassCurrent(px);
+
 	// ------------------------------------------------------------------ spatial reuse (adaptive radius)
 	// Strong history → tighter neighbourhood; weak / missing history → wider search.
 	float spatialRadius = hasTemporal && acc.M > 4.0 ? 10.0 : (acc.M > 2.0 ? 14.0 : 20.0);
@@ -125,6 +128,7 @@ void main() {
 		vec3 l2, N2; float d2;
 		if (!SrReconstruct(q, l2, N2, d2)) continue;
 		if (dot(N, N2) < 0.9 || abs(d2 - dist) > 0.1 * dist + 0.1) continue;
+		if (!srMaterialClassMatches(receiverMaterialClass, srMaterialClassCurrent(q))) continue;
 		vec3 sourceWorld = l2 + vec3(srOrigin.xyz);
 		vec3 sourcePrevView = mat3(gbufferPreviousModelView) * (sourceWorld - previousCameraPosition) + gbufferPreviousModelView[3].xyz;
 		vec4 sourcePrevClip = gbufferPreviousProjection * vec4(sourcePrevView, 1.0);
@@ -155,6 +159,7 @@ void main() {
 			vec3 l2, N2; float d2;
 			if (!SrReconstruct(q, l2, N2, d2)) continue;
 			if (dot(N, N2) < 0.85 || abs(d2 - dist) > 0.15 * dist + 0.15) continue;
+			if (!srMaterialClassMatches(receiverMaterialClass, srMaterialClassCurrent(q))) continue;
 			vec3 sourceWorld = l2 + vec3(srOrigin.xyz);
 			// For disocclusion we sample the *current* frame's neighbouring reservoirs (already written by pass A).
 			SrGiRes n = even ? srGiResLoad(imageLoad(sr_gres0_image, srPA(q)), imageLoad(sr_gres1_image, srPA(q)))

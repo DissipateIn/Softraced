@@ -88,12 +88,18 @@ public final class RestirGiReference {
         return storedM > 0.0 ? weight * accumulatedM / Math.max(storedM, 1.0) : 0.0;
     }
 
+    private static boolean materialClassesMatch(int a, int b) {
+        return a == b;
+    }
+
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
         System.out.println("ok: " + message);
     }
 
     public static void main(String[] args) {
+        check(materialClassesMatch(12, 12), "GI spatial reuse accepts matching receiver material classes");
+        check(!materialClassesMatch(12, 13), "GI spatial reuse rejects different receiver material classes");
         double sourceWeight = 0.375, sourceM = 57.0, mCap = 20.0, nextTarget = 2.75;
         double storedM = Math.min(sourceM, mCap);
         double storedWeight = compressedWeight(sourceWeight, sourceM, mCap);

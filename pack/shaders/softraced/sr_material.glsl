@@ -7,6 +7,15 @@ layout (rgba8) uniform image2D sr_material_image;
 uniform sampler2D colortex6;
 uniform sampler2D colortex7;
 
+float srMaterialClassCurrent(ivec2 p) {
+    float materialCode = floor(texelFetch(colortex7, p, 0).z * 255.0 + 0.5);
+    return mod(materialCode, 256.0);
+}
+
+bool srMaterialClassMatches(float a, float b) {
+    return abs(a - b) <= 0.5;
+}
+
 vec4 srMaterialCurrent(ivec2 p) {
     vec3 albedo = SRGBtoLinear(texelFetch(colortex6, p, 0).rgb);
     float materialCode = floor(texelFetch(colortex7, p, 0).z * 255.0 + 0.5);
