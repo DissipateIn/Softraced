@@ -30,7 +30,7 @@ public final class CoreSelfTest {
                 "safe defaults avoid costly texture I/O and unsafe worker access");
 
         LightDefinitions rgbDefs = LightDefinitions.parse(new java.io.StringReader(
-                "{\\"format\\":\\"softraced\\",\\"lights\\":{\\"test:emitter\\":{\\"color\\":\\"#20a0ff\\",\\"intensity\\":120,\\"radius\\":8,\\"traced\\":true}}}"));
+                "{\"format\":\"softraced\",\"lights\":{\"test:emitter\":{\"color\":\"#20a0ff\",\"intensity\":120,\"radius\":8,\"traced\":true}}}"))
         LightDefinitions.Light rgb = rgbDefs.lookup("test:emitter", null);
         check(rgb != null && Math.abs(rgb.r() - 32f / 255f) < 1e-5 && Math.abs(rgb.g() - 160f / 255f) < 1e-5
                 && Math.abs(rgb.b() - 1f) < 1e-5, "native light definitions preserve RGB emitter colour");
