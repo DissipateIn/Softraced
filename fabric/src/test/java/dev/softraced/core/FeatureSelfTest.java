@@ -115,13 +115,23 @@ public final class FeatureSelfTest {
 
         // ---- stable slots ----
         SceneState sc = new SceneState();
+        int initialEpoch = sc.lightEpoch;
         List<SceneState.LightRec> A = new ArrayList<>(many.subList(0, 30)); sc.assign(A);
+        check(sc.lightEpoch != initialEpoch, "adding selected lights advances the reservoir identity epoch");
         int[] before = new int[30]; for (int i = 0; i < 30; i++) before[i] = sc.slotOfKey(i);
+        int stableEpoch = sc.lightEpoch; sc.assign(A);
+        check(sc.lightEpoch == stableEpoch, "reselecting the same light sources preserves history");
         List<SceneState.LightRec> B = new ArrayList<>(A.subList(5, 30)); B.add(many.get(50)); sc.assign(B);
         boolean stable = true; for (int i = 5; i < 30; i++) stable &= sc.slotOfKey(i) == before[i];
         check(stable && sc.slotOfKey(0) < 0 && sc.slotOfKey(50) >= 0, "light slots stay stable when other lights come and go");
         sc.setHandheld(0, new SceneState.LightRec(-1, 0, 0, 0, 1f, 1, 1, 1, 50f, true, false));
         check(sc.slotOfKey(-1) == 0, "handheld light uses reserved slot 0");
+        int handheldEpoch = sc.lightEpoch;
+        sc.setHandheld(0, new SceneState.LightRec(-1, 2, 0, 0, 1f, 1, 1, 1, 50f, true, false));
+        check(sc.lightEpoch == handheldEpoch, "moving a handheld light preserves its source identity");
+        sc.setHandheld(0, new SceneState.LightRec(-1, 2, 0, 0, 1f, 1, 0, 0, 50f, true, false));
+        check(sc.lightEpoch != handheldEpoch, "changing a handheld light invalidates old reservoirs");
+        check(GpuPacker.scene(sc).getInt(12) == sc.lightEpoch, "scene buffer carries the light identity epoch");
 
         // ---- engine on a fake world ----
         FakeWorld w = new FakeWorld();

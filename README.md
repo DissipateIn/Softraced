@@ -13,6 +13,7 @@ The project is an independent implementation. It is not affiliated with, or deri
 - Collision-outline voxelization for non-cube blocks
 - Stable world-light selection and two handheld-light slots
 - Direct-light ReSTIR and ReSTIR GI shader passes
+- World-space GI hit history and surface/light-identity validation for temporal ReSTIR reuse
 - Temporal and spatial filtering
 - Light definitions compatible with `ph_lights.json`
 - Resource-pack-derived block colours and optional LabPBR material data
@@ -27,9 +28,10 @@ The implementation also includes an included shader pack integration under `pack
 This project is experimental.
 
 - Forge 1.20.1 and NeoForge 1.21.1 have compiled successfully in GitHub Actions.
-- Core, feature, ReSTIR, and pack-layout test suites are present.
+- Core, feature, ReSTIR DI/GI, and pack-layout CPU test suites run for all three loaders.
+- Fabric 26.3 now builds and passes its available self-tests in GitHub Actions.
 - The source and GLSL have not been fully validated in a live Minecraft/GPU session.
-- Fabric 26.3 is not yet buildable in the current toolchain because an official Minecraft 26.3 mapping dependency cannot be resolved.
+- ReSTIR GI uses a bounded Jacobian correction for reused samples; the clamp is an approximation and needs visual validation.
 
 Do not treat a compiled JAR as proof of in-game compatibility.
 
@@ -39,7 +41,7 @@ Do not treat a compiled JAR as proof of in-game compatibility.
 | --- | --- | --- |
 | Forge | 1.20.1 | Compiles and passes available build checks |
 | NeoForge | 1.21.1 | Compiles and passes self-tests |
-| Fabric | 26.3 | Source present; build currently blocked |
+| Fabric | 26.3 | Builds and passes available self-tests; live runtime compatibility is unverified |
 
 Runtime integration also depends on the matching shader pipeline. Forge uses Oculus/Iris integration where available, NeoForge requires an Iris-compatible setup, and Fabric requires Iris.
 
@@ -104,10 +106,11 @@ cd ../neoforge && ./gradlew build
 cd ../fabric && ./gradlew build
 ```
 
-NeoForge and Fabric also provide plain-main self-test tasks:
+Each loader provides a plain-main self-test task:
 
 ```sh
-cd neoforge && ./gradlew selfTest
+cd forge && ./gradlew selfTest
+cd ../neoforge && ./gradlew selfTest
 cd ../fabric && ./gradlew selfTest
 ```
 

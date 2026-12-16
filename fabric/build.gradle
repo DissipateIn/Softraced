@@ -12,6 +12,11 @@ buildscript {
 apply plugin: 'fabric-loom'
 apply plugin: 'java'
 
+loom {
+    noIntermediateMappings()
+    productionNamespace = "official"
+}
+
 version = project.mod_version
 group = project.maven_group
 
@@ -19,8 +24,10 @@ repositories { mavenCentral() }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    // Minecraft 26.x is unobfuscated: no mappings line.
+    mappings loom.layered {
+        it.mappings file("mappings.tiny")
+    }
+    // Minecraft 26.x is unobfuscated; Loom's noIntermediateMappings() selects the official namespace directly.
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     // Compile-time only: Softraced uses Iris' public classes (no mixins), Iris provides them at runtime.
@@ -31,18 +38,19 @@ dependencies {
 
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 java { withSourcesJar() }
+tasks.named("remapSourcesJar") { enabled = false }
 
 // Plain-main tests (no JUnit): ./gradlew selfTest   (run from the project root: they read packkit/)
 sourceSets { test { java { srcDir 'src/test/java' } } }
 dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
-['CoreSelfTest', 'FeatureSelfTest', 'RestirReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'RestirReference', 'RestirGiReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
         workingDir = projectDir
     }
 }
-tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference' }
+tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference', 'selfRestirGiReference' }
 
 // The tests are plain main() programs run by 'selfTest' above, not JUnit tests, so Gradle's own 'test' task has nothing to run.
 tasks.named('test') { enabled = false }

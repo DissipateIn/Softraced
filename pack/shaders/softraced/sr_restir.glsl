@@ -1,7 +1,8 @@
 // Softraced ReSTIR DI (reservoir-based direct lighting) - original implementation from the published ReSTIR papers
 // (Bitterli et al. 2020). Mirrors test/RestirReference.java, which verifies the estimator is unbiased.
 //
-// Reservoir layout (rgba32f): x = light slot (-1 = none), y = wSum, z = M (sample count), w = W (unbiased contribution weight)
+// Stored reservoir layout (rgba32f): x = light slot + identity epoch, y = packed surface normal,
+// z = M (sample count), w = W (unbiased contribution weight). wSum is only needed before storage.
 // Target function p^ = luminance of the UNSHADOWED contribution; visibility is applied when shading (and zeroes W after the
 // initial/temporal stage, as in the paper).
 #ifndef SR_RESTIR_INCLUDED
@@ -12,11 +13,45 @@
 	#define SR_RESTIR_MCAP 12.0
 #endif
 
-struct SrReservoir { float y; float wSum; float M; float W; };
+struct SrReservoir { float y; float wSum; float M; float W; vec3 surfaceNormal; };
 
-SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0); }
-SrReservoir srResLoad(vec4 v) { return SrReservoir(v.x, v.y, v.z, v.w); }
-vec4 srResStore(SrReservoir r) { return vec4(r.y, r.wSum, r.M, r.W); }
+SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0, vec3(0.0)); }
+
+uint srResEpoch(vec4 v) {
+	uint packed = uint(round(v.x < 0.0 ? -v.x - 1.0 : v.x));
+	return packed >> 9u;
+}
+
+uint srPackNormal(vec3 n) {
+	n /= max(abs(n.x) + abs(n.y) + abs(n.z), 1e-6);
+	vec2 p = n.xy;
+	if (n.z < 0.0) p = (1.0 - abs(p.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(p, vec2(0.0)));
+	uvec2 q = uvec2(round(clamp(p * 0.5 + 0.5, 0.0, 1.0) * 1023.0));
+	return q.x | (q.y << 10u);
+}
+
+vec3 srUnpackNormal(float packed) {
+	uint bits = uint(round(packed));
+	vec2 p = vec2(bits & 1023u, (bits >> 10u) & 1023u) / 1023.0 * 2.0 - 1.0;
+	vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
+	if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
+	return normalize(n);
+}
+
+SrReservoir srResLoad(vec4 v) {
+	bool empty = v.x < 0.0;
+	uint packed = uint(round(empty ? -v.x - 1.0 : v.x));
+	uint epoch = packed >> 9u;
+	if (epoch != (srHeader.w & 0x7FFFu)) return srResEmpty();
+	if (empty) return SrReservoir(-1.0, 0.0, 0.0, 0.0, srUnpackNormal(v.y));
+	return SrReservoir(float(packed & 511u), 0.0, v.z, v.w, srUnpackNormal(v.y));
+}
+
+vec4 srResStore(SrReservoir r, vec3 N) {
+	uint packedEpoch = (srHeader.w & 0x7FFFu) << 9u;
+	float encodedSlot = r.y < 0.0 ? -1.0 - float(packedEpoch) : float(packedEpoch | uint(int(r.y)));
+	return vec4(encodedSlot, float(srPackNormal(N)), r.M, r.W);
+}
 
 // unshadowed target at (pos, N) for light slot s
 float srTarget(int s, vec3 pos, vec3 N, float handheldScale) {

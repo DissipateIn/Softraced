@@ -52,10 +52,10 @@ public final class GpuPacker {
         return b;
     }
 
-    /** header: uvec4(magic, slotCount, frame, 0), ivec4(origin, 0), vec4(eye, 0), then light slots (positions grid-local). */
+    /** header: uvec4(magic, slotCount, frame, lightEpoch), ivec4(origin, 0), vec4(eye, 0), then light slots. */
     public static ByteBuffer scene(SceneState s) {
         ByteBuffer b = alloc(SrLayout.SIZE_SCENE);
-        b.putInt(SrLayout.SCENE_MAGIC).putInt(s.slotCount).putInt(s.frame).putInt(0);
+        b.putInt(SrLayout.SCENE_MAGIC).putInt(s.slotCount).putInt(s.frame).putInt(s.lightEpoch);
         b.putInt(s.originX).putInt(s.originY).putInt(s.originZ).putInt(0);
         b.putFloat(s.eyeX - s.originX).putFloat(s.eyeY - s.originY).putFloat(s.eyeZ - s.originZ).putFloat(0f);
         for (int i = 0; i < SrLayout.MAX_LIGHTS; i++) {

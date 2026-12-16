@@ -24,7 +24,7 @@ layout(std430, binding = 6) readonly buffer SrBlockIds   { uint srBlockIds[];   
 
 struct SrLight { vec4 posRadius; vec4 colorIntensity; vec4 flags; };                  // pos in grid-local space; flags.x handheld, flags.y traced
 layout(std430, binding = 7) readonly buffer SrScene {
-    uvec4 srHeader;                                                                    // magic, lightCount, frame, 0
+    uvec4 srHeader;                                                                    // magic, lightCount, frame, light identity epoch
     ivec4 srOrigin;                                                                    // world position of the window corner
     vec4  srEye;                                                                       // player eye, grid-local
     SrLight srLights[];
