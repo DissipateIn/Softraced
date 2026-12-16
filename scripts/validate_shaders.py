@@ -36,23 +36,24 @@ def main() -> None:
             destination = include_root / source.relative_to(SHADERS)
             destination.parent.mkdir(parents=True, exist_ok=True)
             text = source.read_text(encoding="utf-8")
-            text = re.sub(r'(#\\s*include\\s+")/', r"\\1", text)
+            # Iris uses pack-rooted include paths; glslang resolves ordinary include paths.
+            text = re.sub(r'(#\s*include\s+")/', r"\1", text)
             destination.write_text(text, encoding="utf-8")
 
         for shader in PASSES:
             variants = [("", "")]
             if shader == "Softraced_atrous.comp":
-                variants = [("", ""), ("_final", "#define SR_ATROUS_FINAL\\n#define SR_ATROUS_RADIUS 4\\n")]
+                variants = [("", ""), ("_final", "#define SR_ATROUS_FINAL\n#define SR_ATROUS_RADIUS 4\n")]
             for suffix, defines in variants:
                 wrapper = include_root / "program" / f"__ci_{shader}{suffix}"
                 wrapper.write_text(
-                    "#version 430 core\\n"
-                    "#extension GL_GOOGLE_include_directive : require\\n"
-                    "#define SOFTRACED_ENABLED\\n"
-                    "#define IS_OVERWORLD\\n"
-                    "#define TAA_ENABLED\\n"
+                    "#version 430 core\n"
+                    "#extension GL_GOOGLE_include_directive : require\n"
+                    "#define SOFTRACED_ENABLED\n"
+                    "#define IS_OVERWORLD\n"
+                    "#define TAA_ENABLED\n"
                     + defines
-                    + f'#include "program/{shader}"\\n',
+                    + f'#include "program/{shader}"\n',
                     encoding="utf-8",
                 )
                 output = wrapper.with_suffix(".spv")
