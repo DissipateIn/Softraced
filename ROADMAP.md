@@ -54,7 +54,7 @@ single-bounce implementation is visually and numerically stable.
 - [x] Retain temporal luminance moments for direct and GI histories.
 - [x] Use variance-guided multi-scale spatial weighting.
 - [ ] Add material/albedo history.
-- [ ] Add iterative à-trous denoising passes.
+- [x] Add iterative à-trous denoising passes.
 - Tune filter settings for low-, medium-, and high-performance hardware.
 - Validate contact shadows and fine geometry.
 
