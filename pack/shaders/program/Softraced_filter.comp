@@ -16,6 +16,7 @@ layout (rgba16f) uniform image2D sr_raw_gi_image;
 layout (rgba16f) uniform image2D sr_dir_image;
 layout (rgba16f) uniform image2D sr_gi_image;
 layout (rgba16f) uniform image2D sr_dirf_image;   // fast (responsive) direct history
+layout (rgba16f) uniform image2D sr_moment_image; // rg = direct mean/second moment, ba = GI mean/second moment
 #ifdef SR_RESTIR
 layout (rgba32f) uniform image2D sr_res_image;
 #else
@@ -76,6 +77,8 @@ void main() {
 		vec4 marker = vec4(0.0, 0.0, 0.0, rawDir.a);
 		if (even) { imageStore(sr_dir_image, srPA(px), marker); imageStore(sr_gi_image, srPA(px), marker); }
 		else      { imageStore(sr_dir_image, srPB(px), marker); imageStore(sr_gi_image, srPB(px), marker); }
+		if (even) imageStore(sr_moment_image, srPA(px), vec4(0.0));
+		else imageStore(sr_moment_image, srPB(px), vec4(0.0));
 		return;
 	}
 
@@ -125,6 +128,8 @@ void main() {
 
 	float blend = 1.0;                                    // weight of the new sample
 	vec4 histDir = vec4(0.0), histGi = vec4(0.0);
+	vec4 momentHistory = vec4(0.0);
+	bool sameSurface = false;
 	float expectedDepth = length(prevView);
 	vec3 currentWorldNormal = normalize(mat3(gbufferModelViewInverse) * SrDecodeNormal(texelFetch(colortex3, px, 0).xy));
 	if (prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
@@ -133,10 +138,11 @@ void main() {
 		histGi  = even ? imageLoad(sr_gi_image, srPB(pq))  : imageLoad(sr_gi_image, srPA(pq));
 		bool historyNormalValid;
 		vec3 previousWorldNormal = srPreviousNormal(pq, even, historyNormalValid);
-		bool sameSurface = historyNormalValid && srHistoryDepthMatches(histDir.a, expectedDepth)
+		sameSurface = historyNormalValid && srHistoryDepthMatches(histDir.a, expectedDepth)
 				&& srHistoryDepthMatches(histGi.a, expectedDepth)
 				&& dot(previousWorldNormal, currentWorldNormal) >= 0.85;
 		if (sameSurface) {
+			momentHistory = even ? imageLoad(sr_moment_image, srPB(pq)) : imageLoad(sr_moment_image, srPA(pq));
 			float motionPixels = length((prevUv - (vec2(px) + 0.5) / screenSize) * screenSize);
 			float historyConfidence = SR_TEMPORAL * exp(-0.02 * motionPixels);
 			blend = 1.0 - historyConfidence;
@@ -157,9 +163,19 @@ void main() {
 	if (blend >= 1.0) { outDir = curDir; outGi = curGi; }
 
 	float dist = rawDir.a;
+	float curDirLum = srLumF(curDir);
+	float curGiLum = srLumF(curGi);
+	vec2 dirMoments = vec2(curDirLum, curDirLum * curDirLum);
+	vec2 giMoments = vec2(curGiLum, curGiLum * curGiLum);
+	if (blend < 1.0 && sameSurface) {
+		dirMoments = mix(momentHistory.rg, dirMoments, blend);
+		giMoments = mix(momentHistory.ba, giMoments, blend);
+	}
+	vec4 moments = vec4(dirMoments, giMoments);
 	if (even) imageStore(sr_dirf_image, srPA(px), vec4(fastDir, dist)); else imageStore(sr_dirf_image, srPB(px), vec4(fastDir, dist));
 	if (even) { imageStore(sr_dir_image, srPA(px), vec4(outDir, dist)); imageStore(sr_gi_image, srPA(px), vec4(outGi, dist)); }
 	else      { imageStore(sr_dir_image, srPB(px), vec4(outDir, dist)); imageStore(sr_gi_image, srPB(px), vec4(outGi, dist)); }
+	if (even) imageStore(sr_moment_image, srPA(px), moments); else imageStore(sr_moment_image, srPB(px), moments);
 }
 
 #else
