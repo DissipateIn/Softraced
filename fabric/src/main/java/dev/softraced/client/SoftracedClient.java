@@ -191,8 +191,10 @@ public final class SoftracedClient implements ClientModInitializer {
             if (!force && st == optsStamp) return;
             optsStamp = st;
             var defs = PackOptions.parseDefaults(PackFiles.read("shaders/Settings.glsl").orElse(null));
-            var ov = st != 0 ? PackOptions.parseOverrides(Files.readString(f, StandardCharsets.UTF_8)) : Map.<String, String>of();
-            int n = engine.applyPackOptions(PackOptions.merge(defs, ov));
+            var ov = st != 0 ? new HashMap<>(PackOptions.parseOverrides(Files.readString(f, StandardCharsets.UTF_8))) : new HashMap<String, String>();
+            // Shaderpack defaults must not override the user's migrated Softraced performance settings.
+            ov.keySet().retainAll(defs.keySet());
+            int n = engine.applyPackOptions(ov);
             if (force && n > 0) LOG.info("Shader pack controls {} Softraced settings in its own menu", n);
         } catch (IOException | RuntimeException e) { /* keep the previous values */ }
     }

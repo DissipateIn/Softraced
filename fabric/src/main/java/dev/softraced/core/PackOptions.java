@@ -5,8 +5,8 @@ import java.util.regex.*;
 
 /**
  * Softraced settings that a shader pack exposes in ITS OWN settings menu. A Softraced-compatible pack declares options named SR_MOD_*
- * (in its Settings.glsl and a screen in shaders.properties); the mod reads their values - defaults from the pack's Settings.glsl, the player's
- * choices from Iris's options file shaderpacks/&lt;pack&gt;.txt - and applies them. No mixins into the shader menu are needed.
+ * (in its Settings.glsl and a screen in shaders.properties); the mod uses those declarations to validate keys, but only applies
+ * values explicitly saved by the player in shaderpacks/&lt;pack&gt;.txt. Pack defaults never override Softraced's own safe configuration.
  */
 public final class PackOptions {
     private PackOptions() {}
