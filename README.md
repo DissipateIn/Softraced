@@ -110,7 +110,7 @@ Java and Gradle requirements are loader-specific:
 | Forge 1.20.1 | 17 | 8.8 |
 | NeoForge 1.21.1 | 21 | 8.10.2 |
 | Fabric 26.3 | 25 | 9.9.0 |
-| Fabric 1.21.11 foundation profile | 21 | Loom 1.20.2 |
+| Fabric 1.21.11 foundation profile | 25 | Loom 1.20.2 |
 | Vitrail 26.2 | 25 | 9.9.0 (CI passes `-Pfabric_api_version=<latest 26.2>`) |
 
 ```sh

@@ -59,6 +59,7 @@ tasks.named("remapSourcesJar") { enabled = false }
 
 tasks.named("processResources", ProcessResources).configure {
     def props = [
+        version: project.mod_version,
         minecraft_version: mcVersion,
         minecraft_requirement: target12111 ? '~1.21.11' : '~26.3-',
         loader_version: loaderVersion,
