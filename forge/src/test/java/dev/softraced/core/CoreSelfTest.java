@@ -13,6 +13,35 @@ public final class CoreSelfTest {
         g.set(10, 5, 10, 0, false);
         check(!g.isSolid(10, 5, 10), "clear voxel");
 
+        VoxelGrid shifted = new VoxelGrid(16, 8, 16, 8);
+        shifted.setOrigin(0, 0, 0);
+        shifted.set(2, 2, 2, 17, true);
+        shifted.set(10, 2, 2, 29, true);
+        shifted.shiftOrigin(8, 0, 0);
+        check(shifted.isSolid(10, 2, 2) && shifted.blockId(10, 2, 2) == 29, "window shift retains overlapping brick data");
+        check(!shifted.contains(2, 2, 2), "window shift drops cells outside the new bounds");
+        shifted.shiftOrigin(16, 0, 0);
+        check(!shifted.isSolid(10, 2, 2), "second window shift drops old non-overlapping data");
+        check(shifted.set(18, 2, 2, 31, true) && shifted.blockId(18, 2, 2) == 31, "shifted grid safely reuses released brick slots");
+
+        SrConfig legacyConfig = SrConfig.parse(new java.io.StringReader(
+                "{\"scanColumnsPerTick\":24,\"traceRadius\":256,\"maxLightsPerChunk\":20,\"maxLights\":510,\"perfMode\":0,\"textureColors\":true,\"multiThread\":true}"));
+        check(legacyConfig.configVersion == 2 && legacyConfig.scanColumnsPerTick == 4 && legacyConfig.traceRadius == 64
+                && legacyConfig.maxLightsPerChunk == 8 && legacyConfig.maxLights == 128
+                && legacyConfig.perfMode == SrConfig.PERF_LOW_LATENCY && !legacyConfig.textureColors && !legacyConfig.multiThread,
+                "legacy high-cost configs migrate to safe defaults");
+
+        SrConfig safeDefaults = new SrConfig();
+        check(safeDefaults.perfMode == SrConfig.PERF_LOW_LATENCY && safeDefaults.scanColumnsPerTick <= 4
+                && safeDefaults.traceRadius <= 64 && !safeDefaults.textureColors && !safeDefaults.multiThread,
+                "safe defaults avoid costly texture I/O and unsafe worker access");
+
+        LightDefinitions rgbDefs = LightDefinitions.parse(new java.io.StringReader(
+                "{\"format\":\"softraced\",\"lights\":{\"test:emitter\":{\"color\":\"#20a0ff\",\"intensity\":120,\"radius\":8,\"traced\":true}}}"));
+        LightDefinitions.Light rgb = rgbDefs.lookup("test:emitter", null);
+        check(rgb != null && Math.abs(rgb.r() - 32f / 255f) < 1e-5 && Math.abs(rgb.g() - 160f / 255f) < 1e-5
+                && Math.abs(rgb.b() - 1f) < 1e-5, "native light definitions preserve RGB emitter colour");
+
         g.set(20, 5, 5, 7, true);
         var h = VoxelTracer.trace(g, 5.5, 5.5, 5.5, 1, 0, 0, 64);
         check(h.hit && h.x == 20 && h.nx == -1 && Math.abs(h.t - 14.5) < 1e-6, "ray +X hits voxel 20 with normal -X, t=14.5");

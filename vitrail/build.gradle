@@ -38,6 +38,9 @@ dependencies {
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 java { withSourcesJar() }
 tasks.named("remapSourcesJar") { enabled = false }
+tasks.named("processResources", ProcessResources).configure {
+    from('../pack/shaders/softraced_lights.json') { rename { 'softraced_lights.json' } }
+}
 
 // Plain-main tests (no JUnit): ./gradlew selfTest (includes bundled light definitions)
 sourceSets { test { java { srcDir 'src/test/java' } } }

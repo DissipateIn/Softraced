@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.Reader;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,8 +44,6 @@ public final class SoftracedClient implements ClientModInitializer {
     private Object lastLevel;
     private boolean configLoaded;
     private Path configDir;
-    private volatile Object mtLevelRef;
-    private volatile PlayerView mtView;
     private boolean keyWasDown, openSettingsNext;
     private long optsStamp = -1;
     private int optsTimer;
@@ -115,61 +114,35 @@ public final class SoftracedClient implements ClientModInitializer {
     }
 
     private void tick(Minecraft mc) {
-        pollSettingsKey(mc);
         ClientLevel level = mc.level;
         var player = mc.player;
-        if (level == null || player == null) { mtLevelRef = null; return; }
+        if (level == null || player == null) return;
         ensureConfig();
+        // Menus must not compete with gameplay for world scans or GPU uploads.
+        if (mc.screen != null) return;
         texturesOn = engine.config.textureColors();
-        boolean mt = engine.config.multiThread;
         Vec3 look = player.getViewVector(1.0f);
-        PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(),
-            look.x, look.y, look.z,
-            held(player.getMainHandItem()), held(player.getOffhandItem()));
-
-        boolean locked;
-        if (mt) {
-            locked = worker.tryLock();
-        } else {
-            if (worker.isRunning()) worker.stop();
-            worker.lock();
-            locked = true;
+        PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
+                held(player.getMainHandItem()), held(player.getOffhandItem()));
+        worker.lock();
+        try {
+            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
+            String pack = PackFiles.currentPackName();
+            if (!Objects.equals(pack, lastPackName)) {
+                lastPackName = pack;
+                engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null), readConfigFile("softraced_lights.json"));
+                uploader.invalidate();
+                refreshPackOptions(true);
+            } else if (++optsTimer % 40 == 0) refreshPackOptions(false);
+            engine.tick(new Level(level), view);
+        } finally {
+            worker.unlock();
         }
-        if (locked) {
-            try {
-                mtLevelRef = level;
-                if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
-                String pack = PackFiles.currentPackName();
-                if (!Objects.equals(pack, lastPackName)) {
-                    lastPackName = pack;
-                    engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null),
-                        readConfigFile("softraced_lights.json"));
-                    uploader.invalidate();
-                    refreshPackOptions(true);
-                } else if (++optsTimer % 40 == 0) {
-                    refreshPackOptions(false);
-                }
-                if (!mt) engine.tick(new Level(level), view);
-            } finally {
-                worker.unlock();
-            }
-        }
-        if (mt) {
-            mtView = view;
-            worker.start(this::workerStep);
-            if (uploader.syncHolder()) uploader.uploadPending();
-        } else {
-            uploader.tick(engine);
-        }
+        uploader.tick(engine);
     }
 
-    private void workerStep() {
-        Object level = mtLevelRef;
-        PlayerView view = mtView;
-        if (level == null || view == null) return;
-        engine.tick(new Level((ClientLevel) level), view);
-        uploader.publish(uploader.prepare(engine));
-    }
+    // Serializes engine mutations with commands and settings; never runs world access on a worker.
+    private final SrWorker worker = new SrWorker(50);
 
     private void ensureConfig() {
         if (configLoaded) return;
@@ -237,8 +210,10 @@ public final class SoftracedClient implements ClientModInitializer {
             if (!force && stamp == optsStamp) return;
             optsStamp = stamp;
             var defaults = PackOptions.parseDefaults(PackFiles.read("shaders/Settings.glsl").orElse(null));
-            var overrides = stamp != 0 ? PackOptions.parseOverrides(Files.readString(file, StandardCharsets.UTF_8)) : Map.of();
-            engine.applyPackOptions(PackOptions.merge(defaults, overrides));
+            var overrides = stamp != 0 ? new HashMap<>(PackOptions.parseOverrides(Files.readString(file, StandardCharsets.UTF_8))) : new HashMap<String, String>();
+            // Shaderpack defaults must not override the user's migrated Softraced performance settings.
+            overrides.keySet().retainAll(defaults.keySet());
+            engine.applyPackOptions(overrides);
         } catch (IOException | RuntimeException ignored) { }
     }
 

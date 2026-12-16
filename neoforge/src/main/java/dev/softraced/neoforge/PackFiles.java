@@ -1,6 +1,7 @@
 package dev.softraced.neoforge;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Map;
@@ -13,12 +14,12 @@ final class PackFiles {
     static Optional<String> read(String relativePath) {
         String name = IrisBridge.currentPackName();
         Path dir = IrisBridge.shaderpacksDirectory();
-        if (name == null || dir == null) return Optional.empty();
+        if (name == null || dir == null) return bundled(relativePath);
         Path pack = dir.resolve(name);
         try {
             if (Files.isDirectory(pack)) {
                 Path f = pack.resolve(relativePath);
-                return Files.isRegularFile(f) ? Optional.of(Files.readString(f, StandardCharsets.UTF_8)) : Optional.empty();
+                return Files.isRegularFile(f) ? Optional.of(Files.readString(f, StandardCharsets.UTF_8)) : bundled(relativePath);
             }
             if (Files.isRegularFile(pack)) {
                 try (FileSystem fs = FileSystems.newFileSystem(pack, Map.<String, Object>of())) {
@@ -33,7 +34,15 @@ final class PackFiles {
                 }
             }
         } catch (IOException | RuntimeException e) { /* "no file" */ }
-        return Optional.empty();
+        return bundled(relativePath);
+    }
+
+    /** Use the bundled native emitter table when the active shaderpack omits its optional copy. */
+    private static Optional<String> bundled(String relativePath) {
+        if (!"shaders/softraced_lights.json".equals(relativePath)) return Optional.empty();
+        try (InputStream in = PackFiles.class.getResourceAsStream("/softraced_lights.json")) {
+            return in == null ? Optional.empty() : Optional.of(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (IOException e) { return Optional.empty(); }
     }
 
     /** Iris/Oculus store the player's option choices for a pack in shaderpacks/&lt;pack name&gt;.txt. Null if unknown. */

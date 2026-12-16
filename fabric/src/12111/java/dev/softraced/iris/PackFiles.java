@@ -2,6 +2,7 @@ package dev.softraced.iris;
 
 import net.irisshaders.iris.Iris;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Map;
@@ -17,11 +18,11 @@ public final class PackFiles {
     public static Optional<String> read(String relativePath) {
         try {
             String name = Iris.getCurrentPackName();
-            if (name == null) return Optional.empty();
+            if (name == null) return bundled(relativePath);
             Path pack = Iris.getShaderpacksDirectory().resolve(name);
             if (Files.isDirectory(pack)) {
                 Path file = pack.resolve(relativePath);
-                return Files.isRegularFile(file) ? Optional.of(Files.readString(file, StandardCharsets.UTF_8)) : Optional.empty();
+                return Files.isRegularFile(file) ? Optional.of(Files.readString(file, StandardCharsets.UTF_8)) : bundled(relativePath);
             }
             if (Files.isRegularFile(pack)) {
                 try (FileSystem fs = FileSystems.newFileSystem(pack, Map.of())) {
@@ -30,7 +31,15 @@ public final class PackFiles {
                 }
             }
         } catch (IOException | RuntimeException t) { /* no pack file */ }
-        return Optional.empty();
+        return bundled(relativePath);
+    }
+
+    /** Use the bundled native emitter table when the active shaderpack omits its optional copy. */
+    private static Optional<String> bundled(String relativePath) {
+        if (!"shaders/softraced_lights.json".equals(relativePath)) return Optional.empty();
+        try (InputStream in = PackFiles.class.getResourceAsStream("/softraced_lights.json")) {
+            return in == null ? Optional.empty() : Optional.of(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (IOException e) { return Optional.empty(); }
     }
 
     public static Path optionsFile() {

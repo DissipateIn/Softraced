@@ -108,55 +108,33 @@ final class SoftracedClient {
     private void tick(Minecraft mc) {
         ClientLevel level = mc.level;
         LocalPlayer player = mc.player;
-        if (level == null || player == null || !IrisBridge.available()) { mtLevelRef = null; return; }
+        if (level == null || player == null || !IrisBridge.available()) return;
         ensureConfig();
+        // Menus must not compete with gameplay for world scans or GPU uploads.
+        if (mc.screen != null) return;
         texturesOn = engine.config.textureColors();
-        boolean mt = engine.config.multiThread;
         Vec3 look = player.getViewVector(1.0F);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
                 heldBlock(player.getMainHandItem()), heldBlock(player.getOffhandItem()));
-        boolean locked;
-        if (mt) locked = worker.tryLock();                                   // never wait for the worker on the game thread
-        else { if (worker.isRunning()) worker.stop(); worker.lock(); locked = true; }
-        if (locked) {
-            try {
-                mtLevelRef = level;
-            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }   // dimension change (also custom/modded dimensions)
-    
+        worker.lock();
+        try {
+            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
             String pack = IrisBridge.currentPackName();
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
                 engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null), readConfigFile("softraced_lights.json"));
                 uploader.invalidate();
                 refreshPackOptions(true);
-            } else if (++optsTimer % 40 == 0) refreshPackOptions(false);   // picks up changes made in the pack's menu (Iris writes shaderpacks/<pack>.txt on Apply)
-                if (!mt) engine.tick(new Level(level), view);
-            } finally { worker.unlock(); }
+            } else if (++optsTimer % 40 == 0) refreshPackOptions(false);
+            engine.tick(new Level(level), view);
+        } finally {
+            worker.unlock();
         }
-        if (mt) {
-            mtView = view;
-            worker.start(this::workerStep);
-            if (uploader.syncHolder()) uploader.uploadPending();            // the only OpenGL work left on the game thread
-        } else uploader.tick(engine);
+        uploader.tick(engine);
     }
 
-    // ---------------------------------------------------------------- multi-threading (config "multiThread")
+    // Serializes engine mutations with commands and settings; never runs world access on a worker.
     private final SrWorker worker = new SrWorker(50);
-    private volatile Object mtLevelRef;
-    private volatile PlayerView mtView;
-
-    /** Runs on the worker thread with the engine lock held: world scan, light selection, GPU data packing. */
-    private void workerStep() {
-        if (failures >= 5) return;
-        Object l = mtLevelRef; PlayerView v = mtView;
-        if (l == null || v == null) return;
-        try {
-            engine.tick(new Level((ClientLevel) l), v);
-            uploader.publish(uploader.prepare(engine));
-        } catch (Throwable t) {
-            if (++failures == 1 || failures == 5) SoftracedNeoForge.LOGGER.error("Softraced worker failed ({}/5){}", failures, failures == 5 ? " - disabled until restart" : "", t);
-        }
-    }
 
 
     // ---------------------------------------------------------------- settings screen (K key, /softraced settings, Mods menu -> Config)
@@ -197,8 +175,10 @@ final class SoftracedClient {
             if (!force && st == optsStamp) return;
             optsStamp = st;
             var defs = PackOptions.parseDefaults(PackFiles.read("shaders/Settings.glsl").orElse(null));
-            var ov = st != 0 ? PackOptions.parseOverrides(Files.readString(f, StandardCharsets.UTF_8)) : Map.<String, String>of();
-            int n = engine.applyPackOptions(PackOptions.merge(defs, ov));
+            var ov = st != 0 ? new HashMap<>(PackOptions.parseOverrides(Files.readString(f, StandardCharsets.UTF_8))) : new HashMap<String, String>();
+            // Shaderpack defaults must not override the user's migrated Softraced performance settings.
+            ov.keySet().retainAll(defs.keySet());
+            int n = engine.applyPackOptions(ov);
             if (force && n > 0) SoftracedNeoForge.LOGGER.info("Shader pack controls {} Softraced settings in its own menu", n);
         } catch (IOException | RuntimeException e) { /* keep the previous values */ }
     }
