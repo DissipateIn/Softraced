@@ -24,6 +24,13 @@ public final class CoreSelfTest {
         check(!shifted.isSolid(10, 2, 2), "second window shift drops old non-overlapping data");
         check(shifted.set(18, 2, 2, 31, true) && shifted.blockId(18, 2, 2) == 31, "shifted grid safely reuses released brick slots");
 
+        SrConfig legacyConfig = SrConfig.parse(new java.io.StringReader(
+                "{\\"scanColumnsPerTick\\":24,\\"traceRadius\\":256,\\"maxLightsPerChunk\\":20,\\"maxLights\\":510,\\"perfMode\\":0,\\"textureColors\\":true,\\"multiThread\\":true}"));
+        check(legacyConfig.configVersion == 2 && legacyConfig.scanColumnsPerTick == 4 && legacyConfig.traceRadius == 64
+                && legacyConfig.maxLightsPerChunk == 8 && legacyConfig.maxLights == 128
+                && legacyConfig.perfMode == SrConfig.PERF_LOW_LATENCY && !legacyConfig.textureColors && !legacyConfig.multiThread,
+                "legacy high-cost configs migrate to safe defaults");
+
         SrConfig safeDefaults = new SrConfig();
         check(safeDefaults.perfMode == SrConfig.PERF_LOW_LATENCY && safeDefaults.scanColumnsPerTick <= 4
                 && safeDefaults.traceRadius <= 64 && !safeDefaults.textureColors && !safeDefaults.multiThread,

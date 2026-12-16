@@ -7,6 +7,8 @@ import java.io.Reader;
 public final class SrConfig {
     public static final int PERF_OFF = 0, PERF_BALANCED = 1, PERF_LOW_LATENCY = 2;
     public static final String[] PERF_NAMES = {"Off (full quality)", "Balanced", "Low latency"};
+    /** Schema version used to migrate older, excessively expensive saved settings. */
+    public int configVersion = 2;
 
     /** Lights traced per 16x16 chunk column. */
     public int maxLightsPerChunk = 8;
@@ -51,6 +53,7 @@ public final class SrConfig {
     public static SrConfig parse(Reader r) {
         SrConfig c = new SrConfig();
         JsonObject o = JsonParser.parseReader(r).getAsJsonObject();
+        int savedVersion = o.has("configVersion") ? o.get("configVersion").getAsInt() : 0;
         if (o.has("maxLightsPerChunk")) c.maxLightsPerChunk = o.get("maxLightsPerChunk").getAsInt();
         if (o.has("maxLights")) c.maxLights = o.get("maxLights").getAsInt();
         if (o.has("wideWindow")) c.wideWindow = o.get("wideWindow").getAsBoolean();
@@ -65,6 +68,16 @@ public final class SrConfig {
         if (o.has("exportRadius")) c.exportRadius = o.get("exportRadius").getAsInt();
         if (o.has("userLightsFile")) c.userLightsFile = o.get("userLightsFile").getAsString();
         if (o.has("blockModels")) for (var e : o.getAsJsonObject("blockModels").entrySet()) c.blockModels.put(e.getKey(), e.getValue().getAsString());
+        if (savedVersion < 2) {
+            // One-time migration: old defaults scanned a much larger area and performed texture I/O on every first-seen block.
+            c.maxLightsPerChunk = Math.min(c.maxLightsPerChunk, 8);
+            c.maxLights = Math.min(c.maxLights, 128);
+            c.scanColumnsPerTick = Math.min(c.scanColumnsPerTick, 4);
+            c.traceRadius = Math.min(c.traceRadius, 64);
+            c.perfMode = Math.max(c.perfMode, PERF_LOW_LATENCY);
+            c.textureColors = false;
+        }
+        c.configVersion = 2;
         c.clamp();
         return c;
     }
