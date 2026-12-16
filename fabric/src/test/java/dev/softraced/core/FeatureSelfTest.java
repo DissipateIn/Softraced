@@ -44,6 +44,10 @@ public final class FeatureSelfTest {
         check(PlantVoxelizer.supports("minecraft:short_grass") && PlantVoxelizer.supports("minecraft:poppy")
             && !PlantVoxelizer.supports("minecraft:oak_sapling") && ShapeRaster.popcount(plantMask) == 512,
             "common crossed plants get a thin, sparse voxel mask");
+        check(ShapeRaster.popcount(PlantVoxelizer.mask("minecraft:tall_grass[half=lower]")) == 256
+            && ShapeRaster.popcount(PlantVoxelizer.mask("minecraft:tall_grass[half=upper]")) == 256
+            && ShapeRaster.popcount(PlantVoxelizer.mask("minecraft:tall_grass")) == 512,
+            "double-plant halves use the correct sparse vertical segment");
 
         // ---- partial tracing vs fine marching of the shape ----
         VoxelGrid g = new VoxelGrid(64, 64, 64);

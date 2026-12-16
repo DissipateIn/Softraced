@@ -331,7 +331,7 @@ public final class SrEngine {
             for (double[] bx : d.boxes()) if (bx[4] > 1.0001) up.add(new double[]{bx[0], Math.max(0, bx[1] - 1), bx[2], bx[3], bx[4] - 1, bx[5]});
             if (!up.isEmpty()) overflowMask = ShapeRaster.rasterize(up);
         } else if (kind == VoxelGrid.AIR && PlantVoxelizer.supports(d.key())) {
-            mask = PlantVoxelizer.mask();
+            mask = PlantVoxelizer.mask(d.stateKey());
         }
         float er = 0, eg = 0, eb = 0;
         if (light != null) { float k = Math.min(light.intensity() * 0.02f, 8f); er = light.r() * k; eg = light.g() * k; eb = light.b() * k; }
