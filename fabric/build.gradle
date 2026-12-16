@@ -1,8 +1,16 @@
-plugins {
-    // Minecraft 26.x is unobfuscated: Loom's non-remapping plugin id is 'net.fabricmc.fabric-loom' (the old 'fabric-loom' id needs mappings).
-    id 'net.fabricmc.fabric-loom' version "${loom_version}"
-    id 'java'
+buildscript {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath "net.fabricmc:fabric-loom:${loom_version}"
+    }
 }
+
+apply plugin: 'fabric-loom'
+apply plugin: 'java'
 
 version = project.mod_version
 group = project.maven_group
@@ -11,6 +19,7 @@ repositories { mavenCentral() }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
     // Minecraft 26.x is unobfuscated: no mappings line.
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"

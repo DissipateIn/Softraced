@@ -1,7 +1,0 @@
-
-SOFTRACED
-----------
-This pack is Derivative + the Softraced integration. See shaders/softraced/ and shaders/program/Softraced_*.comp.
-Requires: Iris 1.12.3+ for Minecraft 26.3 (OpenGL or Vulkan) and the Softraced mod (otherwise normal lighting is used automatically).
-Options: Shaders > Softraced. Buffer sizes in shaders.properties must match the mod (SrLayout).
-Untested in-game: see the mod project DESIGN.md for the honest list of limits.

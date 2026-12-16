@@ -3,7 +3,7 @@
   "id": "softraced",
   "version": "${version}",
   "name": "Softraced",
-  "description": "Voxel ray tracing (block light, tinted shadows, global illumination) for Iris shader packs on Minecraft's OpenGL and Vulkan renderers. Independent implementation; not affiliated with Photonics.",
+  "description": "Experimental client-side voxel scene data and lighting integration for compatible Iris shader packs. Independent implementation; not affiliated with Photonics.",
   "authors": ["Softraced contributors"],
   "license": "LGPL-3.0-only",
   "environment": "client",

@@ -1,52 +1,128 @@
-# Softraced (Forge 1.20.1 + Fabric 26.3) - build on GitHub from your phone
-1. Create a private repo, upload everything in this folder (check `.github/workflows/build.yml` is there; create it by pasting if not).
-2. Actions -> "Build Softraced (Forge 1.20.1 + Fabric 26.3)" -> Run workflow (~5-10 min).
-3. Open the run, download the artifacts `softraced-forge-1.20.1-jar` / `softraced-fabric-26.3-jar` (use the jar without "-sources").
-4. Shader pack: zip the `pack/` folder contents (or use the Derivative zip) and put it in `shaderpacks/`.
-If a job fails, send me the log of the red step. Features: see FEATURES.md.
+# Softraced
 
-## Settings screen and performance mode (0.6.0)
+[![Build Softraced](https://github.com/DissipateIn/Softraced/actions/workflows/build.yml/badge.svg)](https://github.com/DissipateIn/Softraced/actions/workflows/build.yml)
 
-Open the settings with the **K key** (change it with `settingsKey` in `config/softraced.json`, a GLFW key code; 0 turns the key off). On Forge you can also use **Mods -> Softraced -> Config** or the command `/softraced settings`. Options: performance mode, lights per chunk, handheld lights, block update speed, wide window. **Done** applies and saves to `config/softraced.json`; **Cancel**/Esc discards.
+Softraced is a client-side Minecraft Java mod that provides a Minecraft-world integration layer for compatible Iris and Oculus shader packs. It scans nearby blocks, voxelizes the scene, selects and tracks light sources, and uploads scene data through shader-storage buffers for use by the included shader integration.
 
-**Performance mode** (`perfMode` 0/1/2) is Softraced's own work-reduction setting. It is not NVIDIA Reflex, AMD Anti-Lag or frame generation:
+The project is an independent implementation. It is not affiliated with, or derived from, Photonics.
 
-| Mode | Block rescans/tick | Lights kept | Light re-selection | Min. ticks between GPU uploads |
-|---|---|---|---|---|
-| Off (full quality) | 100% | 100% | every 4 ticks | 5 |
-| Balanced | 50% | 75% | every 6 ticks | 8 |
-| Low latency | 25% | 50% | every 10 ticks | 12 |
+## What is implemented
 
-Lower modes cut CPU/upload spikes, so block and light changes show up a little later. The wide window size is only read at start-up, because it must match the shader pack's buffers (enable "Wide Voxel Window" in the pack too), so changing it in the screen needs a restart.
+- 256 x 128 x 256 and optional 512 x 128 x 512 voxel windows
+- Opaque, translucent, and partial-block voxel representations
+- Collision-outline voxelization for non-cube blocks
+- Stable world-light selection and two handheld-light slots
+- Direct-light ReSTIR and ReSTIR GI shader passes
+- Temporal and spatial filtering
+- Light definitions compatible with `ph_lights.json`
+- Resource-pack-derived block colours and optional LabPBR material data
+- Custom `.vox` block models and `.vox` world exports
+- A settings screen and pack-controlled settings
+- Optional background world scanning and GPU packing
 
-### Lighting trace area (0.6.1)
+The implementation also includes an included shader pack integration under `pack/shaders/` and may be adapted to other packs that provide the required buffer contract.
 
-`traceRadius` (blocks, 16-256, also in the settings screen as "Lighting trace area") sets how far around you lighting is traced, independent of render distance. Blocks and lights beyond it are not traced; smaller values use less CPU and refresh block changes sooner. It is capped by the voxel window: 128 normally, 256 with `wideWindow` (which needs a restart and the pack's "Wide Voxel Window" option). It cannot exceed the window because the shader pack's buffers have a fixed size.
+## Project status
 
-### Settings inside the shader pack's menu (0.7.0)
+This project is experimental.
 
-A Softraced-compatible pack can show Softraced's own settings on a page of its settings menu (this repo's Derivative pack: **Softraced -> Softraced Mod Settings**). The pack declares options named `SR_MOD_PERF_MODE`, `SR_MOD_TRACE_RADIUS`, `SR_MOD_LIGHTS_PER_CHUNK`, `SR_MOD_BLOCK_UPDATE_SPEED`, `SR_MOD_HANDHELD_LIGHTS` in its `Settings.glsl`. The mod detects them when the pack loads, reads the defaults from `Settings.glsl` and your choices from Iris's options file `shaderpacks/<pack>.txt` (re-checked about every 2 seconds, so changes apply a moment after you press Apply), and uses them instead of the matching `softraced.json` values while that pack is active. Pack values are never written to `softraced.json`; switching to a pack without these options restores your own settings. The mod's own screen (K) then shows those entries greyed out with "[shader pack]" and a status line naming the active pack and whether Softraced is active in it.
+- Forge 1.20.1 and NeoForge 1.21.1 have compiled successfully in GitHub Actions.
+- Core, feature, ReSTIR, and pack-layout test suites are present.
+- The source and GLSL have not been fully validated in a live Minecraft/GPU session.
+- Fabric 26.3 is not yet buildable in the current toolchain because an official Minecraft 26.3 mapping dependency cannot be resolved.
 
-To make another pack compatible: add the five `#define SR_MOD_*` lines from this pack's `Settings.glsl`, list them in a screen in `shaders.properties`, and add the Softraced SSBO declarations (see `pack/shaders/softraced/sr_buffers.glsl`). The window size (Wide Voxel Window) is not settable this way because it must match the pack's buffers.
+Do not treat a compiled JAR as proof of in-game compatibility.
 
-## 0.8.0
+## Loader support
 
-- **Grass/leaf tint** is back as an option (`tintFoliage`, default OFF; settings screen entry "Grass/leaf tint"; pack option `SR_MOD_FOLIAGE_TINT`). Fixed plains-like green, not the real biome colour. Changing it applies live.
-- **Texture colours and materials** (`textureColors`, default ON; pack option `SR_MOD_TEXTURE_COLORS`): per-face colours are averaged from the block textures of your active resource pack, and roughness/metalness are read from LabPBR `_s` textures when the pack has them. Per-block overrides: `config/softraced_materials.json`, e.g. `{"minecraft:gold_block":{"roughness":0.15,"metallic":1.0}}`. Metals reflect less diffuse light in global illumination. Run `/softraced reload` after changing resource packs.
-- **NeoForge 1.21.1** build (`neoforge/`), needs Iris 1.8.14-beta.1 and Sodium 0.8.15 for 1.21.1. Same features as the Forge and Fabric builds.
-- **Fabric 26.3**: built against Fabric API 0.169.4+26.3; adds a Mod Menu "Configure" button (Mod Menu 21.0.3) and the `/softraced settings|reload|export` client commands, so all three builds now have the same commands and settings screen.
-- Settings screen: two columns.
+| Loader | Minecraft | Status |
+| --- | --- | --- |
+| Forge | 1.20.1 | Compiles and passes available build checks |
+| NeoForge | 1.21.1 | Compiles and passes self-tests |
+| Fabric | 26.3 | Source present; build currently blocked |
 
-## 0.9.0 – the remaining features
-- **Blocklight GI over all lights**: resampled importance sampling (RIS) among every light in range instead of one of the first 32 (`SR_BLOCKLIGHT_GI_SAMPLES`).
-- **Normal-map-aware GI** (`SR_GI_NORMALMAP`): cosine weighting uses the mapped normal; ray origin and horizon clamp use the geometric normal rebuilt from depth.
-- **Random block model variants**: per-face colours now come from the real `blockstates/*.json` + `models/block/*.json` (random variants averaged by weight, multipart base parts); name guessing remains the fallback.
-- **Multi-block models**: `.vox` models up to 32×32×32 (2×2×2 blocks), extending towards +X/+Y/+Z from the placed block; spilled cells appear only where the neighbouring cell is empty.
-- Not run in Minecraft; the GLSL changes have never been compiled by a GPU driver.
+Runtime integration also depends on the matching shader pipeline. Forge uses Oculus/Iris integration where available, NeoForge requires an Iris-compatible setup, and Fabric requires Iris.
 
-## 0.9.1
-- **Multi-threading** (setting "Multi-threading", `multiThread` in `config/softraced.json`, on by default): world scanning, light selection and GPU data packing run on a background thread; only the OpenGL upload stays on the game thread.
-- Pack: the history images are merged (ping-pong halves side by side) so the pack needs 8 images instead of 14. Old Oculus/Iris builds allow only 16 images per pack.
+## Installation
 
-## 0.9.2
-- Emitters without a light definition (modded lights, unlisted blocks) now cast a light coloured from their own texture instead of staying dark; the pack replaces the lightmap block light by the traced one, so undefined emitters used to vanish.
+1. Use the JAR for the loader and Minecraft version you are testing.
+2. Install the required loader and shader pipeline dependencies.
+3. Place the Softraced JAR in the `mods` folder.
+4. Copy the contents of `pack/` into a shader-pack directory, or create a zip containing those contents.
+5. Place the shader pack in `shaderpacks/`.
+6. Enable the shader pack and keep the pack-side and mod-side window settings aligned.
+
+Softraced remains inactive when the selected shader pack does not declare and size-match the expected SSBO buffers.
+
+## Configuration
+
+Press **K** to open the settings screen. The same screen is available through `/softraced settings`, the Forge mod configuration entry, or Fabric Mod Menu when installed.
+
+Configuration is stored in `config/softraced.json`. The settings screen controls performance mode, lighting trace area, lights per chunk, block update speed, handheld lights, the wide voxel window, foliage tint, texture colours, and background threading.
+
+The wide voxel window must be enabled consistently in both the mod and shader pack and requires a restart.
+
+Compatible shader packs can expose Softraced settings from `Settings.glsl` using:
+
+- `SR_MOD_PERF_MODE`
+- `SR_MOD_TRACE_RADIUS`
+- `SR_MOD_LIGHTS_PER_CHUNK`
+- `SR_MOD_BLOCK_UPDATE_SPEED`
+- `SR_MOD_HANDHELD_LIGHTS`
+- `SR_MOD_FOLIAGE_TINT`
+- `SR_MOD_TEXTURE_COLORS`
+
+## Commands
+
+- `/softraced settings` opens the settings screen.
+- `/softraced reload` reloads configuration and resource-pack-derived block data.
+- `/softraced export [radius]` writes a nearby voxel scene to `config/softraced_exports/` as a MagicaVoxel `.vox` file.
+
+## Shader pack integration
+
+The included pack-side contract is documented by the files in:
+
+- `pack/shaders/softraced/`
+- `pack/shaders/program/Softraced_*.comp`
+- `pack/shaders/Settings.glsl`
+
+A compatible pack must declare the SSBO indices, buffer sizes, and image bindings expected by `SrLayout` and `sr_buffers.glsl`.
+
+## Building
+
+Java and Gradle requirements are loader-specific:
+
+| Target | Java | Gradle |
+| --- | --- | --- |
+| Forge 1.20.1 | 17 | 8.8 |
+| NeoForge 1.21.1 | 21 | 8.10.2 |
+| Fabric 26.3 | 25 | 9.9.0 |
+
+```sh
+cd forge && ./gradlew build
+cd ../neoforge && ./gradlew build
+cd ../fabric && ./gradlew build
+```
+
+NeoForge and Fabric also provide plain-main self-test tasks:
+
+```sh
+cd neoforge && ./gradlew selfTest
+cd ../fabric && ./gradlew selfTest
+```
+
+## Repository layout
+
+- `forge/` - Forge 1.20.1 loader
+- `neoforge/` - NeoForge 1.21.1 loader
+- `fabric/` - Fabric 26.3 loader
+- `pack/` - shader pack and pack-side integration
+- `.github/workflows/build.yml` - reproducible loader builds
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance and testing expectations.
+
+## License
+
+The project metadata identifies the Softraced mod sources as [LGPL-3.0-only](LICENSE). Shader-pack and third-party licensing details may differ. Use [pack/license.txt](pack/license.txt) and third-party dependency licenses when distributing derived or bundled builds.

@@ -1,0 +1,10 @@
+.gradle/
+**/.gradle/
+build/
+**/build/
+run/
+**/run/
+libs/*.jar
+out/
+*.log
+.DS_Store
