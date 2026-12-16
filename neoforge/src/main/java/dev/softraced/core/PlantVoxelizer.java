@@ -9,9 +9,12 @@ final class PlantVoxelizer {
         "dandelion", "poppy", "blue_orchid", "allium", "azure_bluet",
         "red_tulip", "orange_tulip", "white_tulip", "pink_tulip",
         "oxeye_daisy", "cornflower", "lily_of_the_valley", "torchflower",
-        "open_eyeblossom", "closed_eyeblossom"
+        "open_eyeblossom", "closed_eyeblossom", "sunflower", "lilac",
+        "rose_bush", "peony"
     );
-    private static final int[] MASK = createMask();
+    private static final int[] MASK = createMask(0, 16);
+    private static final int[] LOWER_MASK = createMask(0, 8);
+    private static final int[] UPPER_MASK = createMask(8, 16);
 
     private PlantVoxelizer() {}
 
@@ -24,10 +27,17 @@ final class PlantVoxelizer {
         return MASK;
     }
 
-    private static int[] createMask() {
+    static int[] mask(String stateKey) {
+        if (stateKey == null) return MASK;
+        if (stateKey.contains("half=upper")) return UPPER_MASK;
+        if (stateKey.contains("half=lower")) return LOWER_MASK;
+        return MASK;
+    }
+
+    private static int[] createMask(int yStart, int yEnd) {
         int[] mask = new int[ShapeTable.MASK_UINTS];
         for (int z = 0; z < ShapeTable.RES; z++) {
-            for (int y = 0; y < ShapeTable.RES; y++) {
+            for (int y = yStart; y < yEnd; y++) {
                 for (int x = 0; x < ShapeTable.RES; x++) {
                     if (x != z && x + z != ShapeTable.RES - 1) continue;
                     int bit = (z * ShapeTable.RES + y) * ShapeTable.RES + x;

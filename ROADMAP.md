@@ -73,6 +73,7 @@ Improve the existing voxel representation with:
 - More accurate block state handling.
   - [x] Match state-specific light definitions to canonical keys on Fabric 1.21.11.
 - [x] Crossed-plane voxelization for common non-collidable plants.
+- [x] State-aware tall and double-plant halves.
 - Per-voxel material properties.
 - Colored glass transmission.
 - Water transmission and reflection.
