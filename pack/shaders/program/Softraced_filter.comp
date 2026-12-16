@@ -159,7 +159,7 @@ void main() {
 	// and the material code in colortex7.z; keep both with the same ping-pong parity as lighting.
 	vec3 currentAlbedo = SRGBtoLinear(texelFetch(colortex6, px, 0).rgb);
 	float materialCode = floor(texelFetch(colortex7, px, 0).z * 255.0 + 0.5);
-	float currentMaterialClass = mod(materialCode, 256.0) / 255.0
+	float currentMaterialClass = mod(materialCode, 256.0) / 255.0;
 
 	// --- temporal: reproject into last frame's result ---
 	float depth = texelFetch(depthtex1, px, 0).x;
