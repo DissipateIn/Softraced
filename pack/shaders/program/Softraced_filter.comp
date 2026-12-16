@@ -113,49 +113,41 @@ void main() {
 		return;
 	}
 
-	// --- spatial: variance-guided, depth/normal-aware iterative A-trous filtering ---
+	// Iteration 1/3: 5x5 binomial à-trous kernel at dilation 1.
+	// Iterations 2 and 3 run in deferred4_f/g and consume this output.
 	vec3 N0 = SrDecodeNormal(texelFetch(colortex3, px, 0).xy);
-	vec3 sumDir = rawDir.rgb, sumGi = rawGi.rgb; float wsum = 1.0, wsumGi = 1.0;
+	vec3 sumDir = rawDir.rgb, sumGi = rawGi.rgb;
+	float wsum = 1.0, wsumGi = 1.0;
 	vec3 minDir = rawDir.rgb, maxDir = rawDir.rgb;
 	vec3 minGi = rawGi.rgb, maxGi = rawGi.rgb;
 	float spatialVariance = srSpatialVariance(rawDir.rgb, rawGi.rgb, px, size);
 	float varianceGuide = max(spatialVariance, srTemporalVariance(px, even) * 0.5);
-	const float atrousKernel[3] = float[3](1.0, 2.0, 1.0);
-	for (int level = 0; level < 3; level++) {
-		int radius = level == 0 ? 1 : (level == 1 ? 2 : 4);
-		vec3 previousDir = sumDir / wsum;
-		vec3 previousGi = sumGi / wsumGi;
-		for (int ky = -1; ky <= 1; ky++) for (int kx = -1; kx <= 1; kx++) {
-			if (kx == 0 && ky == 0) continue;
-			float atrousTap = atrousKernel[kx + 1] * atrousKernel[ky + 1];
-			ivec2 q = clamp(px + ivec2(kx, ky) * radius, ivec2(0), size - 1);
-			vec4 d = imageLoad(sr_raw_dir_image, q);
-			if (d.a <= 0.0) continue;
-			vec3 N1 = SrDecodeNormal(texelFetch(colortex3, q, 0).xy);
-			float levelWeight = level == 0 ? 1.0 : (level == 1 ? 0.55 : 0.30);
-			float w = atrousTap * levelWeight * pow(max(dot(N0, N1), 0.0), 16.0)
-				* exp(-abs(d.a - rawDir.a) / (0.05 * rawDir.a + 0.05));
-			#ifdef SR_DENOISE_SHADOW_WEIGHT
-				// Shadow edges reduce neighbour weights so contact shadows stay crisp.
-				float l0 = srLumF(previousDir), l1 = srLumF(d.rgb);
-				w *= exp(-abs(l0 - l1) / (SR_SHADOW_WEIGHT * (max(l0, l1) + 0.03)));
-			#endif
-			// Luminance variance controls the spatial sigma: noisy high-variance
-			// regions accept stronger neighbours, while stable edge regions stay tight.
-			float varianceSigma = sqrt(varianceGuide) + 0.02;
-			w *= exp(-abs(srLumF(previousDir) - srLumF(d.rgb)) / (varianceSigma * 4.0 + 0.03));
-			sumDir += d.rgb * w;
-			if (w > 0.05) { minDir = min(minDir, d.rgb); maxDir = max(maxDir, d.rgb); }
-			#ifdef SR_GI_SHARP
-				float wg = w * pow(max(dot(N0, N1), 0.0), 16.0);
-			#else
-				float wg = w;
-			#endif
-			vec3 giSample = imageLoad(sr_raw_gi_image, q).rgb;
-			wg *= exp(-abs(srLumF(previousGi) - srLumF(giSample)) / (varianceSigma * 4.0 + 0.03));
-			sumGi += giSample * wg; wsumGi += wg; wsum += w;
-			if (wg > 0.05) { minGi = min(minGi, giSample); maxGi = max(maxGi, giSample); }
-		}
+	float varianceSigma = sqrt(varianceGuide) + 0.02;
+	const float atrousKernel[5] = float[5](1.0, 4.0, 6.0, 4.0, 1.0);
+	for (int ky = -2; ky <= 2; ky++) for (int kx = -2; kx <= 2; kx++) {
+		if (kx == 0 && ky == 0) continue;
+		ivec2 q = clamp(px + ivec2(kx, ky), ivec2(0), size - 1);
+		vec4 d = imageLoad(sr_raw_dir_image, q);
+		if (d.a <= 0.0) continue;
+		vec3 N1 = SrDecodeNormal(texelFetch(colortex3, q, 0).xy);
+		float w = atrousKernel[kx + 2] * atrousKernel[ky + 2]
+			* pow(max(dot(N0, N1), 0.0), 16.0)
+			* exp(-abs(d.a - rawDir.a) / (0.05 * rawDir.a + 0.05));
+		#ifdef SR_DENOISE_SHADOW_WEIGHT
+			float l0 = srLumF(rawDir.rgb), l1 = srLumF(d.rgb);
+			w *= exp(-abs(l0 - l1) / (SR_SHADOW_WEIGHT * (max(l0, l1) + 0.03)));
+		#endif
+		w *= exp(-abs(srLumF(rawDir.rgb) - srLumF(d.rgb)) / (varianceSigma * 4.0 + 0.03));
+		sumDir += d.rgb * w; wsum += w;
+		if (w > 0.05) { minDir = min(minDir, d.rgb); maxDir = max(maxDir, d.rgb); }
+		vec3 giSample = imageLoad(sr_raw_gi_image, q).rgb;
+		float wg = w;
+		#ifdef SR_GI_SHARP
+			wg *= pow(max(dot(N0, N1), 0.0), 16.0);
+		#endif
+		wg *= exp(-abs(srLumF(rawGi.rgb) - srLumF(giSample)) / (varianceSigma * 4.0 + 0.03));
+		sumGi += giSample * wg; wsumGi += wg;
+		if (wg > 0.05) { minGi = min(minGi, giSample); maxGi = max(maxGi, giSample); }
 	}
 	vec3 curDir = sumDir / wsum, curGi = sumGi / wsumGi;
 

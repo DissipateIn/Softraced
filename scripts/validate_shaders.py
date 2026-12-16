@@ -18,6 +18,7 @@ PASSES = (
     "Softraced_restir_b.comp",
     "Softraced_restir_gi.comp",
     "Softraced_filter.comp",
+    "Softraced_atrous.comp",
 )
 SOURCE_SUFFIXES = {".glsl", ".inc", ".comp"}
 
@@ -35,39 +36,36 @@ def main() -> None:
             destination = include_root / source.relative_to(SHADERS)
             destination.parent.mkdir(parents=True, exist_ok=True)
             text = source.read_text(encoding="utf-8")
-            # Iris uses pack-rooted include paths; glslang resolves ordinary include paths.
-            text = re.sub(r'(#\s*include\s+")/', r"\1", text)
+            text = re.sub(r'(#\\s*include\\s+")/', r"\\1", text)
             destination.write_text(text, encoding="utf-8")
 
         for shader in PASSES:
-            wrapper = include_root / "program" / f"__ci_{shader}"
-            wrapper.write_text(
-                "#version 430 core\n"
-                "#extension GL_GOOGLE_include_directive : require\n"
-                "#define SOFTRACED_ENABLED\n"
-                "#define IS_OVERWORLD\n"
-                "#define TAA_ENABLED\n"
-                f'#include "program/{shader}"\n',
-                encoding="utf-8",
-            )
-            output = wrapper.with_suffix(".spv")
-            print(f"Compiling {shader}", flush=True)
-            subprocess.run(
-                [
-                    compiler,
-                    "-G",
-                    "-S",
-                    "comp",
-                    f"-I{include_root}",
-                    "--auto-map-bindings",
-                    "--auto-map-locations",
-                    "-o",
-                    str(output),
-                    str(wrapper),
-                ],
-                check=True,
-                cwd=ROOT,
-            )
+            variants = [("", "")]
+            if shader == "Softraced_atrous.comp":
+                variants = [("", ""), ("_final", "#define SR_ATROUS_FINAL\\n#define SR_ATROUS_RADIUS 4\\n")]
+            for suffix, defines in variants:
+                wrapper = include_root / "program" / f"__ci_{shader}{suffix}"
+                wrapper.write_text(
+                    "#version 430 core\\n"
+                    "#extension GL_GOOGLE_include_directive : require\\n"
+                    "#define SOFTRACED_ENABLED\\n"
+                    "#define IS_OVERWORLD\\n"
+                    "#define TAA_ENABLED\\n"
+                    + defines
+                    + f'#include "program/{shader}"\\n',
+                    encoding="utf-8",
+                )
+                output = wrapper.with_suffix(".spv")
+                print(f"Compiling {shader}{suffix}", flush=True)
+                subprocess.run(
+                    [
+                        compiler, "-G", "-S", "comp", f"-I{include_root}",
+                        "--auto-map-bindings", "--auto-map-locations",
+                        "-o", str(output), str(wrapper),
+                    ],
+                    check=True,
+                    cwd=ROOT,
+                )
 
 
 if __name__ == "__main__":

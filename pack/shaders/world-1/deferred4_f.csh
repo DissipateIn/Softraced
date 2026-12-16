@@ -1,0 +1,5 @@
+#version 450 compatibility
+
+#define IS_NETHER
+#define SR_ATROUS_RADIUS 2
+#include "/program/Softraced_atrous.comp"
