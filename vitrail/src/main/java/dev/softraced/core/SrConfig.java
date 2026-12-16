@@ -9,6 +9,8 @@ public final class SrConfig {
     public static final String[] PERF_NAMES = {"Off (full quality)", "Balanced", "Low latency"};
     /** Schema version used to migrate older, excessively expensive saved settings. */
     public int configVersion = 2;
+    /** Test/profiling-only override; transient so it is never written to softraced.json. */
+    public transient long scanBudgetOverrideNanos;
 
     /** Lights traced per 16x16 chunk column. */
     public int maxLightsPerChunk = 8;
@@ -99,7 +101,7 @@ public final class SrConfig {
     /** Brick columns rescanned per tick. */
     public int effScanColumns(boolean wide) { return Math.max(1, (int) Math.round(scan() * (wide ? 3 : 1) * perfScale(1.0, 0.5, 0.25))); }
     /** CPU time budget for scanning; one column is always allowed for forward progress. */
-    public long scanBudgetNanos() { return (long) perfScale(8_000_000L, 4_000_000L, 2_000_000L); }
+    public long scanBudgetNanos() { return scanBudgetOverrideNanos > 0 ? scanBudgetOverrideNanos : (long) perfScale(8_000_000L, 4_000_000L, 2_000_000L); }
     public int effMaxLightsPerChunk() { return Math.max(1, (int) Math.ceil(lightsPerChunk() * perfScale(1.0, 0.75, 0.5))); }
     public int effMaxLights() { return Math.max(1, (int) Math.ceil(maxLights * perfScale(1.0, 0.75, 0.5))); }
     /** Ticks between world-light re-selections (20 ticks = 1 s). */

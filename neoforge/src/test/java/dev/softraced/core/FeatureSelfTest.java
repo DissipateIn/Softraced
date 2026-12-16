@@ -7,6 +7,8 @@ import java.util.*;
 public final class FeatureSelfTest {
     static int fails;
     static void check(boolean c, String w) { if (!c) { fails++; System.out.println("FAIL: " + w); } else System.out.println("ok:   " + w); }
+    /** Run deterministic engine fixtures without the production per-tick time cap. */
+    static void exhaustive(SrEngine e) { e.config.perfMode = SrConfig.PERF_OFF; exhaustive(e); e.config.scanBudgetOverrideNanos = Long.MAX_VALUE; }
 
     /** Fake world: floor of stone at y=0, a slab, a stair, a glowstone-ish light, a red glass pane column. */
     static class FakeWorld implements WorldView {
@@ -107,20 +109,20 @@ public final class FeatureSelfTest {
         check(rejected, "vox larger than 16^3 is rejected");
 
         // ---- config ----
-        SrConfig c = SrConfig.parse(new StringReader("{\"maxLightsPerChunk\":500,\"handheldLights\":false}"));
+        SrConfig c = SrConfig.parse(new StringReader("{\"configVersion\":2,\"maxLightsPerChunk\":500,\"handheldLights\":false}"));
         check(c.maxLightsPerChunk == 100 && !c.handheldLights, "config clamps lights per chunk to 100");
-        check(SrConfig.parse(new StringReader("{}")).maxLightsPerChunk == 20, "config default is 20 lights per chunk");
-        check(SrConfig.parse(new StringReader(new SrConfig().toJson())).maxLightsPerChunk == 20, "config toJson -> parse");
+        check(SrConfig.parse(new StringReader("{}")).maxLightsPerChunk == 8, "config default is 8 lights per chunk");
+        check(SrConfig.parse(new StringReader(new SrConfig().toJson())).maxLightsPerChunk == 8, "config toJson -> parse");
 
         // ---- light limit per chunk ----
         List<SceneState.LightRec> many = new ArrayList<>();
         for (int i = 0; i < 100; i++) many.add(new SceneState.LightRec(i, 1 + (i % 10), 70, 1 + (i / 10), 1f, 1, 1, 1, 100f, false, true));        // 100 lights in chunk (0,0)
         for (int i = 0; i < 5; i++) many.add(new SceneState.LightRec(1000 + i, 40 + i, 70, 5, 1f, 1, 1, 1, 100f, false, true));                      // 5 lights in chunk (2,0)
-        SrConfig c20 = new SrConfig(); c20.maxLightsPerChunk = 20;
+        SrConfig c20 = new SrConfig(); c20.maxLightsPerChunk = 20; c20.perfMode = SrConfig.PERF_OFF;
         var sel = LightSelector.select(many, c20, 8, 70, 8);
         long inChunk0 = sel.stream().filter(l -> (int) Math.floor(l.x()) >> 4 == 0 && (int) Math.floor(l.z()) >> 4 == 0).count();
         check(inChunk0 == 20 && sel.size() == 25, "20 lights per chunk limit (chunk0=" + inChunk0 + ", total=" + sel.size() + ")");
-        SrConfig c100 = new SrConfig(); c100.maxLightsPerChunk = 100;
+        SrConfig c100 = new SrConfig(); c100.maxLightsPerChunk = 100; c100.perfMode = SrConfig.PERF_OFF;
         check(LightSelector.select(many, c100, 8, 70, 8).size() == 105, "100 lights per chunk keeps all");
         // nearest wins
         var near = LightSelector.select(many, c20, 1, 70, 1);
@@ -174,7 +176,7 @@ public final class FeatureSelfTest {
         w.put(128, 1, 128, "minecraft:oak_slab"); w.put(130, 1, 128, "minecraft:red_stained_glass"); w.put(132, 1, 128, "minecraft:glowstone"); w.put(134, 1, 128, "minecraft:torch");
         w.put(136, 1, 128, "minecraft:water");
         SrEngine e = new SrEngine();
-        e.config.scanColumnsPerTick = 2000;
+        exhaustive(e);
         PlayerView pv = new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, w.describe("minecraft:glowstone"), null);
         for (int i = 0; i < 4; i++) e.tick(w, pv);
         int ox = e.grid.originX(), oy = e.grid.originY(), oz = e.grid.originZ();
@@ -200,7 +202,7 @@ public final class FeatureSelfTest {
         check(ex.sizeX == 13 && ex.voxels.size() > 10, "vox export produces a readable model (" + ex.voxels.size() + " voxels)");
 
         // ---- custom .vox model replaces block shape ----
-        SrEngine e2 = new SrEngine(); e2.config.scanColumnsPerTick = 2000;
+        SrEngine e2 = new SrEngine(); exhaustive(e2);
         VoxModel post = new VoxModel(); post.sizeX = 16; post.sizeY = 16; post.sizeZ = 16;
         for (int z = 0; z < 16; z++) for (int x = 6; x < 10; x++) for (int y = 6; y < 10; y++) post.voxels.add(new int[]{x, y, z, 1});
         post.palette[0] = 0xFF2080C0;
@@ -219,7 +221,7 @@ public final class FeatureSelfTest {
         w2.defs.put("minecraft:oak_sign", new BlockData("minecraft:oak_sign", null, 0, false, false, false, 0x8f7748, List.of(new double[]{0.25, 0, 0.25, 0.75, 1, 0.75})));
         w2.defs.put("minecraft:grass_block", new BlockData("minecraft:grass_block", null, 0, false, true, false, 0x7fb238, null));
         w2.put(120, 1, 120, "minecraft:oak_sign"); w2.put(121, 1, 120, "minecraft:grass_block");
-        SrEngine e3 = new SrEngine(); e3.config.scanColumnsPerTick = 2000;
+        SrEngine e3 = new SrEngine(); exhaustive(e3);
         for (int i = 0; i < 3; i++) e3.tick(w2, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
         check(e3.grid.kindAt(120, 1, 120) == VoxelGrid.PARTIAL, "sign outline voxelised as a 3D block");
         int gid = e3.grid.blockId(121, 1, 120);
@@ -229,7 +231,7 @@ public final class FeatureSelfTest {
         // ---- 0.5: tall outlines spill into the block above (fences/walls) ----
         w2.defs.put("minecraft:oak_fence", new BlockData("minecraft:oak_fence", null, 0, false, false, false, 0x8f7748, List.of(new double[]{0.375, 0, 0.375, 0.625, 1.5, 0.625})));
         w2.put(125, 1, 125, "minecraft:oak_fence");
-        SrEngine e4 = new SrEngine(); e4.config.scanColumnsPerTick = 2000;
+        SrEngine e4 = new SrEngine(); exhaustive(e4); e4.config.textureColors = true;
         for (int i = 0; i < 3; i++) e4.tick(w2, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
         check(e4.grid.kindAt(125, 1, 125) == VoxelGrid.PARTIAL && e4.grid.kindAt(125, 2, 125) == VoxelGrid.PARTIAL, "1.5-block-tall fence fills the half block above it");
         var fh = VoxelTracer.trace(e4.grid, 125.5, 2.4, 125.5, 0, -1, 0, 3);
@@ -246,7 +248,7 @@ public final class FeatureSelfTest {
         check(e4.palette.faceColor[topO] > e4.palette.faceColor[sideO] * 1.5f, "oak log top face is lighter than its bark sides");
         check(GpuPacker.faces(e4.palette).capacity() == SrLayout.SIZE_FACES, "faces buffer size");
         int[] custom = {0xFF0000, 0xFF0000, 0x00FF00, 0x00FF00, 0x0000FF, 0x0000FF};
-        SrEngine e5 = new SrEngine(); e5.config.scanColumnsPerTick = 2000;
+        SrEngine e5 = new SrEngine(); exhaustive(e5); e5.config.textureColors = true;
         w2.defs.put("minecraft:stone", new BlockData("minecraft:stone", null, 0, false, true, false, 0x7d7d7d, null, custom));
         w2.put(127, 1, 127, "minecraft:stone");
         for (int i = 0; i < 3; i++) e5.tick(w2, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
@@ -256,7 +258,7 @@ public final class FeatureSelfTest {
         // ---- tall / modded dimensions: the window follows the player vertically ----
         FakeWorld tall = new FakeWorld() { public int minY() { return -64; } public int maxYExclusive() { return 320; } };
         tall.put(100, 150, 100, "minecraft:stone");
-        SrEngine et = new SrEngine(); et.config.scanColumnsPerTick = 4000;
+        SrEngine et = new SrEngine(); exhaustive(et);
         for (int i = 0; i < 4; i++) et.tick(tall, new PlayerView(100.5, 152, 100.5, 0, 0, 1, null, null));
         check(et.grid.originY() <= 152 - 32 && et.grid.originY() + 128 > 152 && et.grid.kindAt(100, 150, 100) == VoxelGrid.OPAQUE, "overworld-height world: window follows the player up to y=150 (origin " + et.grid.originY() + ")");
         int o1 = et.grid.originY(); et.tick(tall, new PlayerView(100.5, 160, 100.5, 0, 0, 1, null, null));
@@ -284,11 +286,11 @@ public final class FeatureSelfTest {
         check(SrLayout.SIZE_BRICK_INDEX == 65536, "layout reset to the normal profile");
         // ---- trace area (radius independent of render distance) ----
         w.put(156, 1, 128, "minecraft:glowstone");
-        SrEngine tr = new SrEngine(); tr.config.scanColumnsPerTick = 2000; tr.config.traceRadius = 16; tr.config.handheldLights = false;
+        SrEngine tr = new SrEngine(); exhaustive(tr); tr.config.traceRadius = 16; tr.config.handheldLights = false;
         PlayerView tp = new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null);
         for (int i = 0; i < 6; i++) tr.tick(w, tp);
         check(tr.grid.kindAt(125, 0, 128) == VoxelGrid.OPAQUE && tr.grid.kindAt(152, 0, 128) == VoxelGrid.AIR, "trace radius 16: block 3 away traced, block 24 away not");
-        SrEngine fullArea = new SrEngine(); fullArea.config.scanColumnsPerTick = 2000; fullArea.config.handheldLights = false;
+        SrEngine fullArea = new SrEngine(); exhaustive(fullArea); fullArea.config.handheldLights = false;
         for (int i = 0; i < 6; i++) fullArea.tick(w, tp);
         check(fullArea.grid.kindAt(152, 0, 128) == VoxelGrid.OPAQUE && fullArea.scene.activeLights() > tr.scene.activeLights(), "full area traces far blocks and more lights (" + fullArea.scene.activeLights() + " vs " + tr.scene.activeLights() + ")");
         tp = new PlayerView(150.5, 3.6, 130.5, 0, 0, 1, null, null);
@@ -308,17 +310,17 @@ public final class FeatureSelfTest {
         var ovs = PackOptions.parseOverrides("FOO=1\nSR_MOD_TRACE_RADIUS=32\nSR_MOD_HANDHELD_LIGHTS=true\n");
         var mg = PackOptions.merge(defs, ovs);
         check("32".equals(mg.get("SR_MOD_TRACE_RADIUS")) && "true".equals(mg.get("SR_MOD_HANDHELD_LIGHTS")) && !mg.containsKey("FOO"), "player's choices override pack defaults");
-        SrEngine po = new SrEngine(); po.config.handheldLights = true;
+        SrEngine po = new SrEngine(); po.config.handheldLights = true; po.config.perfMode = SrConfig.PERF_OFF; po.config.traceRadius = 256;
         int n = po.applyPackOptions(mg);
         check(n == 4 && po.config.perf() == 1 && po.config.effTraceRadius(256) == 32 && po.config.effMaxLightsPerChunk() == 30 && po.config.handheld(), "engine applies pack options (perf balanced, radius 32, 40 lights x0.75)");
         check(po.packControlled().contains(SettingsModel.TRACE) && po.packControlled().contains(SettingsModel.PERF) && !po.packControlled().contains(SettingsModel.WIDE), "pack-controlled entries reported");
-        check(po.config.perfMode == 0 && po.config.traceRadius == 256, "pack options never overwrite the user's file values");
+        check(po.config.perfMode == SrConfig.PERF_OFF && po.config.traceRadius == 256, "pack options never overwrite the user's file values");
         check(!SrConfig.parse(new StringReader(po.config.toJson())).overlay.containsKey("perf") && !po.config.toJson().contains("overlay"), "overlay is not saved to softraced.json");
         po.setConfig(new StringReader("{}"));
         check(po.config.perf() == 1, "config reload keeps the pack overlay");
         SettingsModel pm = new SettingsModel(po.config, false, po.packControlled());
         check(pm.isPackControlled(SettingsModel.TRACE) && pm.label(SettingsModel.TRACE).contains("[shader pack]") && !pm.isPackControlled(SettingsModel.WIDE), "settings screen marks pack-controlled entries");
-        check(po.applyPackOptions(java.util.Map.of()) == 0 && po.config.perf() == 0 && po.packControlled().isEmpty(), "switching to a pack without options restores user settings");
+        check(po.applyPackOptions(java.util.Map.of()) == 0 && po.config.perf() == SrConfig.PERF_LOW_LATENCY && po.packControlled().isEmpty(), "switching to a pack without options restores user settings");
         check(PackOptions.asInt("x") == null && PackOptions.asBool("maybe") == null && PackOptions.asBool("1") == 1, "bad option values are ignored");
         // ---- texture colours, materials, foliage tint toggle ----
         TextureColors.Source src = (ns, path) -> switch (path) {
@@ -348,7 +350,7 @@ public final class FeatureSelfTest {
         FakeWorld tw = new FakeWorld();
         tw.defs.put("minecraft:oak_leaves", new BlockData("minecraft:oak_leaves", null, 0, false, true, false, 0x4a7a2a, null, new int[]{0x707070, 0x707070, 0x707070, 0x707070, 0x707070, 0x707070}));
         tw.put(10, 5, 10, "minecraft:oak_leaves");
-        SrEngine te = new SrEngine(); te.config.scanColumnsPerTick = 2000;
+        SrEngine te = new SrEngine(); exhaustive(te); te.config.textureColors = true;
         PlayerView tpv = new PlayerView(10.5, 8, 10.5, 0, 0, 1, null, null);
         for (int i = 0; i < 3; i++) te.tick(tw, tpv);
         int llid = te.grid.blockId(10, 5, 10);
@@ -369,18 +371,19 @@ public final class FeatureSelfTest {
         check(te.palette.faceColor[(llid * 6 + 2) * 4 + 1] > te.palette.faceColor[(llid * 6 + 2) * 4] + 0.01f, "texture colours OFF falls back to the map colour (green-ish 0x4a7a2a)");
         check(te.packControlled().isEmpty() && te.applyPackOptions(java.util.Map.of(PackOptions.TINT, "true", PackOptions.TEXTURES, "false")) == 2 && te.config.tintFoliage() && !te.config.textureColors()
                 && te.packControlled().contains(SettingsModel.TINT) && te.packControlled().contains(SettingsModel.TEXTURES), "pack options SR_MOD_FOLIAGE_TINT / SR_MOD_TEXTURE_COLORS");
-        check(!SrConfig.parse(new StringReader("{}")).tintFoliage && SrConfig.parse(new StringReader("{}")).textureColors, "defaults: tint off, textures on");
+        check(!SrConfig.parse(new StringReader("{}")).tintFoliage && !SrConfig.parse(new StringReader("{}")).textureColors, "defaults: tint off, textures off");
         // ---- performance mode + settings model ----
         SrConfig pc = new SrConfig();
-        check(pc.effScanColumns(false) == 24 && pc.effMaxLightsPerChunk() == 20 && pc.lightReselectTicks() == 4 && pc.uploadMinTicks(false) == 5, "perf off = unchanged defaults");
+        pc.perfMode = SrConfig.PERF_OFF;
+        check(pc.effScanColumns(false) == 4 && pc.effMaxLightsPerChunk() == 8 && pc.lightReselectTicks() == 4 && pc.uploadMinTicks(false) == 5, "perf off = unchanged safe defaults");
         pc.perfMode = SrConfig.PERF_BALANCED;
-        check(pc.effScanColumns(false) == 12 && pc.effMaxLightsPerChunk() == 15 && pc.uploadMinTicks(true) == 16, "balanced scales work down");
+        check(pc.effScanColumns(false) == 2 && pc.effMaxLightsPerChunk() == 6 && pc.uploadMinTicks(true) == 16, "balanced scales work down");
         pc.perfMode = SrConfig.PERF_LOW_LATENCY;
-        check(pc.effScanColumns(false) == 6 && pc.effMaxLightsPerChunk() == 10 && pc.lightReselectTicks() == 10 && pc.uploadMinTicks(false) == 12, "low latency scales work down more");
+        check(pc.effScanColumns(false) == 1 && pc.effMaxLightsPerChunk() == 4 && pc.lightReselectTicks() == 10 && pc.uploadMinTicks(false) == 12, "low latency scales work down more");
         SrConfig pc2 = SrConfig.parse(new StringReader("{\"perfMode\":9,\"settingsKey\":-4}"));
         check(pc2.perfMode == 2 && pc2.settingsKey == 0, "perfMode / settingsKey clamped");
         check(SrConfig.parse(new StringReader(pc.toJson())).perfMode == 2, "perfMode survives toJson -> parse");
-        SrEngine pe = new SrEngine(); pe.config.scanColumnsPerTick = 2000;
+        SrEngine pe = new SrEngine(); exhaustive(pe);
         SrConfig ed = pe.config.copy(); ed.perfMode = 2; ed.wideWindow = true; ed.maxLightsPerChunk = 7;
         check(pe.applySettings(ed) && pe.config.perfMode == 2 && pe.config.maxLightsPerChunk == 7 && !pe.config.wideWindow && !SrLayout.wide(), "applySettings is live but keeps the running window size and asks for a restart");
         pe.setConfig(new StringReader("{}"));                       // first load
@@ -388,11 +391,11 @@ public final class FeatureSelfTest {
         check(!pe.config.wideWindow && !SrLayout.wide(), "reloading config never changes the window size while running");
         SettingsModel sm = new SettingsModel(new SrConfig(), false);
         sm.cycle(SettingsModel.PERF); sm.cycle(SettingsModel.PERF); sm.cycle(SettingsModel.PERF);
-        check(sm.edited.perfMode == 0, "perf mode cycles through 3 values and wraps");
+        check(sm.edited.perfMode == SrConfig.PERF_LOW_LATENCY, "perf mode cycles through 3 values and wraps");
         for (int i = 0; i < 7; i++) sm.cycle(SettingsModel.LIGHTS_PER_CHUNK);
         check(sm.edited.maxLightsPerChunk >= 5 && sm.edited.maxLightsPerChunk <= 100, "lights-per-chunk cycle stays in range");
         sm.cycle(SettingsModel.WIDE); check(sm.label(SettingsModel.WIDE).contains("restart"), "wide label warns about restart");
-        sm.reset(); check(sm.edited.maxLightsPerChunk == 20 && !sm.edited.wideWindow, "reset restores defaults");
+        sm.reset(); check(sm.edited.maxLightsPerChunk == 8 && !sm.edited.wideWindow, "reset restores defaults");
         for (int i = 0; i < SettingsModel.COUNT; i++) check(!sm.label(i).isEmpty() && !sm.hint(i).isEmpty(), "label+hint for entry " + i);
 
         // ---- 0.9: blockstate / model JSON random variants ----
@@ -429,7 +432,7 @@ public final class FeatureSelfTest {
         check(tooBig, "models above 32^3 are rejected");
         FakeWorld w5 = new FakeWorld();
         w5.put(120, 5, 120, "minecraft:stone");
-        SrEngine eBig = new SrEngine(); eBig.config.scanColumnsPerTick = 2000;
+        SrEngine eBig = new SrEngine(); exhaustive(eBig);
         eBig.setModel("minecraft:stone", wide);
         for (int i = 0; i < 3; i++) eBig.tick(w5, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
         check(eBig.grid.kindAt(121, 5, 120) == VoxelGrid.PARTIAL, "multi-block model fills the neighbouring empty cell");
@@ -438,11 +441,11 @@ public final class FeatureSelfTest {
         check(whit.hit && Math.abs(whit.t - (9 - 5 - 1)) < 1e-6, "ray hits the spilled part of the model (t=" + whit.t + ")");
 
         // ---- 0.9.1: multi-thread setting + worker ----
-        check(SrConfig.parse(new StringReader("{}")).multiThread, "multiThread is on by default");
-        check(!SrConfig.parse(new StringReader("{\"multiThread\":false}")).multiThread, "multiThread can be switched off in config");
+        check(!SrConfig.parse(new StringReader("{}")).multiThread, "unsafe worker-thread world scanning is disabled by default");
+        check(!SrConfig.parse(new StringReader("{\"multiThread\":true}")).multiThread, "unsafe worker-thread scanning remains disabled when requested");
         SettingsModel smt = new SettingsModel(new SrConfig(), false);
         smt.cycle(SettingsModel.MULTI);
-        check(!smt.edited.multiThread && smt.label(SettingsModel.MULTI).contains("OFF"), "settings screen toggles multi-threading");
+        check(!smt.edited.multiThread && SettingsModel.COUNT == 8, "unsafe worker-thread toggle is hidden from settings");
         SrWorker wk = new SrWorker(5);
         java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
         wk.start(runs::incrementAndGet);
@@ -454,14 +457,9 @@ public final class FeatureSelfTest {
         wk.unlock();
         wk.stop();
         check(!wk.isRunning(), "worker stops");
-        // engine ticked from a worker thread gives the same grid as on the main thread
-        FakeWorld wmt = new FakeWorld(); wmt.put(120, 1, 120, "minecraft:stone");
-        SrEngine emt = new SrEngine(); emt.config.scanColumnsPerTick = 2000;
-        SrWorker wk2 = new SrWorker(5);
-        PlayerView pvmt = new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null);
-        wk2.start(() -> emt.tick(wmt, pvmt));
-        Thread.sleep(300); wk2.stop();
-        wk2.lock(); try { check(emt.grid.kindAt(120, 1, 120) == VoxelGrid.OPAQUE, "world scanned on the worker thread is visible afterwards"); } finally { wk2.unlock(); }
+        // The engine's world adapter must never be scheduled on the generic worker.
+        SrEngine emt = new SrEngine();
+        check(!emt.config.multiThread, "engine config prevents Minecraft world access from worker threads");
 
         // ---- 0.9.2: undefined emitters get a texture-coloured light ----
         float[] blueC = SrEngine.emitterColour(new BlockData("mod:glow", null, 12, false, true, false, 0x808080, null, new int[]{0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF}));
@@ -471,7 +469,7 @@ public final class FeatureSelfTest {
         FakeWorld wfl = new FakeWorld();
         wfl.defs.put("mod:glow_lamp", new BlockData("mod:glow_lamp", null, 12, false, true, false, 0x808080, null, new int[]{0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF}));
         wfl.put(120, 5, 120, "mod:glow_lamp");
-        SrEngine efl = new SrEngine(); efl.config.scanColumnsPerTick = 2000;
+        SrEngine efl = new SrEngine(); exhaustive(efl); efl.config.textureColors = true;
         efl.loadPack("{\"format\":\"softraced\",\"lights\":{\"minecraft:torch\":{\"intensity\":100}}}", null);
         for (int i = 0; i < 3; i++) efl.tick(wfl, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
         boolean blueLight = false;
