@@ -43,8 +43,6 @@ public final class SoftracedClient implements ClientModInitializer {
     private Object lastLevel;
     private boolean configLoaded;
     private Path configDir;
-    private volatile Object mtLevelRef;
-    private volatile PlayerView mtView;
     private boolean keyWasDown, openSettingsNext;
     private long optsStamp = -1;
     private int optsTimer;
@@ -123,8 +121,8 @@ public final class SoftracedClient implements ClientModInitializer {
         if (mc.screen != null) return;
         texturesOn = engine.config.textureColors();
         Vec3 look = player.getViewVector(1.0f);
-        PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x(), look.y(), look.z(),
-                held(Compat.mainHand(player)), held(Compat.offHand(player)));
+        PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
+                held(player.getMainHandItem()), held(player.getOffhandItem()));
         worker.lock();
         try {
             if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
