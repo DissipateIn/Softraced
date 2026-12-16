@@ -3,6 +3,12 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+
+# Serialize build-and-release runs so concurrent pushes/manual runs cannot race on the same draft.
+concurrency:
+  group: softraced-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   forge:
     runs-on: ubuntu-latest
@@ -144,29 +150,76 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: dist }
-      - name: Create release with loader jars
+      - name: Create or refresh the versioned release draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           VER=$(grep '^mod_version=' fabric/gradle.properties | cut -d= -f2)
           TAG="v$VER"
-          mkdir out
-          for f in dist/*/*.jar; do case "$f" in *-sources.jar|*-dev.jar) ;; *) cp "$f" out/ ;; esac; done
-          ls -l out
-          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release edit "$TAG" --repo "${{ github.repository }}" --title "Softraced $VER" --notes "Forge 1.20.1, NeoForge 1.21.1, Fabric 26.3 (Iris), Fabric 1.21.11 (Iris) and Fabric 26.2 (Vitrail) builds. Download the jar for your loader and put it in your mods folder."
-            existing_assets=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
-            while IFS= read -r asset; do
-              case "$asset" in
-                *.jar)
-                  if [ ! -f "out/$asset" ]; then
-                    gh release delete-asset "$TAG" "$asset" --repo "${{ github.repository }}" --yes
-                  fi
-                  ;;
-              esac
-            done <<< "$existing_assets"
-            gh release upload "$TAG" out/*.jar --repo "${{ github.repository }}" --clobber
-            echo "Updated existing release $TAG"
+          NOTES=$(cat <<'EOF'
+          Loader builds: Forge 1.20.1; NeoForge 1.21.1; Fabric 26.3; Fabric 1.21.11; and Fabric + Vitrail 26.2 (experimental; in-game runtime compatibility is not yet verified).
+
+          Choose the JAR matching your loader and Minecraft version. Install the required loader and compatible shader pipeline separately.
+
+          This is an experimental release. CI verifies the loader self-tests, Java builds, and active GLSL compute-shader compilation; it does not establish in-game or graphics-driver compatibility. ReSTIR GI remains one-bounce, and the full iterative à-trous SVGF pipeline and material/albedo history are not yet complete.
+          EOF
+          )
+          mkdir -p out
+          for f in dist/*/*.jar; do
+            case "$f" in *-sources.jar|*-dev.jar) continue ;; esac
+            cp "$f" out/
+          done
+
+          required_assets=(
+            "softraced-forge-1.20.1-$VER.jar"
+            "softraced-neoforge-1.21.1-$VER.jar"
+            "softraced-fabric-26.3-$VER.jar"
+            "softraced-fabric-1.21.11-$VER.jar"
+            "softraced-vitrail-$VER.jar"
+          )
+          for asset in "${required_assets[@]}"; do
+            test -s "out/$asset" || { echo "Missing required release asset: $asset"; exit 1; }
+          done
+          jar_count=$(find out -maxdepth 1 -type f -name '*.jar' | wc -l)
+          test "$jar_count" -eq "${#required_assets[@]}" || {
+            echo "Expected exactly ${#required_assets[@]} loader JARs, found $jar_count"
+            exit 1
+          }
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            is_draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')
+            target=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq '.targetCommitish')
+            if [ "$is_draft" = "true" ] && [ "$target" != "$GITHUB_SHA" ]; then
+              echo "Replacing stale draft target $target with $GITHUB_SHA"
+              gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+              gh release create "$TAG" out/*.jar --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Softraced $VER" --notes "$NOTES"
+            else
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Softraced $VER" --notes "$NOTES"
+              existing_assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+              while IFS= read -r asset; do
+                case "$asset" in
+                  *.jar)
+                    if [ ! -f "out/$asset" ]; then
+                      gh release delete-asset "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes
+                    fi
+                    ;;
+                esac
+              done <<< "$existing_assets"
+              gh release upload "$TAG" out/*.jar --repo "$GITHUB_REPOSITORY" --clobber
+            fi
           else
-            gh release create "$TAG" out/*.jar --repo "${{ github.repository }}" --target "${{ github.sha }}" --draft --title "Softraced $VER" --notes "Forge 1.20.1, NeoForge 1.21.1, Fabric 26.3 (Iris), Fabric 1.21.11 (Iris) and Fabric 26.2 (Vitrail) builds. Download the jar for your loader and put it in your mods folder."
+            gh release create "$TAG" out/*.jar --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Softraced $VER" --notes "$NOTES"
           fi
+
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,targetCommitish,isDraft,assets --jq '{tagName,targetCommitish,isDraft,assets:[.assets[].name]}'
+
+      - name: Publish explicitly approved release
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-release]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VER=$(grep '^mod_version=' fabric/gradle.properties | cut -d= -f2)
+          gh release edit "v$VER" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release view "v$VER" --repo "$GITHUB_REPOSITORY" --json tagName,targetCommitish,isDraft,url --jq '{tagName,targetCommitish,isDraft,url}'
