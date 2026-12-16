@@ -19,7 +19,7 @@ layout (rgba16f) uniform image2D sr_dir_image;
 layout (rgba16f) uniform image2D sr_gi_image;
 layout (rgba16f) uniform image2D sr_dirf_image;   // fast (responsive) direct history
 layout (rgba16f) uniform image2D sr_moment_image; // rg = direct mean/second moment, ba = GI mean/second moment
-layout (rgba16f) uniform image2D sr_material_image; // rgb = linear albedo, a = material code
+layout (rgba8) uniform image2D sr_material_image; // rgb = quantized linear albedo, a = 8-bit material class
 #ifdef SR_RESTIR
 layout (rgba32f) uniform image2D sr_res_image;
 #else
@@ -158,7 +158,8 @@ void main() {
 	// Capture the material inputs that produced this pixel. The G-buffer stores albedo in sRGB
 	// and the material code in colortex7.z; keep both with the same ping-pong parity as lighting.
 	vec3 currentAlbedo = SRGBtoLinear(texelFetch(colortex6, px, 0).rgb);
-	float currentMaterialCode = texelFetch(colortex7, px, 0).z;
+	float materialCode = floor(texelFetch(colortex7, px, 0).z * 255.0 + 0.5);
+	float currentMaterialClass = mod(materialCode, 256.0) / 255.0
 
 	// --- temporal: reproject into last frame's result ---
 	float depth = texelFetch(depthtex1, px, 0).x;
@@ -185,7 +186,7 @@ void main() {
 		histDir = even ? imageLoad(sr_dir_image, srPB(pq)) : imageLoad(sr_dir_image, srPA(pq));
 		histGi  = even ? imageLoad(sr_gi_image, srPB(pq))  : imageLoad(sr_gi_image, srPA(pq));
 		vec4 previousMaterial = even ? imageLoad(sr_material_image, srPB(pq)) : imageLoad(sr_material_image, srPA(pq));
-		bool sameMaterial = abs(previousMaterial.a - currentMaterialCode) <= 0.001
+		bool sameMaterial = abs(previousMaterial.a - currentMaterialClass) <= (0.5 / 255.0)
 				&& maxOf(abs(previousMaterial.rgb - currentAlbedo)) <= 0.08;
 		bool historyNormalValid;
 		vec3 previousWorldNormal = srPreviousNormal(pq, even, historyNormalValid);
@@ -227,8 +228,8 @@ void main() {
 	if (even) { imageStore(sr_dir_image, srPA(px), vec4(outDir, dist)); imageStore(sr_gi_image, srPA(px), vec4(outGi, dist)); }
 	else      { imageStore(sr_dir_image, srPB(px), vec4(outDir, dist)); imageStore(sr_gi_image, srPB(px), vec4(outGi, dist)); }
 	if (even) imageStore(sr_moment_image, srPA(px), moments); else imageStore(sr_moment_image, srPB(px), moments);
-	if (even) imageStore(sr_material_image, srPA(px), vec4(currentAlbedo, currentMaterialCode));
-	else imageStore(sr_material_image, srPB(px), vec4(currentAlbedo, currentMaterialCode));
+	if (even) imageStore(sr_material_image, srPA(px), vec4(currentAlbedo, currentMaterialClass));
+	else imageStore(sr_material_image, srPB(px), vec4(currentAlbedo, currentMaterialClass));
 }
 
 #else
