@@ -1,7 +1,7 @@
 @echo off
 setlocal
-set VERSION=9.8.0
-set SHA256=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c
+set VERSION=9.9.0
+set SHA256=0b00b0ffe07c4d4789c12d4935a44a7057d55774b7540bd4a3f76f336deb177a
 if not defined GRADLE_USER_HOME set "GRADLE_USER_HOME=%USERPROFILE%\.gradle"
 set "ZIP=%GRADLE_USER_HOME%\wrapper\dists\gradle-%VERSION%-bin.zip"
 set "GRADLE=%GRADLE_USER_HOME%\wrapper\dists\gradle-%VERSION%\bin\gradle.bat"
