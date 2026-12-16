@@ -60,7 +60,18 @@ public final class RestirGiReference {
                                                  double[] currentNormal, boolean historyValid) {
         return historyValid && historyDepth > 0.0
                 && Math.abs(historyDepth - expectedDepth) <= Math.max(0.1, 0.02 * expectedDepth)
-                && dot(historyNormal, currentNormal) >= 0.85;
+                && dot(historyNormal, currentNormal) >= 0.90;
+    }
+
+    private static double[] inversePreviousReceiver(double[] prevViewPosition, double[] modelViewRow0,
+                                                     double[] modelViewRow1, double[] modelViewRow2,
+                                                     double[] modelViewTranslation, double[] previousCamera) {
+        double[] shifted = subtract(prevViewPosition, modelViewTranslation);
+        return new double[]{
+            modelViewRow0[0] * shifted[0] + modelViewRow1[0] * shifted[1] + modelViewRow2[0] * shifted[2] + previousCamera[0],
+            modelViewRow0[1] * shifted[0] + modelViewRow1[1] * shifted[1] + modelViewRow2[1] * shifted[2] + previousCamera[1],
+            modelViewRow0[2] * shifted[0] + modelViewRow1[2] * shifted[1] + modelViewRow2[2] * shifted[2] + previousCamera[2]
+        };
     }
 
     private static double[] normalize(double[] v) {
@@ -118,5 +129,23 @@ public final class RestirGiReference {
         check(!historySurfaceMatches(0.0, 10.0, decodedReceiverNormal, normal, true), "temporal GI history rejects missing history");
         check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, normal, false),
                 "temporal GI history rejects invalid direct-reservoir history");
+
+        double[] previousCamera = {100.0, 20.0, -50.0};
+        double[] worldReceiver = {103.0, 22.0, -47.0};
+        double[] relative = subtract(worldReceiver, previousCamera);
+        double[] modelViewRow0 = {0.0, -1.0, 0.0};
+        double[] modelViewRow1 = {1.0, 0.0, 0.0};
+        double[] modelViewRow2 = {0.0, 0.0, 1.0};
+        double[] viewPosition = {
+            modelViewRow0[0] * relative[0] + modelViewRow0[1] * relative[1] + modelViewRow0[2] * relative[2],
+            modelViewRow1[0] * relative[0] + modelViewRow1[1] * relative[1] + modelViewRow1[2] * relative[2],
+            modelViewRow2[0] * relative[0] + modelViewRow2[1] * relative[1] + modelViewRow2[2] * relative[2]
+        };
+        double[] reconstructed = inversePreviousReceiver(viewPosition, modelViewRow0, modelViewRow1, modelViewRow2,
+                new double[]{0.0, 0.0, 0.0}, previousCamera);
+        check(Math.abs(reconstructed[0] - worldReceiver[0]) < 1e-12
+                && Math.abs(reconstructed[1] - worldReceiver[1]) < 1e-12
+                && Math.abs(reconstructed[2] - worldReceiver[2]) < 1e-12,
+                "temporal GI receiver reconstruction undoes previous model-view rotation");
     }
 }
