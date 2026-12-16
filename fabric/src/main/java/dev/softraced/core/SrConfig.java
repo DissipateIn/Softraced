@@ -33,7 +33,7 @@ public final class SrConfig {
     public boolean tintFoliage = false;
     /** Use per-face colours and PBR data (LabPBR _s textures) from the active resource pack's block textures. */
     public boolean textureColors = false;
-    /** Scan the world and pack GPU data on a background thread instead of the game thread (only the final GL upload stays on the render thread). */
+    /** Legacy JSON setting retained for compatibility; forced off until an immutable world-snapshot pipeline is available. */
     public boolean multiThread = false;
     /** Radius (blocks) used by the /softraced export command. */
     public int exportRadius = 32;
