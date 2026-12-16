@@ -92,6 +92,12 @@ public final class RestirGiReference {
         return a == b;
     }
 
+    private static boolean materialSignaturesMatch(double[] a, double[] b) {
+        double delta = Math.max(Math.abs(a[0] - b[0]),
+                Math.max(Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])));
+        return materialClassesMatch((int) a[3], (int) b[3]) && delta <= 0.08;
+    }
+
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
         System.out.println("ok: " + message);
@@ -100,6 +106,15 @@ public final class RestirGiReference {
     public static void main(String[] args) {
         check(materialClassesMatch(12, 12), "GI spatial reuse accepts matching receiver material classes");
         check(!materialClassesMatch(12, 13), "GI spatial reuse rejects different receiver material classes");
+        double[] receiverMaterial = {0.2, 0.4, 0.6, 12.0};
+        check(materialSignaturesMatch(receiverMaterial, new double[]{0.2, 0.4, 0.6, 12.0}),
+                "GI spatial reuse accepts identical material signatures");
+        check(!materialSignaturesMatch(receiverMaterial, new double[]{0.2, 0.4, 0.6, 13.0}),
+                "GI spatial reuse rejects different material classes");
+        check(materialSignaturesMatch(receiverMaterial, new double[]{0.28, 0.4, 0.6, 12.0}),
+                "GI spatial reuse accepts albedo differences at the threshold");
+        check(!materialSignaturesMatch(receiverMaterial, new double[]{0.281, 0.4, 0.6, 12.0}),
+                "GI spatial reuse rejects albedo differences above the threshold");
         double sourceWeight = 0.375, sourceM = 57.0, mCap = 20.0, nextTarget = 2.75;
         double storedM = Math.min(sourceM, mCap);
         double storedWeight = compressedWeight(sourceWeight, sourceM, mCap);
