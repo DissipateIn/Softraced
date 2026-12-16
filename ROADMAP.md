@@ -45,16 +45,19 @@ single-bounce implementation is visually and numerically stable.
 - Preserve receiver depth and normal validity.
 - Reuse direct-reservoir metadata where it remains valid.
 - Remove unnecessary or stale image bindings.
-- Retain material/albedo history once a stable data layout is available.
-- Complete iterative à-trous filtering using the existing temporal moments and
-  variance-guided multi-scale weighting.
+- Add receiver albedo/material history with explicit validity and reset rules.
+- Replace the current single-dispatch, three-scale spatial blend with true
+  iterative à-trous passes. Each iteration must consume the previous iteration's
+  output, use a dilated 5x5 kernel, and retain depth/normal/material edge weights.
 
 ## 3. Full SVGF filtering
 
 - [x] Retain temporal luminance moments for direct and GI histories.
 - [x] Use variance-guided multi-scale spatial weighting.
 - [ ] Add material/albedo history.
-- [ ] Add iterative à-trous denoising passes.
+- [ ] Implement true iterative à-trous denoising. The current filter evaluates
+  three spatial radii in one dispatch against the original raw inputs; it is
+  not an iterative à-trous pipeline.
 - Tune filter settings for low-, medium-, and high-performance hardware.
 - Validate contact shadows and fine geometry.
 
@@ -78,6 +81,7 @@ Improve the existing voxel representation with:
 - Colored glass transmission.
 - Water transmission and reflection.
 - Foliage and cutout handling.
+- [x] State-aware vine face masks and lower/upper tall-seagrass masks.
 - Emissive blocks and custom light sources.
 - Animated block and entity updates.
 - Better support for complex block geometry.
