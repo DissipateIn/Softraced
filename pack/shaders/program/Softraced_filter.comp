@@ -43,6 +43,31 @@ uniform int frameCounter;
 
 float srLumF(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
+float srMomentVariance(vec2 moments) {
+	return max(0.0, moments.y - moments.x * moments.x);
+}
+
+float srSpatialVariance(vec3 rawDir, vec3 rawGi, ivec2 px, ivec2 size) {
+	vec2 dirMoments = vec2(0.0), giMoments = vec2(0.0);
+	float count = 0.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		ivec2 q = clamp(px + ivec2(x, y), ivec2(0), size - 1);
+		vec4 d = imageLoad(sr_raw_dir_image, q);
+		if (d.a <= 0.0) continue;
+		float dl = srLumF(d.rgb);
+		float gl = srLumF(imageLoad(sr_raw_gi_image, q).rgb);
+		dirMoments += vec2(dl, dl * dl);
+		giMoments += vec2(gl, gl * gl);
+		count += 1.0;
+	}
+	if (count <= 1.0) return 0.0;
+	dirMoments /= count;
+	giMoments /= count;
+	float dirVariance = srMomentVariance(dirMoments);
+	float giVariance = srMomentVariance(giMoments);
+	return max(dirVariance, giVariance);
+}
+
 vec3 srPreviousNormal(ivec2 p, bool even, out bool valid) {
 	#ifdef SR_RESTIR
 		SrReservoir r = srResLoad(even ? imageLoad(sr_res_image, srPB(p)) : imageLoad(sr_res_image, srPA(p)));
@@ -99,6 +124,10 @@ void main() {
 			float l0 = srLumF(rawDir.rgb), l1 = srLumF(d.rgb);
 			w *= exp(-abs(l0 - l1) / (SR_SHADOW_WEIGHT * (max(l0, l1) + 0.03)));
 		#endif
+		// Luminance variance controls the spatial sigma: noisy high-variance
+		// regions accept stronger neighbours, while stable edge regions stay tight.
+		float varianceSigma = sqrt(spatialVariance) + 0.02;
+		w *= exp(-abs(srLumF(rawDir.rgb) - srLumF(d.rgb)) / (varianceSigma * 4.0 + 0.03));
 		sumDir += d.rgb * w;
 		if (w > 0.05) { minDir = min(minDir, d.rgb); maxDir = max(maxDir, d.rgb); }
 		#ifdef SR_GI_SHARP
@@ -111,6 +140,10 @@ void main() {
 		if (wg > 0.05) { minGi = min(minGi, giSample); maxGi = max(maxGi, giSample); }
 	}
 	vec3 curDir = sumDir / wsum, curGi = sumGi / wsumGi;
+
+	// Variance-guided spatial weight. Local moment variance is zero for flat
+	// regions and grows across contact shadows, edges and noisy GI.
+	float spatialVariance = srSpatialVariance(rawDir.rgb, rawGi.rgb, px, size);
 
 	// --- temporal: reproject into last frame's result ---
 	float depth = texelFetch(depthtex1, px, 0).x;

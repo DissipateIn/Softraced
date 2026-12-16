@@ -13,6 +13,11 @@ public final class TemporalMomentReference {
         return Math.max(0.0, moments[1] - moments[0] * moments[0]);
     }
 
+    private static double varianceGuidedWeight(double localVariance, double luminanceDifference) {
+        double sigma = Math.sqrt(localVariance) + 0.02;
+        return Math.exp(-luminanceDifference / (sigma * 4.0 + 0.03));
+    }
+
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
         System.out.println("ok: " + message);
@@ -29,5 +34,9 @@ public final class TemporalMomentReference {
                 "moment variance is non-negative");
         check(variance(new double[]{2.0, 5.0}) == 1.0,
                 "moment variance equals second moment minus squared mean");
+        check(varianceGuidedWeight(0.0, 0.1) < 1.0,
+                "stable variance regions tighten neighbor weights");
+        check(varianceGuidedWeight(1.0, 0.1) > varianceGuidedWeight(0.0, 0.1),
+                "high variance regions accept more spatial neighbors");
     }
 }
