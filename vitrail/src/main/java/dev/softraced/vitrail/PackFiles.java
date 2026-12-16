@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Reads small text files (ph_lights.json, shaders.properties) from the active shader pack (folder or .zip).
+ * Reads small text files from the active shader pack (folder or .zip).
  * Vitrail records the chosen pack in {@code <game dir>/vitrail/pack.txt} ({@code pack=<file name>}, {@code enabled=<bool>}, or one bare word)
  * and keeps each pack's options in {@code shaderpacks/<pack file name>.txt}, the same file Iris uses.
  */

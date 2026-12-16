@@ -2,7 +2,7 @@ package dev.softraced.core;
 
 import java.util.*;
 
-/** Photonics-style light limit: at most N lights per chunk column, then the best lights overall. */
+/** Keeps the strongest lights per chunk column, then selects the best lights overall. */
 public final class LightSelector {
     private LightSelector() {}
 

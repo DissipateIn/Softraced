@@ -3,7 +3,7 @@ package dev.softraced.core;
 import java.io.StringReader;
 import java.util.*;
 
-/** Tests for the "Photonics parity" features: 3D shapes, config, light limit, slots, .vox, engine. Run: java dev.softraced.core.FeatureSelfTest */
+/** Tests for the core features: 3D shapes, config, light limit, slots, .vox, engine. Run: java dev.softraced.core.FeatureSelfTest */
 public final class FeatureSelfTest {
     static int fails;
     static void check(boolean c, String w) { if (!c) { fails++; System.out.println("FAIL: " + w); } else System.out.println("ok:   " + w); }
@@ -437,7 +437,7 @@ public final class FeatureSelfTest {
         wfl.defs.put("mod:glow_lamp", new BlockData("mod:glow_lamp", null, 12, false, true, false, 0x808080, null, new int[]{0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF, 0x2040FF}));
         wfl.put(120, 5, 120, "mod:glow_lamp");
         SrEngine efl = new SrEngine(); efl.config.scanColumnsPerTick = 2000;
-        efl.loadPack("{\"defines\":{},\"lights\":{\"minecraft\":{\"overrides\":{\"t\":{\"intensity\":100,\"blocks\":[\"minecraft:torch\"]}}}}}", null, null);
+        efl.loadPack("{\"format\":\"softraced\",\"lights\":{\"minecraft:torch\":{\"intensity\":100}}}", null);
         for (int i = 0; i < 3; i++) efl.tick(wfl, new PlayerView(128.5, 3.6, 130.5, 0, 0, 1, null, null));
         boolean blueLight = false;
         for (var sl : efl.scene.slots) if (sl != null && sl.b() > sl.r() * 2) blueLight = true;

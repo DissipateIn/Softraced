@@ -18,7 +18,7 @@ The project is an independent implementation. It is not affiliated with, or deri
 - Depth/normal-validated temporal accumulation with motion-weighted history and neighborhood color clipping
 - Depth/normal-aware spatial filtering
 - Shared temporal luminance moments are retained for direct and GI histories, establishing the data needed for variance-aware filtering
-- Light definitions compatible with `ph_lights.json`
+- Native Softraced light definitions with block- and state-specific overrides
 - Resource-pack-derived block colours and optional LabPBR material data
 - Custom `.vox` block models and `.vox` world exports
 - A settings screen and pack-controlled settings
@@ -43,7 +43,7 @@ Do not treat a compiled JAR as proof of in-game compatibility.
 
 See [ROADMAP.md](ROADMAP.md) for the prioritized plan covering ReSTIR GI,
 SVGF, voxel and material upgrades, direct-light importance, performance
-scaling, and the eventual removal of Photonics compatibility code.
+scaling, and standalone Softraced rendering improvements.
 
 ## Loader support
 
@@ -75,6 +75,27 @@ Press **K** to open the settings screen. The same screen is available through `/
 Configuration is stored in `config/softraced.json`. The settings screen controls performance mode, lighting trace area, lights per chunk, block update speed, handheld lights, the wide voxel window, foliage tint, texture colours, and background threading.
 
 The wide voxel window must be enabled consistently in both the mod and shader pack and requires a restart.
+
+The included shader pack reads light definitions from
+`shaders/softraced_lights.json`; optional user definitions in
+`config/softraced_lights.json` override matching pack entries. Both use the
+native format:
+
+```json
+{
+  "format": "softraced",
+  "lights": {
+    "minecraft:torch": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    }
+  }
+}
+```
+
+Legacy Photonics-style `ph_lights.json` definitions and `photonics.*` shader options are no longer supported; migrate custom entries to this format.
 
 Compatible shader packs can expose Softraced settings from `Settings.glsl` using:
 

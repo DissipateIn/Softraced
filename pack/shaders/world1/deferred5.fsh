@@ -35,13 +35,6 @@ flat in vec3 blocklightColor;
 	vec4 SrFetchDirect(ivec2 t) { return texelFetch(sr_dir, (frameCounter & 1) == 0 ? t : t + ivec2(int(screenSize.x), 0), 0); }
 	vec4 SrFetchGI(ivec2 t)     { return texelFetch(sr_gi, (frameCounter & 1) == 0 ? t : t + ivec2(int(screenSize.x), 0), 0); }
 #endif
-#ifdef PHOTONICS_IN_USE
-	#include "/photonics/ph_samplers.glsl"
-	#ifndef PHOTONICS_RESTIR_COMBINED_GI
-		uniform sampler2D radiosity_indirect;
-	#endif
-#endif
-
 #ifdef DARK_END
 	bool darkEnd = bossBattle == 2 || bossBattle == 3;
 #else

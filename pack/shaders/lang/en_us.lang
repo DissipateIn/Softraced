@@ -489,47 +489,6 @@ option.LEAF_SWAY_INTENSITY=Leaf Sway Intensity
 option.BUSHY_LEAVES_INTENSITY=Bushy Leaves Intensity
 option.BUSHY_LEAVES_DETAIL=Bushy Leaves Detail
 
-#--# Photonics #---------------------------------------------------------------#
-
-screen.Photonics=§b§lPhotonics (Ray Tracing Mod)
-screen.Photonics.comment=Uses the Photonics mod's ray tracing for block lights, soft shadows and global illumination. Requires the Photonics mod (Fabric).
-screen.Photonics_Sharp=§7§lSharp Mode
-screen.Photonics_Restir=§7§lReSTIR Mode
-
-option.PHOTONICS_ENABLED=§b§lEnable Photonics
-option.PHOTONICS_ENABLED.comment=Use Photonics' ray traced lighting when the mod is installed.
-option.PHOTONICS_LIGHTING_MODE=Lighting Mode
-option.PHOTONICS_LIGHTING_MODE.comment=SIMPLE: sharp, noise-free direct lighting. RESTIR: many-light sampling with soft shadows and GI (heavier).
-value.PHOTONICS_LIGHTING_MODE.SIMPLE=Simple
-value.PHOTONICS_LIGHTING_MODE.RESTIR=ReSTIR
-option.PHOTONICS_ALPHA_MODE=Transparency Mode
-option.PHOTONICS_ALPHA_MODE.comment=How Photonics treats transparent blocks (e.g. coloured glass tints light and shadows).
-value.PHOTONICS_ALPHA_MODE.NONE=None
-value.PHOTONICS_ALPHA_MODE.BLOCK=Block
-value.PHOTONICS_ALPHA_MODE.VOXEL=Voxel
-option.PHOTONICS_MAX_LIGHTS=Max Lights
-option.PHOTONICS_MAX_LIGHTS.comment=Maximum number of light sources Photonics keeps track of. Higher values cost performance.
-option.PHOTONICS_BLOCKLIGHT_SCALE=Block Light Scale
-option.PHOTONICS_BLOCKLIGHT_SCALE.comment=Scales Photonics' ray traced block light to match Derivative's exposure. Use together with Light Source Brightness.
-option.PHOTONICS_GI_BRIGHTNESS=Indirect Light Brightness
-option.PHOTONICS_GI_BRIGHTNESS.comment=Brightness of the global illumination (indirect light) calculated by Photonics.
-option.PHOTONICS_AMBIENT_KEEP=Flat Ambient Kept
-option.PHOTONICS_AMBIENT_KEEP.comment=Fraction of Derivative's flat sky ambient light that is kept when Photonics GI is active. 0 = fully replaced by Photonics GI.
-option.PHOTONICS_REPLACE_GI=Replace Shadow-Map GI
-option.PHOTONICS_REPLACE_GI.comment=Turns off Derivative's own shadow-map based GI in the Overworld while Photonics is active.
-option.PHOTONICS_GLINT_STRENGTH=Enchantment Glint Strength
-option.PHOTONICS_TWO_HANDHELD_RAYS=Separate Handheld Rays
-option.PHOTONICS_TWO_HANDHELD_RAYS.comment=Trace a separate ray for the light in each hand.
-option.PHOTONICS_SHARP_MAX_SAMPLES=Max Samples
-option.PHOTONICS_RESTIR_INITIAL_SAMPLES=Initial Samples
-option.PHOTONICS_RESTIR_SPR_SAMPLES=Spatial Reuse Samples
-option.PHOTONICS_RESTIR_SPR_RADIUS=Spatial Reuse Radius
-option.PHOTONICS_RESTIR_ACCUMULATION=Accumulation Frames
-option.PHOTONICS_RESTIR_DENOISER_PASSES=Denoiser Passes
-option.PHOTONICS_RESTIR_SOFT_SHADOWS=Soft Shadows
-option.PHOTONICS_RESTIR_COMBINED_GI=Combined GI
-option.PHOTONICS_RESTIR_COMBINED_GI.comment=Photonics adds its GI directly into the light result instead of a separate indirect image.
-
 #--# Softraced #--------------------------------------------------------------#
 screen.Softraced=§e§lSoftraced (Voxel Ray Tracing Mod)
 screen.Softraced.comment=Uses the Softraced mod (needs Iris for Minecraft 26.3+) for ray-traced block light, tinted shadows and global illumination. Without the mod, normal lighting is used.

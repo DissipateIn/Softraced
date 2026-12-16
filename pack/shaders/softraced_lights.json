@@ -1,0 +1,677 @@
+{
+  "format": "softraced",
+  "lights": {
+    "minecraft:sea_lantern": {
+      "color": "#ffffff",
+      "intensity": 257,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:end_rod": {
+      "color": "#ffffff",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:glow_lichen": {
+      "color": "#ffffff",
+      "intensity": 10,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:glowstone": {
+      "color": "#ff8c44",
+      "intensity": 300,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:lantern": {
+      "color": "#ff8c44",
+      "intensity": 300,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:redstone_lamp[lit=true]": {
+      "color": "#ff8c44",
+      "intensity": 300,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:creaking_heart[active=true]": {
+      "color": "#ff8c44",
+      "intensity": 300,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:creaking_heart[creaking_heart_state=dormant]": {
+      "color": "#ff8c44",
+      "intensity": 300,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:creaking_heart[creaking_heart_state=awake]": {
+      "color": "#ff8c44",
+      "intensity": 300,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:torch": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:wall_torch": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:campfire[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:furnace[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:smoker[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:blast_furnace[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:torchflower": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:potted_torchflower": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:trial_spawner[ominous=false]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:cave_vines_plant[berries=true]": {
+      "color": "#ff914c",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:cave_vines[berries=true]": {
+      "color": "#ff914c",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:redstone_torch[lit=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:redstone_wall_torch[lit=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:powered_rail[powered=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:activator_rail[powered=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:detector_rail[powered=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:repeater[powered=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:comparator[powered=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:observer[powered=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:redstone_ore[lit=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:deepslate_redstone_ore[lit=true]": {
+      "color": "#ff2d19",
+      "intensity": 107,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:lava": {
+      "color": "#ff6019",
+      "intensity": 150,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:flowing_lava": {
+      "color": "#ff6019",
+      "intensity": 150,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:lava_cauldron": {
+      "color": "#ff6019",
+      "intensity": 150,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:fire": {
+      "color": "#ff7219",
+      "intensity": 193,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:magma_block": {
+      "color": "#ff7219",
+      "intensity": 193,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:shroomlight": {
+      "color": "#ff7219",
+      "intensity": 193,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:brewing_stand": {
+      "color": "#ffa026",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:jack_o_lantern": {
+      "color": "#ff914c",
+      "intensity": 257,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:soul_fire": {
+      "color": "#72baff",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:soul_torch": {
+      "color": "#72baff",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:soul_wall_torch": {
+      "color": "#72baff",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:soul_lantern": {
+      "color": "#72baff",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:soul_campfire[lit=true]": {
+      "color": "#72baff",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:beacon": {
+      "color": "#72baff",
+      "intensity": 300,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:end_portal_frame[eye=true]": {
+      "color": "#bfffd3",
+      "intensity": 21,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:sculk": {
+      "color": "#bfffd3",
+      "intensity": 64,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:sculk_vein": {
+      "color": "#bfffd3",
+      "intensity": 64,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:sculk_catalyst": {
+      "color": "#bfffd3",
+      "intensity": 64,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:sculk_shrieker": {
+      "color": "#bfffd3",
+      "intensity": 64,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:sculk_sensor[sculk_sensor_phase=inactive]": {
+      "color": "#bfffd3",
+      "intensity": 64,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:sculk_sensor[sculk_sensor_phase=cooldown]": {
+      "color": "#bfffd3",
+      "intensity": 64,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:trial_spawner[ominous=true]": {
+      "color": "#bfffd3",
+      "intensity": 64,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:spawner": {
+      "color": "#9919ff",
+      "intensity": 53,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:dragon_head": {
+      "color": "#9919ff",
+      "intensity": 53,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:dragon_wall_head": {
+      "color": "#9919ff",
+      "intensity": 53,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:crying_obsidian": {
+      "color": "#9919ff",
+      "intensity": 53,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:sea_pickle[waterlogged=true]": {
+      "color": "#bfff7f",
+      "intensity": 21,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:crimson_fungus": {
+      "color": "#ff7f3f",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:warped_fungus": {
+      "color": "#ff7f3f",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:potted_crimson_fungus": {
+      "color": "#ff7f3f",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:potted_warped_fungus": {
+      "color": "#ff7f3f",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:white_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:orange_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:magenta_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:light_blue_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:yellow_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:lime_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:pink_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:gray_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:light_gray_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:cyan_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:purple_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:blue_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:brown_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:green_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:red_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:black_candle[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:ochre_froglight": {
+      "color": "#ffa54c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:verdant_froglight": {
+      "color": "#dbff70",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:pearlescent_froglight": {
+      "color": "#bf70ff",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:enchanting_table": {
+      "color": "#9919ff",
+      "intensity": 43,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:small_amethyst_bud": {
+      "color": "#bf70ff",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:medium_amethyst_bud": {
+      "color": "#bf70ff",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:large_amethyst_bud": {
+      "color": "#bf70ff",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:amethyst_cluster": {
+      "color": "#bf70ff",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive]": {
+      "color": "#bf70ff",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:calibrated_sculk_sensor[sculk_sensor_phase=cooldown]": {
+      "color": "#bf70ff",
+      "intensity": 86,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active]": {
+      "color": "#bfffd3",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:sculk_sensor[sculk_sensor_phase=active]": {
+      "color": "#bfffd3",
+      "intensity": 128,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:redstone_block": {
+      "color": "#ff2d19",
+      "intensity": 71,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:redstone_wire": {
+      "color": "#ff2d19",
+      "intensity": 71,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:open_eyeblossom": {
+      "color": "#ff7f3f",
+      "intensity": 64,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:copper_torch": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:copper_wall_torch": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:copper_lantern": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:exposed_copper_lantern": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:weathered_copper_lantern": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:oxidized_copper_lantern": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:waxed_copper_lantern": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:waxed_exposed_copper_lantern": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:waxed_weathered_copper_lantern": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:waxed_oxidized_copper_lantern": {
+      "color": "#a6fec4",
+      "intensity": 83,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:weathered_copper_bulb[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:oxidized_copper_bulb[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:waxed_weathered_copper_bulb[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:waxed_oxidized_copper_bulb[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:copper_bulb[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:exposed_copper_bulb[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:waxed_copper_bulb[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:waxed_exposed_copper_bulb[lit=true]": {
+      "color": "#ff914c",
+      "intensity": 171,
+      "radius": 1.1,
+      "traced": true
+    },
+    "minecraft:nether_portal": {
+      "color": "#9919ff",
+      "intensity": 257,
+      "radius": 1.1,
+      "traced": true
+    }
+  }
+}

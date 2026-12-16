@@ -15,7 +15,6 @@ public final class SrEngine {
     public final MaterialTable materials = new MaterialTable();
     public final SceneState scene = new SceneState();
     public SrConfig config = new SrConfig();
-    public PackConfig packConfig = new PackConfig();
 
     private LightDefinitions lightDefs;
     private final Map<Object, Info> cache = new IdentityHashMap<>();
@@ -35,8 +34,8 @@ public final class SrEngine {
 
     // ------------------------------------------------------------------ pack / config data
     /** All arguments may be null. */
-    public void loadPack(String packLightsJson, String userLightsJson, String shadersProperties) {
-        lightDefs = null; packConfig = new PackConfig();
+    public void loadPack(String packLightsJson, String userLightsJson) {
+        lightDefs = null;
         try { if (packLightsJson != null) lightDefs = LightDefinitions.parse(new StringReader(packLightsJson)); } catch (RuntimeException e) { lightDefs = null; }
         try {
             if (userLightsJson != null) {
@@ -44,7 +43,6 @@ public final class SrEngine {
                 if (lightDefs == null) lightDefs = user; else lightDefs.putAll(user);
             }
         } catch (RuntimeException ignored) { }
-        try { if (shadersProperties != null) packConfig = PackConfig.parse(new StringReader(shadersProperties)); } catch (Exception ignored) { }
         resetWorld();
     }
 
@@ -186,7 +184,7 @@ public final class SrEngine {
     }
 
     private SceneState.LightRec handheld(PlayerView p, BlockData held, int hand, long key) {
-        if (!config.handheld() || !packConfig.handheldLight || held == null) return null;
+        if (!config.handheld() || held == null) return null;
         var t = templateFor(held);
         if (t == null) return null;
         double side = hand == 0 ? 0.35 : -0.35;                          // slightly left/right of the view

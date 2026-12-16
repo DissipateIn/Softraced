@@ -110,7 +110,7 @@ GetBlocklightFalloff(mcLightmap.r);
 
 #if defined SR_IN_USE
 	// Softraced: ray-traced block light with tinted shadows (alpha < 0 means the mod is not running -> lightmap fallback)
-	bool photonicsLit = false;
+	bool srLit = false;
 	{
 		bool srTraceable = true;
 		#if defined DISTANT_HORIZONS && defined IS_OVERWORLD
@@ -118,7 +118,7 @@ GetBlocklightFalloff(mcLightmap.r);
 		#endif
 		vec4 srDirect = SrFetchDirect(ivec2(gl_FragCoord.xy));
 		if (srTraceable && srDirect.a >= 0.0) {
-			photonicsLit = true;
+			srLit = true;
 			vec3 srBlocklight = srDirect.rgb;
 			#if defined IS_NETHER
 				srBlocklight *= metalMask;
@@ -126,33 +126,11 @@ GetBlocklightFalloff(mcLightmap.r);
 			sceneData += srBlocklight * 4.0 * TORCHLIGHT_BRIGHTNESS;   // 4.0 = exposure match, tune with SR_LIGHT_SCALE
 		}
 	}
-#elif defined PHOTONICS_IN_USE
-	// Pixels that Photonics cannot trace (Distant Horizons LODs) keep the lightmap based fallback
-	bool photonicsLit = true;
-	#if defined DISTANT_HORIZONS && defined IS_OVERWORLD
-		photonicsLit = !dhRange;
-	#endif
-
-	if (photonicsLit) {
-		// Ray traced block light (soft shadows, coloured glass, many lights). TORCHLIGHT_BRIGHTNESS and
-		// HELDLIGHT_BRIGHTNESS are already applied in /photonics/modifiers/light_modifier.glsl
-		vec3 photonicsBlocklight = sample_photonics_direct(screenCoord);
-
-		#ifdef HELD_TORCHLIGHT
-			photonicsBlocklight += sample_photonics_handheld(screenCoord);
-		#endif
-
-		#if defined IS_NETHER
-			photonicsBlocklight *= metalMask;
-		#endif
-
-		sceneData += photonicsBlocklight * PHOTONICS_BLOCKLIGHT_SCALE;
-	}
 #else
-	const bool photonicsLit = false;
+	const bool srLit = false;
 #endif
 
-if (!photonicsLit) {
+if (!srLit) {
 #if defined IS_NETHER
 	if (mcLightmap.r > 1e-5) sceneData += mcLightmap.r * (ao * oneMinus(mcLightmap.r) + mcLightmap.r) * 20.0 * blocklightColor * TORCHLIGHT_BRIGHTNESS * lightSourceMask * metalMask;
 #else

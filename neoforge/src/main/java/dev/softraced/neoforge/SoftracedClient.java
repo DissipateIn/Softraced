@@ -126,8 +126,7 @@ final class SoftracedClient {
             String pack = IrisBridge.currentPackName();
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
-                engine.loadPack(PackFiles.read("shaders/ph_lights.json").orElse(null), readConfigFile("softraced_lights.json"),
-                        PackFiles.read("shaders/shaders.properties").orElse(null));
+                engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null), readConfigFile("softraced_lights.json"));
                 uploader.invalidate();
                 refreshPackOptions(true);
             } else if (++optsTimer % 40 == 0) refreshPackOptions(false);   // picks up changes made in the pack's menu (Iris writes shaderpacks/<pack>.txt on Apply)

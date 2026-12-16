@@ -109,29 +109,10 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - Memory-budget-aware history buffers.
 - Separate low-, medium-, and high-performance quality presets.
 
-## 8. Photonics compatibility cleanup
+## 8. Standalone integration cleanup (completed)
 
-Photonics-specific integration is not a development priority for the standalone
-Softraced pipeline.
-
-Before removing any compatibility code, audit:
-
-- `pack/shaders/photonics/`
-- `pack/shaders/ph_lights.json`
-- Photonics-specific settings and shader modifiers
-- Photonics-specific detection and fallback paths
-
-Do not remove functionality until it has been replaced by an equivalent native
-Softraced system or confirmed to be exclusively used for compatibility.
-
-Removal targets:
-
-| Previous direction | Native Softraced direction |
-| --- | --- |
-| Photonics compatibility mode | Remove from the roadmap |
-| Photonics fallback backend | Not needed |
-| Photonics API integration | Replace with native APIs |
-| Dual-engine lighting | Remove |
-| Shared Photonics rendering pipeline | Remove |
-| Photonics shader modifiers | Replace with native Softraced rendering |
-| Photonics light-definition compatibility | Prefer native Softraced formats |
+The shader-pack and mod integration now use native Softraced lighting only.
+Photonics shader modifiers, configuration, detection, fallback paths, and
+legacy light-definition parsing have been removed. The bundled definitions
+were migrated to `pack/shaders/softraced_lights.json`; custom definitions use
+the same native JSON format.

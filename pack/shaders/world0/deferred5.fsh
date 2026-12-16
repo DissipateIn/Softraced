@@ -33,13 +33,6 @@ uniform sampler2D shadowcolor1;
 	vec4 SrFetchDirect(ivec2 t) { return texelFetch(sr_dir, (frameCounter & 1) == 0 ? t : t + ivec2(int(screenSize.x), 0), 0); }
 	vec4 SrFetchGI(ivec2 t)     { return texelFetch(sr_gi, (frameCounter & 1) == 0 ? t : t + ivec2(int(screenSize.x), 0), 0); }
 #endif
-#ifdef PHOTONICS_IN_USE
-	#include "/photonics/ph_samplers.glsl"
-	#ifndef PHOTONICS_RESTIR_COMBINED_GI
-		uniform sampler2D radiosity_indirect;
-	#endif
-#endif
-
 #include "/lib/Atmosphere/Atmosphere.glsl"
 
 //----// STRUCTS //-------------------------------------------------------------------------------//
@@ -345,22 +338,14 @@ void main() {
 			}
 		}
 
-		// With Photonics, ray traced GI (radiosity_indirect) takes over from the flat sky ambient.
-		// Distant Horizons LODs are not traced by Photonics and keep the original lighting.
-		float photonicsAmbientScale = 1.0;
+		float srAmbientScale = 1.0;
 		#if defined SR_IN_USE && defined SR_GI_ENABLED && !defined GI_ENABLED
 			// Softraced GI (alpha < 0 = mod not running -> keep the normal ambient)
 			bool srGI = SrFetchGI(texel).a >= 0.0;
 			#if defined DISTANT_HORIZONS
 				srGI = srGI && !dhRange;
 			#endif
-			if (srGI) photonicsAmbientScale = SR_AMBIENT_KEEP;
-		#elif defined PHOTONICS_IN_USE && !defined GI_ENABLED
-			bool photonicsGI = true;
-			#if defined DISTANT_HORIZONS
-				photonicsGI = !dhRange;
-			#endif
-			if (photonicsGI) photonicsAmbientScale = PHOTONICS_AMBIENT_KEEP;
+			if (srGI) srAmbientScale = SR_AMBIENT_KEEP;
 		#endif
 
 		// Skylight
@@ -381,7 +366,7 @@ void main() {
 				skylight *= 1.0 + vec3(0.0, 3.0, 1.5) * auroraAmount;
 			#endif
 
-			sceneData += skylight * mcLightmap.g * SKYLIGHT_INTENSITY * photonicsAmbientScale;
+			sceneData += skylight * mcLightmap.g * SKYLIGHT_INTENSITY * srAmbientScale;
 		}
 
 		// Basic light
@@ -404,16 +389,6 @@ void main() {
 		#elif defined SR_IN_USE && defined SR_GI_ENABLED
 			if (srGI) {
 				sceneData += SrFetchGI(texel).rgb * SR_GI_BRIGHTNESS;
-			} else {
-				float bounce = CalculateFakeBouncedLight(worldNormal);
-				sceneData += bounce * sqr(mcLightmap.g) * sunlightMult;
-			}
-		#elif defined PHOTONICS_IN_USE
-			if (photonicsGI) {
-				// Ray traced indirect light from Photonics (in combined-GI mode it is already part of sample_photonics_direct)
-				#ifndef PHOTONICS_RESTIR_COMBINED_GI
-					sceneData += texelFetch(radiosity_indirect, texel, 0).rgb * PHOTONICS_GI_BRIGHTNESS;
-				#endif
 			} else {
 				float bounce = CalculateFakeBouncedLight(worldNormal);
 				sceneData += bounce * sqr(mcLightmap.g) * sunlightMult;

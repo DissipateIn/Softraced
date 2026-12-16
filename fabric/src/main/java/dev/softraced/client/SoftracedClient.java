@@ -120,7 +120,7 @@ public final class SoftracedClient implements ClientModInitializer {
             String pack = PackFiles.currentPackName();
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
-                engine.loadPack(PackFiles.read("shaders/ph_lights.json").orElse(null), readConfigFile("softraced_lights.json"), PackFiles.read("shaders/shaders.properties").orElse(null));
+                engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null), readConfigFile("softraced_lights.json"));
                 uploader.invalidate();
                 refreshPackOptions(true);
             } else if (++optsTimer % 40 == 0) refreshPackOptions(false);   // picks up changes made in the pack's menu (Iris writes shaderpacks/<pack>.txt on Apply)
@@ -247,7 +247,7 @@ public final class SoftracedClient implements ClientModInitializer {
         }
     }
 
-    /** "minecraft:campfire[facing=north,lit=true]" - properties alphabetical, as in Photonics-style light files. */
+    /** "minecraft:campfire[facing=north,lit=true]" - properties are sorted alphabetically. */
     private static String stateKey(String blockKey, BlockState state) {
         var values = Compat.stateValues(state);
         if (values.isEmpty()) return null;
