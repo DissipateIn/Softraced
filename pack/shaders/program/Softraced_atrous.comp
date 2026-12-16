@@ -1,0 +1,109 @@
+// Softraced SVGF iterations 2/3 and 3/3.
+// Iteration 1 is performed in Softraced_filter.comp before temporal accumulation.
+#ifndef SR_ATROUS_RADIUS
+#define SR_ATROUS_RADIUS 2
+#endif
+layout (local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+#include "/lib/Head/Common.inc"
+uniform vec2 screenSize;
+#include "/softraced/sr_buffers.glsl"
+
+#ifdef SR_IN_USE
+layout (rgba16f) uniform image2D sr_dir_image;
+layout (rgba16f) uniform image2D sr_gi_image;
+layout (rgba16f) uniform image2D sr_atrous_dir_image;
+layout (rgba16f) uniform image2D sr_atrous_gi_image;
+uniform sampler2D depthtex1;
+uniform sampler2D colortex3;
+uniform mat4 gbufferProjectionInverse;
+uniform mat4 gbufferModelViewInverse;
+uniform vec3 cameraPosition;
+uniform vec2 taaOffset;
+uniform int frameCounter;
+
+#include "/program/Softraced_pixel.inc"
+
+ivec2 srAtrousA(ivec2 p) { return p; }
+ivec2 srAtrousB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
+float srAtrousLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = ivec2(screenSize);
+    if (any(greaterThanEqual(px, size))) return;
+    bool even = (frameCounter & 1) == 0;
+    ivec2 historyPos = even ? srAtrousA(px) : srAtrousB(px);
+    ivec2 scratchPos = px;
+    #ifdef SR_ATROUS_FINAL
+        vec4 centerDir = imageLoad(sr_atrous_dir_image, scratchPos);
+        vec4 centerGi = imageLoad(sr_atrous_gi_image, scratchPos);
+    #else
+        vec4 centerDir = imageLoad(sr_dir_image, historyPos);
+        vec4 centerGi = imageLoad(sr_gi_image, historyPos);
+    #endif
+    if (centerDir.a <= 0.0) {
+        #ifdef SR_ATROUS_FINAL
+            imageStore(sr_dir_image, historyPos, centerDir);
+            imageStore(sr_gi_image, historyPos, centerGi);
+        #else
+            imageStore(sr_atrous_dir_image, scratchPos, centerDir);
+            imageStore(sr_atrous_gi_image, scratchPos, centerGi);
+        #endif
+        return;
+    }
+
+    vec3 N0 = SrDecodeNormal(texelFetch(colortex3, px, 0).xy);
+    vec3 sumDir = centerDir.rgb;
+    vec3 sumGi = centerGi.rgb;
+    float sumWeightDir = 1.0;
+    float sumWeightGi = 1.0;
+    const float kernel[5] = float[5](1.0, 4.0, 6.0, 4.0, 1.0);
+    for (int ky = -2; ky <= 2; ky++) for (int kx = -2; kx <= 2; kx++) {
+        if (kx == 0 && ky == 0) continue;
+        ivec2 q = clamp(px + ivec2(kx, ky) * SR_ATROUS_RADIUS, ivec2(0), size - 1);
+        ivec2 historySamplePos = even ? srAtrousA(q) : srAtrousB(q);
+        ivec2 scratchSamplePos = q;
+        #ifdef SR_ATROUS_FINAL
+            vec4 sampleDir = imageLoad(sr_atrous_dir_image, scratchSamplePos);
+            vec4 sampleGi = imageLoad(sr_atrous_gi_image, scratchSamplePos);
+        #else
+            vec4 sampleDir = imageLoad(sr_dir_image, historySamplePos);
+            vec4 sampleGi = imageLoad(sr_gi_image, historySamplePos);
+        #endif
+        if (sampleDir.a <= 0.0) continue;
+        vec3 N1 = SrDecodeNormal(texelFetch(colortex3, q, 0).xy);
+        float w = kernel[kx + 2] * kernel[ky + 2]
+            * pow(max(dot(N0, N1), 0.0), 24.0)
+            * exp(-abs(sampleDir.a - centerDir.a) / (0.05 * centerDir.a + 0.05));
+        float dirSigma = max(0.04, 0.12 * (srAtrousLum(centerDir.rgb) + 0.02));
+        w *= exp(-abs(srAtrousLum(centerDir.rgb) - srAtrousLum(sampleDir.rgb)) / dirSigma);
+        #ifdef SR_DENOISE_SHADOW_WEIGHT
+            w *= exp(-abs(srAtrousLum(centerDir.rgb) - srAtrousLum(sampleDir.rgb))
+                / (SR_SHADOW_WEIGHT * (max(srAtrousLum(centerDir.rgb), srAtrousLum(sampleDir.rgb)) + 0.03)));
+        #endif
+        sumDir += sampleDir.rgb * w;
+        sumWeightDir += w;
+
+        float wg = w;
+        #ifdef SR_GI_SHARP
+            wg *= pow(max(dot(N0, N1), 0.0), 16.0);
+        #endif
+        float giSigma = max(0.04, 0.12 * (srAtrousLum(centerGi.rgb) + 0.02));
+        wg *= exp(-abs(srAtrousLum(centerGi.rgb) - srAtrousLum(sampleGi.rgb)) / giSigma);
+        sumGi += sampleGi.rgb * wg;
+        sumWeightGi += wg;
+    }
+    vec4 outDir = vec4(sumDir / sumWeightDir, centerDir.a);
+    vec4 outGi = vec4(sumGi / sumWeightGi, centerGi.a);
+    #ifdef SR_ATROUS_FINAL
+        imageStore(sr_dir_image, historyPos, outDir);
+        imageStore(sr_gi_image, historyPos, outGi);
+    #else
+        imageStore(sr_atrous_dir_image, scratchPos, outDir);
+        imageStore(sr_atrous_gi_image, scratchPos, outGi);
+    #endif
+}
+#else
+void main() {}
+#endif
