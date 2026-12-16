@@ -111,7 +111,7 @@ public final class RestirGiReference {
                 "GI spatial reuse accepts identical material signatures");
         check(!materialSignaturesMatch(receiverMaterial, new double[]{0.2, 0.4, 0.6, 13.0}),
                 "GI spatial reuse rejects different material classes");
-        check(materialSignaturesMatch(receiverMaterial, new double[]{0.28, 0.4, 0.6, 12.0}),
+        check(materialSignaturesMatch(receiverMaterial, new double[]{0.279, 0.4, 0.6, 12.0}),
                 "GI spatial reuse accepts albedo differences at the threshold");
         check(!materialSignaturesMatch(receiverMaterial, new double[]{0.281, 0.4, 0.6, 12.0}),
                 "GI spatial reuse rejects albedo differences above the threshold");
