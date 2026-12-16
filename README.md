@@ -43,8 +43,9 @@ Do not treat a compiled JAR as proof of in-game compatibility.
 | Forge | 1.20.1 | Compiles and passes available build checks |
 | NeoForge | 1.21.1 | Compiles and passes self-tests |
 | Fabric | 26.3 | Builds and passes available self-tests; live runtime compatibility is unverified |
+| Fabric + Vitrail | 26.2 | New and experimental: uploads through Vitrail's Vulkan storage buffers (`vitrail/`). Never run in-game yet |
 
-Runtime integration also depends on the matching shader pipeline. Forge uses Oculus/Iris integration where available, NeoForge requires an Iris-compatible setup, and Fabric requires Iris.
+Runtime integration also depends on the matching shader pipeline. Forge uses Oculus/Iris integration where available, NeoForge requires an Iris-compatible setup, Fabric 26.3 requires Iris, and the Fabric 26.2 build requires [Vitrail Shaders](https://github.com/avpbynf/Vitrail-Shaders) 0.13+ (and Sodium 0.9.x, which Vitrail needs).
 
 ## Installation
 
@@ -100,11 +101,13 @@ Java and Gradle requirements are loader-specific:
 | Forge 1.20.1 | 17 | 8.8 |
 | NeoForge 1.21.1 | 21 | 8.10.2 |
 | Fabric 26.3 | 25 | 9.9.0 |
+| Vitrail 26.2 | 25 | 9.9.0 (CI passes `-Pfabric_api_version=<latest 26.2>`) |
 
 ```sh
 cd forge && ./gradlew build
 cd ../neoforge && ./gradlew build
 cd ../fabric && ./gradlew build
+cd ../vitrail && ./gradlew build -Pfabric_api_version=<Fabric API version for 26.2>
 ```
 
 Each loader provides a plain-main self-test task:
@@ -119,7 +122,8 @@ cd ../fabric && ./gradlew selfTest
 
 - `forge/` - Forge 1.20.1 loader
 - `neoforge/` - NeoForge 1.21.1 loader
-- `fabric/` - Fabric 26.3 loader
+- `fabric/` - Fabric 26.3 loader (Iris)
+- `vitrail/` - Fabric 26.2 loader on Vitrail Shaders (shares the core with the other loaders; only `dev.softraced.vitrail` differs)
 - `pack/` - shader pack and pack-side integration
 - `.github/workflows/build.yml` - reproducible loader builds
 

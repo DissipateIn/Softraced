@@ -1,0 +1,125 @@
+package dev.softraced.vitrail;
+
+import dev.softraced.core.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Keeps the pack's SSBOs in sync with the CPU voxel grid.
+ * Single-thread mode: {@link #tick} does everything on the render thread.
+ * Multi-thread mode: the worker calls {@link #prepare} (CPU packing only, engine lock held) and the render thread calls
+ * {@link #syncHolder} + {@link #uploadPending} (the only parts that touch the GPU).
+ */
+public final class GpuUploader {
+    private static final Logger LOG = LoggerFactory.getLogger("Softraced/upload");
+
+    /** Packed buffers by SSBO index; null entries are unchanged. */
+    public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; }
+
+    private VitrailBridge.Holder lastHolder;
+    private final AtomicReference<Packed> pending = new AtomicReference<>();
+    private volatile boolean ready, disabled, everUploaded;
+    private volatile int epoch;
+    // worker-side state (guarded by the engine lock)
+    private int seenEpoch = -1, ticksSinceFull = 1000, frame;
+    private long uploadedVersion = -1;
+    private boolean sentFull;
+    private int originX, originY, originZ;
+
+    public boolean isLive() { return everUploaded && !disabled; }
+    /** Forces a full re-upload (call with the engine lock held or from the render thread in single-thread mode). */
+    public void invalidate() { pending.set(null); everUploaded = false; epoch++; }
+
+    /** Render thread: follows pipeline changes. Returns true when the pack's buffers are usable. */
+    public boolean syncHolder() {
+        VitrailBridge.Holder h;
+        try { h = VitrailBridge.holder(); } catch (Throwable t) { disableOnce("Vitrail API unavailable: " + t); return false; }
+        if (h == null) { lastHolder = null; ready = false; everUploaded = false; return false; }
+        if (h != lastHolder) {
+            lastHolder = h; disabled = false; everUploaded = false; pending.set(null); epoch++;
+            ready = sizesMatch(h);
+            if (!ready) disabled = true;
+        }
+        return ready && !disabled;
+    }
+
+    /** Single-thread mode entry (render thread). */
+    public void tick(SrEngine engine) {
+        if (!syncHolder()) return;
+        Packed p = prepare(engine);
+        if (p != null) upload(p);
+    }
+
+    /** CPU only: builds the buffers that changed. May run on the worker thread (engine lock held). */
+    public Packed prepare(SrEngine engine) {
+        if (!ready || disabled) return null;
+        try {
+            VoxelGrid grid = engine.grid; BlockPalette palette = engine.palette; SceneState scene = engine.scene;
+            if (seenEpoch != epoch) { seenEpoch = epoch; uploadedVersion = -1; ticksSinceFull = 1000; sentFull = false; }
+            ticksSinceFull++;
+            Packed p = null;
+            if (grid.dataVersion() != uploadedVersion && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
+                p = new Packed();
+                p.data[SrLayout.BUF_FACES] = GpuPacker.faces(palette);
+                p.data[SrLayout.BUF_SHAPES] = GpuPacker.shapes(grid.shapes);
+                p.data[SrLayout.BUF_BRICK_INDEX] = GpuPacker.brickIndex(grid);
+                p.data[SrLayout.BUF_OCCUPANCY] = GpuPacker.occupancy(grid);
+                p.data[SrLayout.BUF_BLOCK_IDS] = GpuPacker.blockIds(grid);
+                p.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette);
+                originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
+                uploadedVersion = grid.dataVersion(); ticksSinceFull = 0; sentFull = true;
+            }
+            if (sentFull) {
+                if (p == null) p = new Packed();
+                scene.originX = originX; scene.originY = originY; scene.originZ = originZ; scene.frame = frame++;
+                p.data[SrLayout.BUF_SCENE] = GpuPacker.scene(scene);
+            }
+            return p;
+        } catch (Throwable t) {
+            disableOnce("packing failed: " + t);
+            return null;
+        }
+    }
+
+    /** Worker thread: hands a packed set to the render thread (merging with one it has not picked up yet). */
+    public void publish(Packed p) {
+        if (p == null) return;
+        pending.updateAndGet(old -> {
+            if (old == null) return p;
+            for (int i = 0; i < p.data.length; i++) if (p.data[i] == null) p.data[i] = old.data[i];
+            return p;
+        });
+    }
+
+    /** Render thread: uploads whatever the worker published. */
+    public void uploadPending() {
+        Packed p = pending.getAndSet(null);
+        if (p != null && ready && !disabled) upload(p);
+    }
+
+    private void upload(Packed p) {
+        try {
+            for (int i = 0; i < p.data.length; i++) if (p.data[i] != null) VitrailBridge.write(lastHolder, i, p.data[i]);
+            everUploaded = true;
+        } catch (Throwable t) {
+            disableOnce("upload failed: " + t);
+        }
+    }
+
+    private boolean sizesMatch(VitrailBridge.Holder h) {
+        int[] idx = {SrLayout.BUF_FACES, SrLayout.BUF_SHAPES, SrLayout.BUF_BRICK_INDEX, SrLayout.BUF_OCCUPANCY, SrLayout.BUF_BLOCK_IDS, SrLayout.BUF_SCENE, SrLayout.BUF_PALETTE};
+        long[] want = {SrLayout.SIZE_FACES, SrLayout.SIZE_SHAPES, SrLayout.SIZE_BRICK_INDEX, SrLayout.SIZE_OCCUPANCY, SrLayout.SIZE_BLOCK_IDS, SrLayout.SIZE_SCENE, SrLayout.SIZE_PALETTE};
+        for (int i = 0; i < idx.length; i++) {
+            long got = VitrailBridge.sizeOf(h, idx[i]);
+            if (got < 0) { LOG.info("Active shader pack does not declare SSBO {} - Softraced idle (pack is not Softraced-enabled).", idx[i]); return false; }
+            if (got != want[i]) { LOG.warn("SSBO {} is {} bytes in the pack, Softraced needs {} - pack/mod version mismatch (check that the pack option \"Wide Voxel Window\" matches wideWindow in config/softraced.json), Softraced idle.", idx[i], got, want[i]); return false; }
+        }
+        LOG.info("Softraced-enabled shader pack detected; uploading voxel data.");
+        return true;
+    }
+
+    private void disableOnce(String why) { if (!disabled) LOG.error("Softraced disabled: {}", why); disabled = true; }
+}

@@ -1,0 +1,55 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath "net.fabricmc:fabric-loom:${loom_version}"
+    }
+}
+
+apply plugin: 'fabric-loom'
+apply plugin: 'java'
+
+loom {
+    noIntermediateMappings()
+    productionNamespace = "official"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.layered {
+        it.mappings file("mappings.tiny")
+    }
+    // Minecraft 26.x is unobfuscated; Loom's noIntermediateMappings() selects the official namespace directly.
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    // Vitrail is reached by reflection (dev.softraced.vitrail.VitrailBridge), so it is not needed to compile.
+    // Mod Menu API (optional at runtime: the "modmenu" entrypoint is only loaded when Mod Menu is installed)
+    compileOnly files("libs/modmenu-21.0.3.jar")
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 25 }
+java { withSourcesJar() }
+tasks.named("remapSourcesJar") { enabled = false }
+
+// Plain-main tests (no JUnit): ./gradlew selfTest   (run from the project root: they read packkit/)
+sourceSets { test { java { srcDir 'src/test/java' } } }
+dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
+['CoreSelfTest', 'FeatureSelfTest', 'RestirReference', 'RestirGiReference'].each { name ->
+    tasks.register("self${name}", JavaExec) {
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "dev.softraced.core.${name}"
+        workingDir = projectDir
+    }
+}
+tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference', 'selfRestirGiReference' }
+
+// The tests are plain main() programs run by 'selfTest' above, not JUnit tests, so Gradle's own 'test' task has nothing to run.
+tasks.named('test') { enabled = false }

@@ -1,0 +1,122 @@
+package dev.softraced.core;
+
+/** CPU reference checks for ReSTIR GI history metadata, surface gating, and reuse Jacobians. */
+public final class RestirGiReference {
+    private static double[] octEncode(double[] n) {
+        double sum = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]);
+        double x = n[0] / sum, y = n[1] / sum;
+        if (n[2] < 0.0) {
+            double oldX = x;
+            x = (1.0 - Math.abs(y)) * (oldX < 0.0 ? -1.0 : 1.0);
+            y = (1.0 - Math.abs(oldX)) * (y < 0.0 ? -1.0 : 1.0);
+        }
+        return new double[]{x, y};
+    }
+
+    private static double[] octDecode(double ox, double oy) {
+        double z = 1.0 - Math.abs(ox) - Math.abs(oy);
+        if (z < 0.0) {
+            double oldX = ox;
+            ox = (1.0 - Math.abs(oy)) * (oldX < 0.0 ? -1.0 : 1.0);
+            oy = (1.0 - Math.abs(oldX)) * (oy < 0.0 ? -1.0 : 1.0);
+        }
+        return normalize(new double[]{ox, oy, z});
+    }
+
+    private static double[] encodeReceiverNormal(double[] normal) {
+        double[] oct = octEncode(normalize(normal));
+        return new double[]{oct[0] * 0.5 + 0.5, oct[1] * 0.5 + 0.5};
+    }
+
+    private static double[] decodeReceiverNormal(double[] encoded) {
+        return octDecode(encoded[0] * 2.0 - 1.0, encoded[1] * 2.0 - 1.0);
+    }
+
+    private static long packMeta(int m, double[] normal) {
+        boolean sky = dot(normal, normal) < 0.5;
+        double[] oct = sky ? new double[]{0.0, 0.0} : octEncode(normalize(normal));
+        long x = Math.round((oct[0] * 0.5 + 0.5) * 511.0);
+        long y = Math.round((oct[1] * 0.5 + 0.5) * 511.0);
+        return (sky ? 1L << 23 : 0) | ((long) Math.max(0, Math.min(m, 31)) << 18) | (x << 9) | y;
+    }
+
+    private static double[] unpackNormal(long packed) {
+        if ((packed & (1L << 23)) != 0) return new double[]{0.0, 0.0, 0.0};
+        return octDecode(((packed >> 9) & 511) / 511.0 * 2.0 - 1.0, (packed & 511) / 511.0 * 2.0 - 1.0);
+    }
+
+    private static double jacobian(double[] hit, double[] normal, double[] source, double[] target) {
+        if (dot(normal, normal) < 0.5) return 1.0;
+        double[] oldV = subtract(source, hit), newV = subtract(target, hit);
+        double oldD2 = dot(oldV, oldV), newD2 = dot(newV, newV);
+        if (oldD2 < 1e-6 || newD2 < 1e-6) return 0.0;
+        double oldCos = dot(normal, scale(oldV, 1.0 / Math.sqrt(oldD2)));
+        double newCos = dot(normal, scale(newV, 1.0 / Math.sqrt(newD2)));
+        if (oldCos <= 1e-4 || newCos <= 1e-4) return 0.0;
+        return Math.max(0.1, Math.min(10.0, (newCos / newD2) / (oldCos / oldD2)));
+    }
+
+    private static boolean historySurfaceMatches(double historyDepth, double expectedDepth, double[] historyNormal,
+                                                 double[] currentNormal, boolean historyValid) {
+        return historyValid && historyDepth > 0.0
+                && Math.abs(historyDepth - expectedDepth) <= Math.max(0.1, 0.02 * expectedDepth)
+                && dot(historyNormal, currentNormal) >= 0.85;
+    }
+
+    private static double[] normalize(double[] v) {
+        return scale(v, 1.0 / Math.sqrt(dot(v, v)));
+    }
+
+    private static double[] subtract(double[] a, double[] b) {
+        return new double[]{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+    }
+
+    private static double[] scale(double[] v, double s) {
+        return new double[]{v[0] * s, v[1] * s, v[2] * s};
+    }
+
+    private static double dot(double[] a, double[] b) {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+        System.out.println("ok: " + message);
+    }
+
+    public static void main(String[] args) {
+        double[] hitNormal = normalize(new double[]{0.2, 0.7, -0.5});
+        long packed = packMeta(17, hitNormal);
+        double[] decoded = unpackNormal(packed);
+        check(((packed >> 18) & 31) == 17 && dot(hitNormal, decoded) > 0.9999,
+                "packed GI hit normal and sample count round-trip");
+        double[] skyNormal = unpackNormal(packMeta(3, new double[]{0.0, 0.0, 0.0}));
+        check(skyNormal[0] == 0.0 && skyNormal[1] == 0.0 && skyNormal[2] == 0.0,
+                "sky reservoirs retain the no-hit-normal marker");
+
+        double[] planeNormal = {0.0, 0.0, -1.0};
+        double[] hit = {0.0, 0.0, 2.0}, source = {0.0, 0.0, 0.0};
+        check(Math.abs(jacobian(hit, planeNormal, source, source) - 1.0) < 1e-12,
+                "GI reuse Jacobian is one when the receiver is unchanged");
+        double shifted = jacobian(hit, planeNormal, source, new double[]{1.0, 0.0, 0.0});
+        check(shifted > 0.0 && shifted < 1.0, "GI reuse Jacobian adjusts a shifted receiver");
+        check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 1.5}) == 10.0,
+                "GI reuse Jacobian clamps large corrections");
+        check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, -5.0}) == 0.1,
+                "GI reuse Jacobian clamps small corrections");
+        check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 4.0}) == 0.0,
+                "GI reuse rejects a sample behind its hit surface");
+
+        double[] normal = normalize(new double[]{0.2, 0.7, -0.5});
+        double[] decodedReceiverNormal = decodeReceiverNormal(encodeReceiverNormal(normal));
+        check(dot(normal, decodedReceiverNormal) > 0.99999, "GI receiver normal history round-trips through octahedral encoding");
+        check(historySurfaceMatches(10.05, 10.0, decodedReceiverNormal, normal, true),
+                "temporal GI history accepts matching depth and receiver normal");
+        check(!historySurfaceMatches(12.0, 10.0, decodedReceiverNormal, normal, true), "temporal GI history rejects a depth mismatch");
+        check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, new double[]{0.0, -1.0, 0.0}, true),
+                "temporal GI history rejects a receiver-normal mismatch");
+        check(!historySurfaceMatches(0.0, 10.0, decodedReceiverNormal, normal, true), "temporal GI history rejects missing history");
+        check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, normal, false),
+                "temporal GI history rejects invalid direct-reservoir history");
+    }
+}

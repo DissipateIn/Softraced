@@ -1,0 +1,178 @@
+// Softraced lighting: importance-sampled direct block light (SIMPLE mode) + 1-bounce path-traced diffuse GI.
+// Pack-agnostic: the pack's glue shader supplies sun/sky radiance and handles temporal/spatial filtering.
+// (SIMPLE mode = plain importance sampling over all light slots; ReSTIR mode lives in sr_restir.glsl.)
+#ifndef SR_LIGHTING_INCLUDED
+#define SR_LIGHTING_INCLUDED
+#include "/softraced/sr_trace.glsl"
+
+#ifndef SR_LIGHT_UNIT
+	#define SR_LIGHT_UNIT 0.01
+#endif
+
+// ---- random numbers (PCG hash) ----
+uint srRngState;
+void srSeed(uvec2 px, uint frame) {
+	srRngState = px.x * 1973u + px.y * 9277u + frame * 26699u + 1u;
+}
+float srRand() {
+	srRngState = srRngState * 747796405u + 2891336453u;
+	uint w = ((srRngState >> ((srRngState >> 28u) + 4u)) ^ srRngState) * 277803737u;
+	return float((w >> 22u) ^ w) * (1.0 / 4294967296.0);
+}
+
+vec3 srCosineHemisphere(vec3 N) {
+	float u1 = srRand(), u2 = srRand();
+	float r = sqrt(u1), phi = 6.28318530718 * u2;
+	vec3 up = abs(N.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+	vec3 T = normalize(cross(up, N));
+	vec3 B = cross(N, T);
+	return normalize(T * (r * cos(phi)) + B * (r * sin(phi)) + N * sqrt(max(1.0 - u1, 0.0)));
+}
+
+// ---- lights ----
+float srLightRange(float intensity) { return clamp(sqrt(intensity), 4.0, 48.0); }
+
+// Unshadowed radiance reaching `pos` from light `l` (without the N.L term). 0 outside the light's range.
+vec3 srLightIrradiance(SrLight l, vec3 pos, out vec3 dir, out float dist) {
+	vec3 d = l.posRadius.xyz - pos;
+	float d2 = dot(d, d);
+	dist = sqrt(d2);
+	dir = d / max(dist, 1e-4);
+	float R = srLightRange(l.colorIntensity.a);
+	float x = d2 / (R * R);
+	float window = clamp(1.0 - x * x, 0.0, 1.0);
+	float r = max(l.posRadius.w, 0.3);
+	return l.colorIntensity.rgb * (l.colorIntensity.a * SR_LIGHT_UNIT * window * window / (d2 + r * r));
+}
+
+// Direct light at a surface: pick `samples` lights proportional to their unshadowed contribution, trace shadow rays.
+// handheldScale scales lights flagged handheld (0 disables them).
+#ifndef SR_SIMPLE_MAX
+	#define SR_SIMPLE_MAX 128
+#endif
+vec3 srDirect(vec3 pos, vec3 N, int samples, float lightScale, float handheldScale) {
+	int n = min(int(srHeader.y), SR_SIMPLE_MAX);        // SIMPLE mode loops over every slot, so it is capped; use ReSTIR for hundreds of lights
+	float total = 0.0;
+	for (int i = 0; i < n; i++) {
+		vec3 dir; float dist;
+		SrLight l = srLights[i];
+		float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
+		vec3 e = srLightIrradiance(l, pos, dir, dist);
+		total += (e.r + e.g + e.b) * max(dot(N, dir), 0.0) * hs;
+	}
+	if (total <= 1e-9) return vec3(0.0);
+
+	vec3 result = vec3(0.0);
+	for (int s = 0; s < samples; s++) {
+		float target = srRand() * total, acc = 0.0;
+		int pick = -1; float pickW = 0.0;
+		for (int i = 0; i < n; i++) {
+			vec3 dir; float dist;
+			SrLight l = srLights[i];
+			float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
+			vec3 e = srLightIrradiance(l, pos, dir, dist);
+			float wi = (e.r + e.g + e.b) * max(dot(N, dir), 0.0) * hs;
+			acc += wi;
+			if (wi > 0.0) { pick = i; pickW = wi; }
+			if (acc >= target && wi > 0.0) break;
+		}
+		if (pick < 0) continue;
+		SrLight l = srLights[pick];
+		vec3 dir; float dist;
+		vec3 e = srLightIrradiance(l, pos, dir, dist);
+		float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
+		// jitter the target inside the emitter radius for soft shadows
+		vec3 jitter = (vec3(srRand(), srRand(), srRand()) - 0.5) * min(l.posRadius.w, 1.0);
+		vec3 vis = l.flags.y > 0.5 ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + jitter) : vec3(1.0);
+		// pdf = pickW / total  ->  contribution / pdf = e * ndl * hs * total / pickW
+		result += e * max(dot(N, dir), 0.0) * hs * vis * (total / pickW) / float(samples);
+	}
+	return result * lightScale;
+}
+
+// ---- GI ----
+struct SrSky { vec3 sunDir; vec3 sunRadiance; vec3 skyRadiance; };
+
+vec3 srSkyAt(vec3 dir, SrSky sky) { return sky.skyRadiance * (0.35 + 0.65 * clamp(dir.y * 0.5 + 0.5, 0.0, 1.0)); }
+
+// Outgoing radiance of a diffuse voxel face hit by a GI ray.
+vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
+	uint id = srBlockId(h.voxel) & 0xFFFu;
+	if (srKindAt(h.voxel) == SR_KIND_PARTIAL) id = srShapes[id * uint(SR_SHAPE_STRIDE)] & 0xFFFu;   // PARTIAL voxels store a shape id; its palette id is in the shape table
+	SrPalEntry p = srPalette[id];
+	vec3 N = vec3(h.normal);
+	uint cid = id;
+	int face = h.normal.x > 0 ? 0 : (h.normal.x < 0 ? 1 : (h.normal.y > 0 ? 2 : (h.normal.y < 0 ? 3 : (h.normal.z > 0 ? 4 : 5))));
+	vec3 albedo = srFaces[cid * 6u + uint(face)].rgb;
+	// material word (emission.w): floor = metalness*255, fract = roughness (older mods store plain roughness < 1 -> metalness 0)
+	float srMetal = floor(p.emission.w + 0.0001) / 255.0;
+	albedo *= 1.0 - 0.8 * srMetal;                                 // metals have little diffuse; they mostly reflect (handled by the pack's own reflections)
+	vec3 P = hitPos + N * 0.02;
+	vec3 rad = p.emission.rgb;
+	float sunNdl = max(dot(N, sky.sunDir), 0.0);
+	if (sunNdl > 0.0) rad += albedo * sky.sunRadiance * sunNdl * srTransmittance(P, P + sky.sunDir * 96.0);
+	rad += albedo * srSkyAt(N, sky) * 0.5;                          // cheap skylight term (no sky visibility test)
+	// blocklight GI: resampled importance sampling (RIS) over ALL lights in the scene, one shadow ray for the chosen one
+	#ifdef SR_BLOCKLIGHT_GI
+	int n = int(srHeader.y);
+	if (n > 0) {
+		#ifndef SR_BLOCKLIGHT_GI_SAMPLES
+		#define SR_BLOCKLIGHT_GI_SAMPLES 4
+		#endif
+		int cand = min(SR_BLOCKLIGHT_GI_SAMPLES, n);
+		float sumP = 0.0, selP = 0.0; int sel = -1;
+		for (int c = 0; c < cand; c++) {
+			int i = min(int(srRand() * float(n)), n - 1);
+			vec3 d; float ds;
+			vec3 ec = srLightIrradiance(srLights[i], P, d, ds) * max(dot(N, d), 0.0);
+			float pc = ec.r + ec.g + ec.b;
+			if (pc <= 0.0) continue;
+			sumP += pc;
+			if (srRand() * sumP < pc) { sel = i; selP = pc; }
+		}
+		if (sel >= 0) {
+			vec3 dir; float dist;
+			SrLight l = srLights[sel];
+			vec3 e = srLightIrradiance(l, P, dir, dist) * max(dot(N, dir), 0.0);
+			// estimate = f / p_hat(sel) * (n * sum(p_hat) / candidates)
+			float w = float(n) * sumP / (float(cand) * selP);
+			rad += albedo * e * srTransmittance(P, l.posRadius.xyz) * w * lightScale;
+		}
+	}
+	#endif
+	return rad;
+}
+
+// Directions below the geometric surface (possible when sampling around a normal-mapped normal) are mirrored above it.
+vec3 srGIDir(vec3 N, vec3 Ng) {
+	vec3 dir = srCosineHemisphere(N);
+	float d = dot(dir, Ng);
+	if (d < 0.02) dir = normalize(dir - (d - 0.02) * Ng);
+	return dir;
+}
+
+// GI sample for ReSTIR GI: one cosine-weighted path segment, returns the hit point and the outgoing radiance there.
+// N = (normal-mapped) shading normal for the cosine weighting, Ng = geometric normal for the ray origin / horizon clamp.
+// A sky miss returns a far-away hit point (1e4 blocks) and the sky radiance.
+void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
+	vec3 dir = srGIDir(N, Ng);
+	vec3 o = pos + Ng * 0.02;
+	SrHit h = srTrace(o, dir, maxDist);
+	if (!h.hit) { hitPos = o + dir * 1.0e4; Lo = srSkyAt(dir, sky); return; }
+	hitPos = o + dir * h.t;
+	Lo = srShadeHit(h, hitPos, sky, lightScale);
+}
+void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
+	srGISampleN(pos, N, N, sky, maxDist, lightScale, hitPos, Lo);
+}
+
+// One cosine-weighted path segment: returns incoming radiance estimate at (pos, N).
+vec3 srGIN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale) {
+	vec3 dir = srGIDir(N, Ng);
+	vec3 o = pos + Ng * 0.02;
+	SrHit h = srTrace(o, dir, maxDist);
+	if (!h.hit) return srSkyAt(dir, sky);
+	return srShadeHit(h, o + dir * h.t, sky, lightScale);
+}
+vec3 srGI(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale) { return srGIN(pos, N, N, sky, maxDist, lightScale); }
+#endif

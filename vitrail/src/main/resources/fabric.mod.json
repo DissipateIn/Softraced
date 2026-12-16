@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "softraced",
+  "version": "${version}",
+  "name": "Softraced (Vitrail, 26.2)",
+  "description": "Experimental client-side voxel scene data and lighting integration for compatible shader packs, running on Vitrail Shaders (Minecraft 26.2, native Vulkan renderer). Independent implementation; not affiliated with Photonics or Vitrail.",
+  "authors": ["Softraced contributors"],
+  "license": "LGPL-3.0-only",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.softraced.client.SoftracedClient"],
+    "modmenu": ["dev.softraced.client.ModMenuIntegration"]
+  },
+  "suggests": { "modmenu": "*" },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "fabric-api": "*",
+    "vitrail": ">=0.13.0",
+    "java": ">=25"
+  }
+}

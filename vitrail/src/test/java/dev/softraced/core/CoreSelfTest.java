@@ -1,0 +1,113 @@
+package dev.softraced.core;
+
+/** Plain-main harness (no JUnit needed): java -cp out dev.softraced.core.CoreSelfTest */
+public final class CoreSelfTest {
+    static int fails = 0;
+    static void check(boolean c, String what) { if (!c) { fails++; System.out.println("FAIL: " + what); } else System.out.println("ok:   " + what); }
+
+    public static void main(String[] a) {
+        VoxelGrid g = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        g.set(10, 5, 10, 1, true);
+        check(g.isSolid(10, 5, 10), "set/isSolid");
+        check(!g.isSolid(11, 5, 10), "neighbour empty");
+        g.set(10, 5, 10, 0, false);
+        check(!g.isSolid(10, 5, 10), "clear voxel");
+
+        g.set(20, 5, 5, 7, true);
+        var h = VoxelTracer.trace(g, 5.5, 5.5, 5.5, 1, 0, 0, 64);
+        check(h.hit && h.x == 20 && h.nx == -1 && Math.abs(h.t - 14.5) < 1e-6, "ray +X hits voxel 20 with normal -X, t=14.5");
+        var m = VoxelTracer.trace(g, 5.5, 6.5, 5.5, 1, 0, 0, 64);
+        check(!m.hit, "ray one row above misses");
+        var s = VoxelTracer.trace(g, 30.5, 5.5, 5.5, -1, 0, 0, 64);
+        check(s.hit && s.x == 20 && s.nx == 1, "ray -X hits from other side, normal +X");
+        check(!VoxelTracer.trace(g, 5.5, 5.5, 5.5, 1, 0, 0, 10).hit, "maxT respected");
+        check(VoxelTracer.visible(g, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5), "visible before wall");
+        check(!VoxelTracer.visible(g, 5.5, 5.5, 5.5, 25.5, 5.5, 5.5), "blocked by wall");
+
+        // diagonal, cross-brick
+        g.set(40, 40, 40, 3, true);
+        double inv = 1 / Math.sqrt(3);
+        var d = VoxelTracer.trace(g, 33.5, 33.5, 33.5, inv, inv, inv, 64);
+        check(d.hit && d.x == 40 && d.y == 40 && d.z == 40, "diagonal hit");
+
+        // brute-force cross-check against dense sampling
+        java.util.Random r = new java.util.Random(1);
+        for (int i = 0; i < 300; i++) g.set(r.nextInt(64), r.nextInt(64), r.nextInt(64), 1, true);
+        int bad = 0;
+        for (int i = 0; i < 2000; i++) {
+            double ox = r.nextDouble() * 64, oy = r.nextDouble() * 64, oz = r.nextDouble() * 64;
+            double dx = r.nextGaussian(), dy = r.nextGaussian(), dz = r.nextGaussian(), l = Math.sqrt(dx*dx+dy*dy+dz*dz);
+            dx /= l; dy /= l; dz /= l;
+            if (g.isSolid((int)Math.floor(ox),(int)Math.floor(oy),(int)Math.floor(oz))) continue;
+            var hit = VoxelTracer.trace(g, ox, oy, oz, dx, dy, dz, 40);
+            // march finely
+            boolean ref = false; double tref = -1;
+            for (double t = 0; t < 40; t += 0.002) {
+                int x=(int)Math.floor(ox+dx*t), y=(int)Math.floor(oy+dy*t), z=(int)Math.floor(oz+dz*t);
+                if (x<0||y<0||z<0||x>=64||y>=64||z>=64) { ref=false; break; }
+                if (g.isSolid(x,y,z)) { ref = true; tref = t; break; }
+            }
+            if (ref != hit.hit || (ref && Math.abs(tref - hit.t) > 0.01)) bad++;
+        }
+        check(bad <= 5, "DDA matches fine marching (mismatches=" + bad + "/2000, tolerance 5 for grazing edges)");
+        // ---- translucency ----
+        VoxelGrid tg = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        BlockPalette pal = new BlockPalette();
+        pal.set(5, 1f, 0f, 0f, 0.8f, 0, 0, 0);
+        tg.setKind(10, 5, 5, 5, VoxelGrid.TRANSLUCENT);
+        float[] tr = new float[3];
+        VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
+        check(Math.abs(tr[0] - 1f) < 1e-5 && Math.abs(tr[1] - 0.2f) < 1e-5, "red glass tints light (r=1, g=0.2)");
+        check(!tg.isSolid(10, 5, 5) && tg.kindAt(10, 5, 5) == VoxelGrid.TRANSLUCENT, "translucent is not opaque");
+        check(!VoxelTracer.trace(tg, 5.5, 5.5, 5.5, 1, 0, 0, 30).hit, "opaque tracer passes through glass");
+        tg.setKind(12, 5, 5, 1, VoxelGrid.OPAQUE);
+        VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
+        check(tr[0] == 0f, "opaque behind glass blocks light");
+        tg.setKind(12, 5, 5, 0, VoxelGrid.AIR); tg.setKind(10, 5, 5, 0, VoxelGrid.AIR);
+        check(tg.usedBricks() == 0, "bricks freed when emptied");
+
+        // ---- pool exhaustion ----
+        VoxelGrid small = new VoxelGrid(64, 64, 64, 2);
+        small.set(0, 0, 0, 1, true); small.set(16, 0, 0, 1, true); boolean ok3 = small.set(32, 0, 0, 1, true);
+        check(!ok3 && small.droppedBricks() == 1, "pool exhaustion is reported, not fatal");
+
+        // ---- packed layout + GLSL algorithm mirror vs reference ----
+        VoxelGrid pg = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        pg.setOrigin(0, 0, 0);
+        java.util.Random rr = new java.util.Random(7);
+        for (int i = 0; i < 4000; i++) pg.set(rr.nextInt(200), rr.nextInt(100), rr.nextInt(200), 1 + rr.nextInt(300), true);
+        for (int i = 0; i < 300; i++) pg.setKind(rr.nextInt(200), rr.nextInt(100), rr.nextInt(200), 7, VoxelGrid.TRANSLUCENT);
+        java.util.List<double[]> slab = java.util.List.of(new double[]{0, 0, 0, 1, 0.5, 1}), post = java.util.List.of(new double[]{0.375, 0, 0.375, 0.625, 1, 0.625}), stair = java.util.List.of(new double[]{0, 0, 0, 1, .5, 1}, new double[]{0, .5, 0, .5, 1, 1});
+        int[] sids = {pg.shapes.register(5, ShapeRaster.rasterize(slab)), pg.shapes.register(6, ShapeRaster.rasterize(post)), pg.shapes.register(7, ShapeRaster.rasterize(stair))};
+        for (int i = 0; i < 1500; i++) pg.setKind(rr.nextInt(200), rr.nextInt(100), rr.nextInt(200), sids[rr.nextInt(3)], VoxelGrid.PARTIAL);
+        PackedTracerMirror m2 = new PackedTracerMirror(pg);
+        int mism = 0, tested = 0; float[] ot = new float[1];
+        for (int i = 0; i < 20000; i++) {
+            double ox = 20 + rr.nextDouble() * 160, oy = 10 + rr.nextDouble() * 80, oz = 20 + rr.nextDouble() * 160;
+            double dx = rr.nextGaussian(), dy = rr.nextGaussian(), dz = rr.nextGaussian(), l = Math.sqrt(dx*dx+dy*dy+dz*dz);
+            dx /= l; dy /= l; dz /= l;
+            if (pg.isSolid((int)Math.floor(ox),(int)Math.floor(oy),(int)Math.floor(oz))) continue;
+            tested++;
+            var ref = VoxelTracer.trace(pg, ox, oy, oz, dx, dy, dz, 60);
+            int[] gl = m2.trace((float)ox,(float)oy,(float)oz,(float)dx,(float)dy,(float)dz,60f, ot);
+            boolean same = (gl != null) == ref.hit && (!ref.hit || (gl[0]==ref.x && gl[1]==ref.y && gl[2]==ref.z && Math.abs(ot[0]-ref.t) < 1e-2));
+            if (!same) mism++;
+        }
+        check(mism <= tested / 500, "GLSL mirror on packed buffers matches reference (mismatch " + mism + "/" + tested + ")");
+        // block ids survive packing (odd and even voxel)
+        pg.set(3, 3, 3, 1234, true); pg.set(4, 3, 3, 4001, true);
+        PackedTracerMirror m3 = new PackedTracerMirror(pg);
+        check(m3.blockId(3, 3, 3) == 1234 && m3.blockId(4, 3, 3) == 4001, "packed u16 block ids round-trip");
+        check(GpuPacker.scene(new SceneState()).capacity() == SrLayout.SIZE_SCENE, "scene buffer size");
+
+        // ---- GLSL/Java layout agreement ----
+        try {
+            String glsl = java.nio.file.Files.readString(java.nio.file.Path.of("packkit/shaders/softraced/sr_buffers.glsl"));
+            check(glsl.contains("ivec3(256, 128, 256)") && glsl.contains("ivec3(32, 16, 32)") && glsl.contains("SR_MAX_SLOTS " + SrLayout.MAX_SLOTS)
+                  && glsl.contains("SR_MAX_LIGHTS " + SrLayout.MAX_LIGHTS) && glsl.contains("binding = " + SrLayout.BUF_BRICK_INDEX)
+                  && glsl.contains("binding = " + SrLayout.BUF_PALETTE) && glsl.contains("0x53520001u"), "sr_buffers.glsl matches SrLayout");
+        } catch (java.io.IOException e) { check(false, "read sr_buffers.glsl: " + e); }
+        System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
+        System.exit(fails == 0 ? 0 : 1);
+    }
+}
