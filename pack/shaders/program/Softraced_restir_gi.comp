@@ -31,11 +31,11 @@ uniform vec2 screenSize;
 uniform vec2 taaOffset;
 uniform int frameCounter;
 
+#include "/program/Softraced_pixel.inc"
 #include "/softraced/sr_restir_gi.glsl"
 #if defined SR_RESTIR
 #include "/softraced/sr_restir.glsl"
 #endif
-#include "/program/Softraced_pixel.inc"
 
 SrGiRes loadPrev(ivec2 q, bool even) {   // previous frame's parity
 	return even ? srGiResLoad(imageLoad(sr_gres0_image, srPB(q)), imageLoad(sr_gres1_image, srPB(q)))

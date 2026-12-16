@@ -14,19 +14,8 @@
 
 struct SrGiRes { vec3 hit; vec3 Lo; float W; float M; vec3 hitNormal; };
 
-vec2 srGiEncodeNormal(vec3 n) {
-	n /= abs(n.x) + abs(n.y) + abs(n.z);
-	vec2 oct = n.xy;
-	if (n.z < 0.0) oct = (1.0 - abs(oct.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(oct, vec2(0.0)));
-	return oct * 0.5 + 0.5;
-}
-
-vec3 srGiDecodeNormal(vec2 encoded) {
-	vec2 oct = encoded * 2.0 - 1.0;
-	vec3 n = vec3(oct, 1.0 - abs(oct.x) - abs(oct.y));
-	if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
-	return normalize(n);
-}
+vec2 srGiEncodeNormal(vec3 n) { return SrEncodeHistoryNormal(n); }
+vec3 srGiDecodeNormal(vec2 encoded) { return SrDecodeHistoryNormal(encoded); }
 
 bool srGiHistorySurfaceMatches(float historyDepth, float expectedDepth, vec3 historyNormal, vec3 currentNormal) {
 	return historyDepth > 0.0

@@ -30,12 +30,12 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.
 sourceSets { test { java { srcDir 'src/test/java' } } }
 repositories { mavenCentral() }
 dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
-['CoreSelfTest', 'FeatureSelfTest', 'RestirReference', 'RestirGiReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
         workingDir = projectDir
     }
 }
-tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference', 'selfRestirGiReference' }
+tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference' }
 tasks.named('test') { enabled = false }

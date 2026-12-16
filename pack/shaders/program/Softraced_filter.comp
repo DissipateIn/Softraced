@@ -16,6 +16,11 @@ layout (rgba16f) uniform image2D sr_raw_gi_image;
 layout (rgba16f) uniform image2D sr_dir_image;
 layout (rgba16f) uniform image2D sr_gi_image;
 layout (rgba16f) uniform image2D sr_dirf_image;   // fast (responsive) direct history
+#ifdef SR_RESTIR
+layout (rgba32f) uniform image2D sr_res_image;
+#else
+layout (rg16f) uniform image2D sr_gi_normal_image;
+#endif
 
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
@@ -30,14 +35,32 @@ uniform vec2 screenSize;
 uniform vec2 taaOffset;
 uniform int frameCounter;
 
+#include "/program/Softraced_pixel.inc"
+#ifdef SR_RESTIR
+#include "/softraced/sr_restir.glsl"
+#endif
 
 float srLumF(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
-vec3 SrDecodeNormal(vec2 e) {
-	vec2 p = e * 2.0 - 1.0;
-	vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
-	if (n.z <= 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
-	return normalize(n);
+vec3 srPreviousNormal(ivec2 p, bool even, out bool valid) {
+	#ifdef SR_RESTIR
+		SrReservoir r = srResLoad(even ? imageLoad(sr_res_image, srPB(p)) : imageLoad(sr_res_image, srPA(p)));
+		valid = dot(r.surfaceNormal, r.surfaceNormal) > 0.5;
+		return r.surfaceNormal;
+	#else
+		vec2 encoded = even ? imageLoad(sr_gi_normal_image, srPB(p)).xy : imageLoad(sr_gi_normal_image, srPA(p)).xy;
+		valid = true;
+		return SrDecodeHistoryNormal(encoded);
+	#endif
+}
+
+bool srHistoryDepthMatches(float historyDepth, float expectedDepth) {
+	return historyDepth > 0.0 && abs(historyDepth - expectedDepth) <= max(0.1, 0.02 * expectedDepth);
+}
+
+vec3 srClampHistory(vec3 history, vec3 neighborhoodMin, vec3 neighborhoodMax) {
+	vec3 margin = (neighborhoodMax - neighborhoodMin) * 0.1 + vec3(0.01);
+	return clamp(history, neighborhoodMin - margin, neighborhoodMax + margin);
 }
 
 void main() {
@@ -59,6 +82,8 @@ void main() {
 	// --- spatial: 5x5 cross-bilateral on distance and normal ---
 	vec3 N0 = SrDecodeNormal(texelFetch(colortex3, px, 0).xy);
 	vec3 sumDir = rawDir.rgb, sumGi = rawGi.rgb; float wsum = 1.0, wsumGi = 1.0;
+	vec3 minDir = rawDir.rgb, maxDir = rawDir.rgb;
+	vec3 minGi = rawGi.rgb, maxGi = rawGi.rgb;
 	for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
 		if (x == 0 && y == 0) continue;
 		ivec2 q = clamp(px + ivec2(x, y) * 2, ivec2(0), size - 1);
@@ -72,12 +97,15 @@ void main() {
 			w *= exp(-abs(l0 - l1) / (SR_SHADOW_WEIGHT * (max(l0, l1) + 0.03)));
 		#endif
 		sumDir += d.rgb * w;
+		if (w > 0.05) { minDir = min(minDir, d.rgb); maxDir = max(maxDir, d.rgb); }
 		#ifdef SR_GI_SHARP
 			float wg = w * pow(max(dot(N0, N1), 0.0), 16.0);        // tighter normal weight keeps GI detail crisp (a little noisier)
 		#else
 			float wg = w;
 		#endif
-		sumGi += imageLoad(sr_raw_gi_image, q).rgb * wg; wsumGi += wg; wsum += w;
+		vec3 giSample = imageLoad(sr_raw_gi_image, q).rgb;
+		sumGi += giSample * wg; wsumGi += wg; wsum += w;
+		if (wg > 0.05) { minGi = min(minGi, giSample); maxGi = max(maxGi, giSample); }
 	}
 	vec3 curDir = sumDir / wsum, curGi = sumGi / wsumGi;
 
@@ -97,17 +125,31 @@ void main() {
 
 	float blend = 1.0;                                    // weight of the new sample
 	vec4 histDir = vec4(0.0), histGi = vec4(0.0);
+	float expectedDepth = length(prevView);
+	vec3 currentWorldNormal = normalize(mat3(gbufferModelViewInverse) * SrDecodeNormal(texelFetch(colortex3, px, 0).xy));
 	if (prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
 		ivec2 pq = ivec2(prevUv * screenSize);
 		histDir = even ? imageLoad(sr_dir_image, srPB(pq)) : imageLoad(sr_dir_image, srPA(pq));
 		histGi  = even ? imageLoad(sr_gi_image, srPB(pq))  : imageLoad(sr_gi_image, srPA(pq));
-		if (histDir.a > 0.0 && abs(histDir.a - length(prevView)) < 0.08 * length(prevView) + 0.1) blend = 1.0 - SR_TEMPORAL;
+		bool historyNormalValid;
+		vec3 previousWorldNormal = srPreviousNormal(pq, even, historyNormalValid);
+		bool sameSurface = historyNormalValid && srHistoryDepthMatches(histDir.a, expectedDepth)
+				&& srHistoryDepthMatches(histGi.a, expectedDepth)
+				&& dot(previousWorldNormal, currentWorldNormal) >= 0.85;
+		if (sameSurface) {
+			float motionPixels = length((prevUv - (vec2(px) + 0.5) / screenSize) * screenSize);
+			float historyConfidence = SR_TEMPORAL * exp(-0.02 * motionPixels);
+			blend = 1.0 - historyConfidence;
+			histDir.rgb = srClampHistory(histDir.rgb, minDir, maxDir);
+			histGi.rgb = srClampHistory(histGi.rgb, minGi, maxGi);
+		}
 	}
 	vec3 outDir = mix(histDir.rgb, curDir, blend);
 	// fast history: short-memory copy of the direct light; when it disagrees with the slow history (light or shadow changed) trust it
 	vec4 histFast = vec4(0.0);
 	if (blend < 1.0) histFast = even ? imageLoad(sr_dirf_image, srPB(ivec2(prevUv * screenSize))) : imageLoad(sr_dirf_image, srPA(ivec2(prevUv * screenSize)));
-	vec3 fastDir = blend < 1.0 && histFast.a > 0.0 ? mix(histFast.rgb, curDir, 0.5) : curDir;
+	bool fastHistoryValid = blend < 1.0 && srHistoryDepthMatches(histFast.a, expectedDepth);
+	vec3 fastDir = fastHistoryValid ? mix(srClampHistory(histFast.rgb, minDir, maxDir), curDir, 0.5) : curDir;
 	float lumSlow = srLumF(outDir), lumFast = srLumF(fastDir);
 	float disagree = clamp(abs(lumSlow - lumFast) / (lumSlow + lumFast + 0.02) * 4.0, 0.0, 1.0);
 	outDir = mix(outDir, fastDir, disagree);
