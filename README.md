@@ -18,7 +18,7 @@ The project is an independent implementation. It is not affiliated with, or deri
 - World-space GI hit history with receiver-depth/normal validation; it reuses direct-reservoir metadata when available to avoid an extra image binding
 - Direct-light history validates light identity
 - Depth/normal/material/albedo-validated temporal accumulation with motion-weighted history and neighborhood color clipping
-- Depth/normal-aware spatial filtering
+- Depth/normal/material/albedo-aware spatial filtering across all three SVGF à-trous stages
 - Shared temporal luminance moments and ping-ponged material/albedo history are retained for direct and GI histories
 - Three iterative depth/normal-aware à-trous stages filter direct and GI lighting
 - Native Softraced light definitions with block- and state-specific overrides

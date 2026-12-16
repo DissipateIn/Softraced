@@ -49,11 +49,20 @@ float srMomentVariance(vec2 moments) {
 	return max(0.0, moments.y - moments.x * moments.x);
 }
 
+bool srSpatialMaterialMatches(ivec2 a, ivec2 b) {
+	vec4 materialA = srMaterialCurrent(a);
+	vec4 materialB = srMaterialCurrent(b);
+	vec3 delta = abs(materialA.rgb - materialB.rgb);
+	return abs(materialA.a - materialB.a) <= (0.5 / 255.0)
+		&& max(max(delta.r, delta.g), delta.b) <= 0.08;
+}
+
 float srSpatialVariance(vec3 rawDir, vec3 rawGi, ivec2 px, ivec2 size) {
 	vec2 dirMoments = vec2(0.0), giMoments = vec2(0.0);
 	float count = 0.0;
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
 		ivec2 q = clamp(px + ivec2(x, y), ivec2(0), size - 1);
+		if (!srSpatialMaterialMatches(px, q)) continue;
 		vec4 d = imageLoad(sr_raw_dir_image, q);
 		if (d.a <= 0.0) continue;
 		float dl = srLumF(d.rgb);
@@ -129,6 +138,7 @@ void main() {
 	for (int ky = -2; ky <= 2; ky++) for (int kx = -2; kx <= 2; kx++) {
 		if (kx == 0 && ky == 0) continue;
 		ivec2 q = clamp(px + ivec2(kx, ky), ivec2(0), size - 1);
+		if (!srSpatialMaterialMatches(px, q)) continue;
 		vec4 d = imageLoad(sr_raw_dir_image, q);
 		if (d.a <= 0.0) continue;
 		vec3 N1 = SrDecodeNormal(texelFetch(colortex3, q, 0).xy);

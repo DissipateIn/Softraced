@@ -48,6 +48,8 @@ single-bounce implementation is visually and numerically stable.
 - [x] Retain ping-ponged linear-albedo and material-code history; reject temporal reuse when either changes.
 - [x] Complete three iterative à-trous filtering passes using temporal moments
   and variance-guided multi-scale weighting.
+- Add current-frame material-class and linear-albedo rejection to the initial
+  spatial filter, its variance estimate, and both later à-trous passes.
 
 ## 3. Full SVGF filtering
 
