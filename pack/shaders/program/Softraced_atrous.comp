@@ -8,15 +8,17 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 #include "/lib/Head/Common.inc"
 uniform vec2 screenSize;
 #include "/softraced/sr_buffers.glsl"
-#include "/program/Softraced_pixel.inc"
 
 #ifdef SR_IN_USE
 layout (rgba16f) uniform image2D sr_dir_image;
 layout (rgba16f) uniform image2D sr_gi_image;
 layout (rgba16f) uniform image2D sr_atrous_dir_image;
 layout (rgba16f) uniform image2D sr_atrous_gi_image;
+uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
 uniform int frameCounter;
+
+#include "/program/Softraced_pixel.inc"
 
 ivec2 srAtrousA(ivec2 p) { return p; }
 ivec2 srAtrousB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
