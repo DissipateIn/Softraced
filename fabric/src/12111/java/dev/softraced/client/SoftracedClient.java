@@ -120,8 +120,11 @@ public final class SoftracedClient implements ClientModInitializer {
         var player = mc.player;
         if (level == null || player == null) { mtLevelRef = null; return; }
         ensureConfig();
+        // Pause scanning and uploads while any inventory, settings, or other screen is open.
+        if (mc.screen != null) { mtLevelRef = null; return; }
         texturesOn = engine.config.textureColors();
-        boolean mt = engine.config.multiThread;
+        // Minecraft world and resource-manager APIs must only be read on the client thread.
+        boolean mt = false;
         Vec3 look = player.getViewVector(1.0f);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(),
             look.x, look.y, look.z,

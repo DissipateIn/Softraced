@@ -9,28 +9,28 @@ public final class SrConfig {
     public static final String[] PERF_NAMES = {"Off (full quality)", "Balanced", "Low latency"};
 
     /** Lights traced per 16x16 chunk column. */
-    public int maxLightsPerChunk = 20;
+    public int maxLightsPerChunk = 8;
     /** Hard cap on lights uploaded per frame (2 slots are reserved for handheld lights). */
-    public int maxLights = SrLayout.MAX_LIGHTS - SceneState.HANDHELD_SLOTS;
+    public int maxLights = 128;
     public boolean handheldLights = true;
     /** 512x128x512 voxel window (32 chunks). Needs the pack option SR_WIDE_WINDOW and roughly 4x the memory/scan time. */
     public boolean wideWindow = false;
     /** Brick columns (8x8 blocks) rescanned per tick: higher = block changes show sooner, costs CPU. */
-    public int scanColumnsPerTick = 24;
+    public int scanColumnsPerTick = 4;
     /** Radius in blocks around the player of the area where lighting is traced, independent of render distance. Capped by the voxel window
      *  (128 normal, 256 with wideWindow). Smaller = less CPU, faster block updates; blocks and lights outside it are not traced. */
-    public int traceRadius = 256;
+    public int traceRadius = 64;
     /** Performance mode: 0 = off (full quality), 1 = balanced, 2 = low latency. Lower modes do less CPU/upload work per tick (fewer block rescans,
      *  fewer lights, rarer buffer uploads), which reduces stutter and input latency; block changes then show up a little later. */
-    public int perfMode = PERF_OFF;
+    public int perfMode = PERF_LOW_LATENCY;
     /** GLFW key code that opens the Softraced settings screen while no other screen is open (75 = K, 0 = disabled). */
     public int settingsKey = 75;
     /** Biome-style green tint on grass and leaves (fixed plains-like colour, not the real per-biome colour). Off by default. */
     public boolean tintFoliage = false;
     /** Use per-face colours and PBR data (LabPBR _s textures) from the active resource pack's block textures. */
-    public boolean textureColors = true;
+    public boolean textureColors = false;
     /** Scan the world and pack GPU data on a background thread instead of the game thread (only the final GL upload stays on the render thread). */
-    public boolean multiThread = true;
+    public boolean multiThread = false;
     /** Radius (blocks) used by the /softraced export command. */
     public int exportRadius = 32;
     /** Extra native Softraced light definitions that override the shader pack's. */
@@ -77,12 +77,16 @@ public final class SrConfig {
         traceRadius = Math.max(16, Math.min(256, traceRadius));
         perfMode = Math.max(PERF_OFF, Math.min(PERF_LOW_LATENCY, perfMode));
         settingsKey = Math.max(0, settingsKey);
+        // ClientLevel and resource-manager access are client-thread-only.
+        multiThread = false;
     }
 
     // ---- values actually used by the engine/uploaders (performance mode applied)
     private double perfScale(double off, double balanced, double low) { return perf() == PERF_OFF ? off : perf() == PERF_BALANCED ? balanced : low; }
     /** Brick columns rescanned per tick. */
     public int effScanColumns(boolean wide) { return Math.max(1, (int) Math.round(scan() * (wide ? 3 : 1) * perfScale(1.0, 0.5, 0.25))); }
+    /** CPU time budget for scanning; one column is always allowed for forward progress. */
+    public long scanBudgetNanos() { return (long) perfScale(8_000_000L, 4_000_000L, 2_000_000L); }
     public int effMaxLightsPerChunk() { return Math.max(1, (int) Math.ceil(lightsPerChunk() * perfScale(1.0, 0.75, 0.5))); }
     public int effMaxLights() { return Math.max(1, (int) Math.ceil(maxLights * perfScale(1.0, 0.75, 0.5))); }
     /** Ticks between world-light re-selections (20 ticks = 1 s). */

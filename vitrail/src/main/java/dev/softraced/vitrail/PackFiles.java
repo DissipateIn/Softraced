@@ -3,6 +3,7 @@ package dev.softraced.vitrail;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Locale;
@@ -53,12 +54,12 @@ public final class PackFiles {
 
     public static Optional<String> read(String relativePath) {
         String name = currentPackName();
-        if (name == null) return Optional.empty();
+        if (name == null) return bundled(relativePath);
         Path pack = packsDir().resolve(name);
         try {
             if (Files.isDirectory(pack)) {
                 Path f = pack.resolve(relativePath);
-                return Files.isRegularFile(f) ? Optional.of(Files.readString(f, StandardCharsets.UTF_8)) : Optional.empty();
+                return Files.isRegularFile(f) ? Optional.of(Files.readString(f, StandardCharsets.UTF_8)) : bundled(relativePath);
             }
             if (Files.isRegularFile(pack)) {
                 try (FileSystem fs = FileSystems.newFileSystem(pack, Map.<String, Object>of())) {
@@ -74,7 +75,15 @@ public final class PackFiles {
                 }
             }
         } catch (IOException | RuntimeException e) { /* fall through: treated as "no file" */ }
-        return Optional.empty();
+        return bundled(relativePath);
+    }
+
+    /** Use the bundled native emitter table when the active shaderpack omits its optional copy. */
+    private static Optional<String> bundled(String relativePath) {
+        if (!"shaders/softraced_lights.json".equals(relativePath)) return Optional.empty();
+        try (InputStream in = PackFiles.class.getResourceAsStream("/softraced_lights.json")) {
+            return in == null ? Optional.empty() : Optional.of(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (IOException e) { return Optional.empty(); }
     }
 
     /** The player's option choices for the active pack: shaderpacks/&lt;pack file name&gt;.txt. Null if unknown. */

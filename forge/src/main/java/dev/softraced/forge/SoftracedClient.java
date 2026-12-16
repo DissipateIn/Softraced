@@ -112,8 +112,11 @@ final class SoftracedClient {
         LocalPlayer player = mc.player;
         if (level == null || player == null || !OculusBridge.available()) { mtLevelRef = null; return; }
         ensureConfig();
+        // Pause scanning and uploads while any inventory, settings, or other screen is open.
+        if (mc.screen != null) { mtLevelRef = null; return; }
         texturesOn = engine.config.textureColors();
-        boolean mt = engine.config.multiThread;
+        // Minecraft world and resource-manager APIs must only be read on the client thread.
+        boolean mt = false;
         Vec3 look = player.getViewVector(1.0F);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
                 heldBlock(player.getMainHandItem()), heldBlock(player.getOffhandItem()));

@@ -30,6 +30,7 @@ dependencies {
 }
 
 tasks.named('processResources', ProcessResources).configure {
+    from('../pack/shaders/softraced_lights.json') { rename { 'softraced_lights.json' } }
     var props = [mod_id: mod_id, mod_version: mod_version, minecraft_version: minecraft_version]
     inputs.properties props
     filesMatching(['META-INF/mods.toml']) { expand props }

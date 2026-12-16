@@ -58,6 +58,7 @@ java { withSourcesJar() }
 tasks.named("remapSourcesJar") { enabled = false }
 
 tasks.named("processResources", ProcessResources).configure {
+    from('../pack/shaders/softraced_lights.json') { rename { 'softraced_lights.json' } }
     if (target12111) {
         exclude 'fabric.mod.json'
         from('src/12111/resources') { include 'fabric.mod.json' }

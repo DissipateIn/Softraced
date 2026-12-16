@@ -149,7 +149,9 @@ public final class SrEngine {
         int oz = Math.floorDiv((int) Math.floor(p.z()) - SrLayout.WINDOW_Z / 2, 8) * 8;
         int oy = chooseOriginY(world, p.eyeY());
         if (ox != grid.originX() || oy != grid.originY() || oz != grid.originZ()) {
-            grid.clear(); grid.setOrigin(ox, oy, oz); worldLights.clear(); scene.assign(List.of()); scanCursor = 0; colActive = new boolean[0];
+            grid.shiftOrigin(ox, oy, oz);
+            worldLights.values().removeIf(l -> !grid.contains((int) Math.floor(l.x()), (int) Math.floor(l.y()), (int) Math.floor(l.z())));
+            scene.assign(List.of()); scanCursor = 0; colActive = new boolean[0]; tickCounter = 0;
         }
         int scanBudget = config.effScanColumns(SrLayout.wide());
         int rad = config.effTraceRadius(SrLayout.WINDOW_X);
@@ -157,7 +159,9 @@ public final class SrEngine {
         int cols = columns(), wcols = SrLayout.WINDOW_X / 8, px = (int) Math.floor(p.x()), pz = (int) Math.floor(p.z());
         if (colActive.length != cols) colActive = new boolean[cols];
         int scanned = 0, visited = 0;
-        while (scanned < scanBudget && visited < cols) {                    // out-of-area columns do not use up the scan budget
+        long scanStarted = System.nanoTime();
+        while (scanned < scanBudget && visited < cols
+                && (scanned == 0 || System.nanoTime() - scanStarted < config.scanBudgetNanos())) {                    // out-of-area columns do not use up the scan budget
             visited++;
             int col = scanCursor++ % cols;
             int cx = ox + (col % wcols) * 8, cz = oz + (col / wcols) * 8;

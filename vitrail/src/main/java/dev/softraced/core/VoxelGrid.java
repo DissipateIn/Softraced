@@ -41,6 +41,29 @@ public final class VoxelGrid {
 
     public int sizeX() { return sizeX; }
     public void setOrigin(int x, int y, int z) { originX = x; originY = y; originZ = z; version++; }
+
+    /** Move by whole 8-block bricks, retaining overlapping voxel storage without rebuilding it. */
+    public void shiftOrigin(int x, int y, int z) {
+        int dxBlocks = x - originX, dyBlocks = y - originY, dzBlocks = z - originZ;
+        if (dxBlocks == 0 && dyBlocks == 0 && dzBlocks == 0) return;
+        if (dxBlocks % BRICK != 0 || dyBlocks % BRICK != 0 || dzBlocks % BRICK != 0) {
+            clear(); setOrigin(x, y, z); return;
+        }
+        int sx = dxBlocks / BRICK, sy = dyBlocks / BRICK, sz = dzBlocks / BRICK;
+        int[] previous = brickIndex.clone(), shifted = new int[brickIndex.length];
+        boolean[] used = new boolean[slotCount], retained = new boolean[slotCount];
+        for (int value : previous) if (value > 0) used[value - 1] = true;
+        for (int bz = 0; bz < bricksZ; bz++) for (int by = 0; by < bricksY; by++) for (int bx = 0; bx < bricksX; bx++) {
+            int oldX = bx + sx, oldY = by + sy, oldZ = bz + sz;
+            if (oldX < 0 || oldY < 0 || oldZ < 0 || oldX >= bricksX || oldY >= bricksY || oldZ >= bricksZ) continue;
+            int value = previous[cell(oldX, oldY, oldZ)];
+            shifted[cell(bx, by, bz)] = value;
+            if (value > 0) retained[value - 1] = true;
+        }
+        for (int slot = 0; slot < slotCount; slot++) if (used[slot] && !retained[slot]) freeSlot(slot);
+        System.arraycopy(shifted, 0, brickIndex, 0, brickIndex.length);
+        originX = x; originY = y; originZ = z; version++;
+    }
     public int originX() { return originX; }
     public int originY() { return originY; }
     public int originZ() { return originZ; }
