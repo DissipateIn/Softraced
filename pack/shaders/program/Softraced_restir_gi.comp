@@ -34,6 +34,7 @@ uniform int frameCounter;
 
 #include "/softraced/sr_buffers.glsl"
 #include "/program/Softraced_pixel.inc"
+#include "/softraced/sr_material.glsl"
 #include "/softraced/sr_restir_gi.glsl"
 #if defined SR_RESTIR
 #include "/softraced/sr_restir.glsl"
@@ -91,7 +92,7 @@ void main() {
 		vec3 historyNormal = loadPrevReceiverNormal(pq, even, historyNormalValid);
 		float expectedDepth = length(prevView);
 		// Slightly tighter normal threshold than Phase A for cleaner temporal history.
-		bool sameSurface = historyNormalValid
+		bool sameSurface = srMaterialMatches(pq, even, px) && historyNormalValid
 				&& history.a > 0.0
 				&& abs(history.a - expectedDepth) <= max(0.1, 0.02 * expectedDepth)
 				&& dot(historyNormal, N) >= 0.90;
@@ -138,7 +139,8 @@ void main() {
 		bool sourceHistoryNormalValid;
 		vec3 sourceHistoryNormal = loadPrevReceiverNormal(sourcePrevPx, even, sourceHistoryNormalValid);
 		float sourceExpectedDepth = length(sourcePrevView);
-		if (!sourceHistoryNormalValid
+		if (!srMaterialMatches(sourcePrevPx, even, q)
+				|| !sourceHistoryNormalValid
 				|| !srGiHistorySurfaceMatches(sourceHistory.a, sourceExpectedDepth, sourceHistoryNormal, N2)) continue;
 		SrGiRes n = loadPrev(sourcePrevPx, even);
 		if (n.M <= 0.0 || n.W <= 0.0) continue;
@@ -179,6 +181,7 @@ void main() {
 	if (even) { imageStore(sr_gres0_image, srPA(px), vec4(acc.y.hit, W)); imageStore(sr_gres1_image, srPA(px), vec4(acc.y.Lo, packedMeta)); }
 	else      { imageStore(sr_gres0_image, srPB(px), vec4(acc.y.hit, W)); imageStore(sr_gres1_image, srPB(px), vec4(acc.y.Lo, packedMeta)); }
 	imageStore(sr_raw_gi_image, px, vec4(gi, dist));
+	srMaterialStore(px, even, true);
 }
 
 #else

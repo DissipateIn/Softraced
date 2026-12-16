@@ -45,16 +45,16 @@ single-bounce implementation is visually and numerically stable.
 - Preserve receiver depth and normal validity.
 - Reuse direct-reservoir metadata where it remains valid.
 - Remove unnecessary or stale image bindings.
-- Retain material/albedo history once a stable data layout is available.
-- Complete iterative à-trous filtering using the existing temporal moments and
-  variance-guided multi-scale weighting.
+- [x] Retain ping-ponged linear-albedo and material-code history; reject temporal reuse when either changes.
+- [x] Complete three iterative à-trous filtering passes using temporal moments
+  and variance-guided multi-scale weighting.
 
 ## 3. Full SVGF filtering
 
 - [x] Retain temporal luminance moments for direct and GI histories.
 - [x] Use variance-guided multi-scale spatial weighting.
-- [ ] Add material/albedo history.
-- [x] Add iterative à-trous denoising passes.
+- [x] Add material/albedo history with per-frame ping-pong, material-code checks, and albedo-change rejection.
+- [x] Add three iterative à-trous denoising passes at dilation 1, 2, and 4.
 - Tune filter settings for low-, medium-, and high-performance hardware.
 - Validate contact shadows and fine geometry.
 

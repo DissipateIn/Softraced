@@ -27,6 +27,7 @@ uniform int frameCounter;
 
 #include "/softraced/sr_restir.glsl"
 #include "/program/Softraced_pixel.inc"
+#include "/softraced/sr_material.glsl"
 
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -34,7 +35,8 @@ void main() {
 	bool even = (frameCounter & 1) == 0;
 	SrReservoir r = srResEmpty();
 	vec3 local = vec3(0.0), N = vec3(0.0, 1.0, 0.0); float dist;
-	if (srActive() && SrReconstruct(px, local, N, dist)) {
+	bool hasSurface = srActive() && SrReconstruct(px, local, N, dist);
+	if (hasSurface) {
 		srSeed(uvec2(px) + uvec2(17u, 91u), uint(frameCounter));
 		#ifdef HELD_TORCHLIGHT
 			float hs = HELDLIGHT_BRIGHTNESS;
@@ -54,7 +56,7 @@ void main() {
 			SrReservoir prev = srResLoad(even ? imageLoad(sr_res_image, srPB(pq)) : imageLoad(sr_res_image, srPA(pq)));
 			vec4 history = even ? imageLoad(sr_dir_image, srPB(pq)) : imageLoad(sr_dir_image, srPA(pq));
 			float expectedDepth = length(prevView);
-			bool sameSurface = history.a > 0.0
+			bool sameSurface = srMaterialMatches(pq, even, px) && history.a > 0.0
 					&& abs(history.a - expectedDepth) <= max(0.1, 0.02 * expectedDepth)
 					&& dot(prev.surfaceNormal, N) >= 0.85;
 			if (sameSurface && prev.M > 0.0 && prev.W > 0.0) {
@@ -66,6 +68,7 @@ void main() {
 			}
 		}
 	}
+	srMaterialStore(px, even, hasSurface);
 	vec4 o = srResStore(r, N);
 	if (even) imageStore(sr_res_image, srPA(px), o); else imageStore(sr_res_image, srPB(px), o);
 }

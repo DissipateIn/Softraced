@@ -17,9 +17,10 @@ The project is an independent implementation. It is not affiliated with, or deri
 - Direct-light ReSTIR and ReSTIR GI shader passes
 - World-space GI hit history with receiver-depth/normal validation; it reuses direct-reservoir metadata when available to avoid an extra image binding
 - Direct-light history validates light identity
-- Depth/normal-validated temporal accumulation with motion-weighted history and neighborhood color clipping
+- Depth/normal/material/albedo-validated temporal accumulation with motion-weighted history and neighborhood color clipping
 - Depth/normal-aware spatial filtering
-- Shared temporal luminance moments are retained for direct and GI histories, establishing the data needed for variance-aware filtering
+- Shared temporal luminance moments and ping-ponged material/albedo history are retained for direct and GI histories
+- Three iterative depth/normal-aware à-trous stages filter direct and GI lighting
 - Native Softraced light definitions with block- and state-specific overrides
 - Resource-pack-derived block colours and optional LabPBR material data
 - Custom `.vox` block models and `.vox` world exports
@@ -37,7 +38,7 @@ This project is experimental.
 - Fabric 26.3 now builds and passes its available self-tests in GitHub Actions.
 - CI validates Java self-tests, loader builds, and active Softraced compute shaders with `glslangValidator`; it does not establish runtime compatibility on graphics drivers.
 - ReSTIR GI uses a bounded Jacobian approximation; CPU tests cover its clamp bounds, but difficult-scene visual validation remains outstanding.
-- Temporal filtering has luminance moments and variance-guided multi-scale weighting, but not material/albedo history or a complete iterative à-trous pipeline.
+- Temporal filtering now includes luminance moments, material/albedo rejection, and three iterative à-trous stages; runtime visual quality and GPU timing still require testing.
 
 Do not treat a compiled JAR as proof of in-game compatibility.
 

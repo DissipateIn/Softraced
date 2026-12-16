@@ -38,6 +38,7 @@ uniform vec2 taaOffset;
 uniform int frameCounter;
 
 #include "/program/Softraced_pixel.inc"
+#include "/softraced/sr_material.glsl"
 #ifdef SR_RESTIR
 #include "/softraced/sr_restir.glsl"
 #endif
@@ -105,6 +106,7 @@ void main() {
 	vec4 rawGi = imageLoad(sr_raw_gi_image, px);
 
 	if (rawDir.a <= 0.0) {                               // inactive (-1) or sky (0): pass the marker through
+		srMaterialStore(px, even, false);
 		vec4 marker = vec4(0.0, 0.0, 0.0, rawDir.a);
 		if (even) { imageStore(sr_dir_image, srPA(px), marker); imageStore(sr_gi_image, srPA(px), marker); }
 		else      { imageStore(sr_dir_image, srPB(px), marker); imageStore(sr_gi_image, srPB(px), marker); }
@@ -177,7 +179,7 @@ void main() {
 		histGi  = even ? imageLoad(sr_gi_image, srPB(pq))  : imageLoad(sr_gi_image, srPA(pq));
 		bool historyNormalValid;
 		vec3 previousWorldNormal = srPreviousNormal(pq, even, historyNormalValid);
-		sameSurface = historyNormalValid && srHistoryDepthMatches(histDir.a, expectedDepth)
+		sameSurface = srMaterialMatches(pq, even, px) && historyNormalValid && srHistoryDepthMatches(histDir.a, expectedDepth)
 				&& srHistoryDepthMatches(histGi.a, expectedDepth)
 				&& dot(previousWorldNormal, currentWorldNormal) >= 0.85;
 		if (sameSurface) {
@@ -215,6 +217,7 @@ void main() {
 	if (even) { imageStore(sr_dir_image, srPA(px), vec4(outDir, dist)); imageStore(sr_gi_image, srPA(px), vec4(outGi, dist)); }
 	else      { imageStore(sr_dir_image, srPB(px), vec4(outDir, dist)); imageStore(sr_gi_image, srPB(px), vec4(outGi, dist)); }
 	if (even) imageStore(sr_moment_image, srPA(px), moments); else imageStore(sr_moment_image, srPB(px), moments);
+	srMaterialStore(px, even, true);
 }
 
 #else
