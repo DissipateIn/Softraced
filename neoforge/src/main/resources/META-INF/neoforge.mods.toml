@@ -8,7 +8,7 @@ version="${mod_version}"
 displayName="Softraced"
 authors="Softraced contributors"
 description='''
-Voxel ray tracing (block light, tinted shadows, global illumination) for Iris shader packs.
+Experimental client-side voxel scene data and lighting integration for compatible Iris shader packs.
 Independent implementation - not affiliated with Photonics.
 '''
 
