@@ -348,6 +348,8 @@ public final class SrEngine {
             if (!up.isEmpty()) overflowMask = ShapeRaster.rasterize(up);
         } else if (kind == VoxelGrid.AIR && PlantVoxelizer.supports(d.key())) {
             mask = PlantVoxelizer.mask(d.stateKey());
+        } else if (kind == VoxelGrid.AIR && CutoutVoxelizer.supports(d.key())) {
+            mask = CutoutVoxelizer.mask(d.key(), d.stateKey());
         }
         float er = 0, eg = 0, eb = 0;
         if (light != null) { float k = Math.min(light.intensity() * 0.02f, 8f); er = light.r() * k; eg = light.g() * k; eb = light.b() * k; }

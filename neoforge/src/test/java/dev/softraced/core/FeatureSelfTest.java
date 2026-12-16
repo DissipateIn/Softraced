@@ -50,6 +50,15 @@ public final class FeatureSelfTest {
             && ShapeRaster.popcount(PlantVoxelizer.mask("minecraft:tall_grass[half=upper]")) == 256
             && ShapeRaster.popcount(PlantVoxelizer.mask("minecraft:tall_grass")) == 512,
             "double-plant halves use the correct sparse vertical segment");
+        check(CutoutVoxelizer.supports("minecraft:vine")
+            && CutoutVoxelizer.supports("minecraft:tall_seagrass")
+            && !CutoutVoxelizer.supports("minecraft:oak_sapling"),
+            "common foliage cutouts are recognized");
+        int vineMask = ShapeRaster.popcount(CutoutVoxelizer.mask("minecraft:vine", "minecraft:vine[north=true,west=true]"));
+        int lowerSeagrass = ShapeRaster.popcount(CutoutVoxelizer.mask("minecraft:tall_seagrass", "minecraft:tall_seagrass[half=lower]"));
+        int upperSeagrass = ShapeRaster.popcount(CutoutVoxelizer.mask("minecraft:tall_seagrass", "minecraft:tall_seagrass[half=upper]"));
+        check(vineMask == 496 && lowerSeagrass == 128 && upperSeagrass == 128,
+            "vine faces and tall-seagrass halves use sparse cutout masks");
 
         // ---- partial tracing vs fine marching of the shape ----
         VoxelGrid g = new VoxelGrid(64, 64, 64);
