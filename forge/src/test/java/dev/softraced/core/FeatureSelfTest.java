@@ -8,7 +8,7 @@ public final class FeatureSelfTest {
     static int fails;
     static void check(boolean c, String w) { if (!c) { fails++; System.out.println("FAIL: " + w); } else System.out.println("ok:   " + w); }
     /** Run deterministic engine fixtures without the production per-tick time cap. */
-    static void exhaustive(SrEngine e) { e.config.perfMode = SrConfig.PERF_OFF; exhaustive(e); e.config.scanBudgetOverrideNanos = Long.MAX_VALUE; }
+    static void exhaustive(SrEngine e) { e.config.perfMode = SrConfig.PERF_OFF; e.config.scanColumnsPerTick = 2000; e.config.scanBudgetOverrideNanos = Long.MAX_VALUE; }
 
     /** Fake world: floor of stone at y=0, a slab, a stair, a glowstone-ish light, a red glass pane column. */
     static class FakeWorld implements WorldView {
