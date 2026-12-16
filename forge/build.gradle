@@ -41,3 +41,16 @@ tasks.named('jar', Jar).configure {
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 17 }
+
+// Plain-main tests (no JUnit): ./gradlew selfTest
+sourceSets { test { java { srcDir 'src/test/java' } } }
+['CoreSelfTest', 'FeatureSelfTest', 'RestirReference', 'RestirGiReference'].each { name ->
+    tasks.register("self${name}", JavaExec) {
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "dev.softraced.core.${name}"
+        workingDir = projectDir
+    }
+}
+tasks.register('selfTest') {
+    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference', 'selfRestirGiReference'
+}

@@ -37,7 +37,7 @@ public final class SrLayout {
     public static final int ID_UINTS_PER_SLOT = 256;                              // 512 x u16 packed in pairs
 
     public static final int MAX_LIGHTS = 512;
-    public static final int SCENE_HEADER_VEC4 = 3;                                // magic/count/frame, origin, reserved
+    public static final int SCENE_HEADER_VEC4 = 3;                                // magic/count/frame/light identity epoch, origin, eye
     public static final int LIGHT_VEC4 = 3;                                       // posRadius, colorIntensity, flags
     public static final int MAX_PALETTE = 4096;
     public static final int PALETTE_VEC4 = 2;                                     // color+alpha, emission

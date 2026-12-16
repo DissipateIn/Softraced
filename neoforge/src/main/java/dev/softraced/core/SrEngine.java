@@ -137,6 +137,7 @@ public final class SrEngine {
 
     public void resetWorld() {
         cache.clear(); worldLights.clear(); grid.clear(); grid.shapes.clear(); scanCursor = 0; colActive = new boolean[0];
+        scene.clearLights();
     }
 
     /** softraced_materials.json (per-block roughness/metallic overrides). */
@@ -150,7 +151,7 @@ public final class SrEngine {
         int oz = Math.floorDiv((int) Math.floor(p.z()) - SrLayout.WINDOW_Z / 2, 8) * 8;
         int oy = chooseOriginY(world, p.eyeY());
         if (ox != grid.originX() || oy != grid.originY() || oz != grid.originZ()) {
-            grid.clear(); grid.setOrigin(ox, oy, oz); worldLights.clear(); scanCursor = 0; colActive = new boolean[0];
+            grid.clear(); grid.setOrigin(ox, oy, oz); worldLights.clear(); scene.assign(List.of()); scanCursor = 0; colActive = new boolean[0];
         }
         int scanBudget = config.effScanColumns(SrLayout.wide());
         int rad = config.effTraceRadius(SrLayout.WINDOW_X);

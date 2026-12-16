@@ -14,15 +14,21 @@ public final class SceneState {
     public int originX, originY, originZ;            // window origin the uploaded voxel data belongs to
     public float eyeX, eyeY, eyeZ;
     public int frame;
+    public int lightEpoch = 1;
     public final LightRec[] slots = new LightRec[SrLayout.MAX_LIGHTS];
     public int slotCount;                            // highest used slot + 1
 
     public static final int HANDHELD_SLOTS = 2;       // slots 0 and 1 are reserved for main/off hand
 
-    public void setHandheld(int hand, LightRec l) { slots[hand] = l; recount(); }
+    public void setHandheld(int hand, LightRec l) {
+        if (!sameSource(slots[hand], l)) advanceLightEpoch();
+        slots[hand] = l;
+        recount();
+    }
 
     /** Keeps lights that stay selected in their old slot, frees dropped ones, puts new ones in free slots. */
     public void assign(Collection<LightRec> selected) {
+        LightRec[] before = slots.clone();
         java.util.HashMap<Long, LightRec> want = new java.util.HashMap<>();
         for (LightRec l : selected) want.put(l.key(), l);
         for (int i = HANDHELD_SLOTS; i < slots.length; i++) {
@@ -37,7 +43,36 @@ public final class SceneState {
             if (free >= slots.length) break;
             slots[free] = l;
         }
+        for (int i = HANDHELD_SLOTS; i < slots.length; i++) {
+            if (!sameSource(before[i], slots[i])) {
+                advanceLightEpoch();
+                break;
+            }
+        }
         recount();
+    }
+
+    public void clearLights() {
+        boolean changed = false;
+        for (int i = 0; i < slots.length; i++) {
+            changed |= slots[i] != null;
+            slots[i] = null;
+        }
+        if (changed) advanceLightEpoch();
+        recount();
+    }
+
+    private void advanceLightEpoch() {
+        lightEpoch = (lightEpoch + 1) & 0x7FFF;
+        if (lightEpoch == 0) lightEpoch = 1;
+    }
+
+    private static boolean sameSource(LightRec a, LightRec b) {
+        return a == b || a != null && b != null && a.key() == b.key()
+                && Float.compare(a.radius(), b.radius()) == 0
+                && Float.compare(a.r(), b.r()) == 0 && Float.compare(a.g(), b.g()) == 0
+                && Float.compare(a.b(), b.b()) == 0 && Float.compare(a.intensity(), b.intensity()) == 0
+                && a.handheld() == b.handheld() && a.traced() == b.traced();
     }
 
     private void recount() {

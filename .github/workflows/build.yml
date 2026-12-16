@@ -10,6 +10,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
+      - name: Self-tests
+        working-directory: forge
+        run: ./gradlew selfTest --no-daemon
       - name: Build Forge 1.20.1
         working-directory: forge
         run: ./gradlew build --no-daemon
