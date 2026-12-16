@@ -17,8 +17,8 @@ features or adding larger performance changes.
 - [x] Compile the active Softraced compute shaders in CI with `glslangValidator`.
   This catches GLSL syntax and declaration-order errors; graphics-driver and
   in-game validation are still required.
-- [x] Use native Softraced light-definition format for new work while keeping
-  legacy pack compatibility during migration.
+- [x] Replace legacy light-definition compatibility with the native Softraced
+  format for both bundled pack lights and user overrides.
 
 ## 2. Rendering correctness
 
@@ -46,14 +46,15 @@ single-bounce implementation is visually and numerically stable.
 - Reuse direct-reservoir metadata where it remains valid.
 - Remove unnecessary or stale image bindings.
 - Retain material/albedo history once a stable data layout is available.
-- Add SVGF moments and a-trous filtering only after stable variance data is
-  available.
+- Complete iterative à-trous filtering using the existing temporal moments and
+  variance-guided multi-scale weighting.
 
 ## 3. Full SVGF filtering
 
-- Add moments and variance estimation.
-- Add variance-driven spatial filtering.
-- Add a-trous denoising passes.
+- [x] Retain temporal luminance moments for direct and GI histories.
+- [x] Use variance-guided multi-scale spatial weighting.
+- [ ] Add material/albedo history.
+- [ ] Add iterative à-trous denoising passes.
 - Tune filter settings for low-, medium-, and high-performance hardware.
 - Validate contact shadows and fine geometry.
 
