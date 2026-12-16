@@ -13,7 +13,7 @@ The project is an independent implementation. It is not affiliated with, or deri
 - Collision-outline voxelization for non-cube blocks
 - Stable world-light selection and two handheld-light slots
 - Direct-light ReSTIR and ReSTIR GI shader passes
-- World-space GI hit history and surface/light-identity validation for temporal ReSTIR reuse
+- World-space GI hit history with receiver-depth/normal validation for temporal GI reuse; direct-light history validates light identity
 - Temporal and spatial filtering
 - Light definitions compatible with `ph_lights.json`
 - Resource-pack-derived block colours and optional LabPBR material data

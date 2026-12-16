@@ -12,11 +12,9 @@ ivec2 srPB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
 
 layout (rgba16f) uniform image2D sr_raw_gi_image;
 layout (rgba16f) uniform image2D sr_gi_image;
+layout (rg16f) uniform image2D sr_gi_normal_image;
 layout (rgba32f) uniform image2D sr_gres0_image;
 layout (rgba32f) uniform image2D sr_gres1_image;
-#if defined SR_RESTIR
-layout (rgba32f) uniform image2D sr_res_image;
-#endif
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
 uniform mat4 gbufferProjectionInverse;
@@ -30,9 +28,6 @@ uniform vec2 taaOffset;
 uniform int frameCounter;
 
 #include "/softraced/sr_restir_gi.glsl"
-#if defined SR_RESTIR
-#include "/softraced/sr_restir.glsl"
-#endif
 #include "/program/Softraced_pixel.inc"
 
 SrGiRes loadPrev(ivec2 q, bool even) {   // previous frame's parity
@@ -64,8 +59,9 @@ void main() {
 	if (prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
 		ivec2 pq = ivec2(prevUv * screenSize);
 		vec4 history = even ? imageLoad(sr_gi_image, srPB(pq)) : imageLoad(sr_gi_image, srPA(pq));
+		vec2 historyNormalEncoded = even ? imageLoad(sr_gi_normal_image, srPB(pq)).xy : imageLoad(sr_gi_normal_image, srPA(pq)).xy;
 		float expectedDepth = length(prevView);
-		bool sameSurface = history.a > 0.0 && abs(history.a - expectedDepth) <= max(0.1, 0.02 * expectedDepth);
+		bool sameSurface = srGiHistorySurfaceMatches(history.a, expectedDepth, srGiDecodeNormal(historyNormalEncoded), N);
 		if (sameSurface) {
 			SrGiRes t = loadPrev(pq, even);
 			vec3 hitLocal = t.hit - vec3(srOrigin.xyz);
@@ -92,12 +88,9 @@ void main() {
 			if (any(lessThanEqual(sourcePrevUv, vec2(0.0))) || any(greaterThanEqual(sourcePrevUv, vec2(1.0)))) continue;
 			ivec2 sourcePrevPx = ivec2(sourcePrevUv * screenSize);
 			vec4 sourceHistory = even ? imageLoad(sr_gi_image, srPB(sourcePrevPx)) : imageLoad(sr_gi_image, srPA(sourcePrevPx));
+			vec2 sourceHistoryNormalEncoded = even ? imageLoad(sr_gi_normal_image, srPB(sourcePrevPx)).xy : imageLoad(sr_gi_normal_image, srPA(sourcePrevPx)).xy;
 			float sourceExpectedDepth = length(sourcePrevView);
-			if (sourceHistory.a <= 0.0 || abs(sourceHistory.a - sourceExpectedDepth) > max(0.1, 0.02 * sourceExpectedDepth)) continue;
-			#if defined SR_RESTIR
-				vec4 sourceReservoir = even ? imageLoad(sr_res_image, srPB(sourcePrevPx)) : imageLoad(sr_res_image, srPA(sourcePrevPx));
-				if (srResEpoch(sourceReservoir) == 0u || dot(srUnpackNormal(sourceReservoir.y), N2) < 0.85) continue;
-			#endif
+			if (!srGiHistorySurfaceMatches(sourceHistory.a, sourceExpectedDepth, srGiDecodeNormal(sourceHistoryNormalEncoded), N2)) continue;
 			SrGiRes n = loadPrev(sourcePrevPx, even);
 			if (n.M <= 0.0 || n.W <= 0.0) continue;
 			float m = min(n.M, SR_RESTIR_GI_MCAP);

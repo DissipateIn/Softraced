@@ -13,8 +13,7 @@ public final class RestirGiReference {
         return new double[]{x, y};
     }
 
-    private static double[] octDecode(int x, int y, int max) {
-        double ox = x / (double) max * 2.0 - 1.0, oy = y / (double) max * 2.0 - 1.0;
+    private static double[] octDecode(double ox, double oy) {
         double z = 1.0 - Math.abs(ox) - Math.abs(oy);
         if (z < 0.0) {
             double oldX = ox;
@@ -22,6 +21,15 @@ public final class RestirGiReference {
             oy = (1.0 - Math.abs(oldX)) * (oy < 0.0 ? -1.0 : 1.0);
         }
         return normalize(new double[]{ox, oy, z});
+    }
+
+    private static double[] encodeReceiverNormal(double[] normal) {
+        double[] oct = octEncode(normalize(normal));
+        return new double[]{oct[0] * 0.5 + 0.5, oct[1] * 0.5 + 0.5};
+    }
+
+    private static double[] decodeReceiverNormal(double[] encoded) {
+        return octDecode(encoded[0] * 2.0 - 1.0, encoded[1] * 2.0 - 1.0);
     }
 
     private static long packMeta(int m, double[] normal) {
@@ -34,7 +42,7 @@ public final class RestirGiReference {
 
     private static double[] unpackNormal(long packed) {
         if ((packed & (1L << 23)) != 0) return new double[]{0.0, 0.0, 0.0};
-        return octDecode((int) ((packed >> 9) & 511), (int) (packed & 511), 511);
+        return octDecode(((packed >> 9) & 511) / 511.0 * 2.0 - 1.0, (packed & 511) / 511.0 * 2.0 - 1.0);
     }
 
     private static double jacobian(double[] hit, double[] normal, double[] source, double[] target) {
@@ -48,9 +56,9 @@ public final class RestirGiReference {
         return Math.max(0.1, Math.min(10.0, (newCos / newD2) / (oldCos / oldD2)));
     }
 
-    private static boolean sameSurface(double historyDepth, double expectedDepth, double[] historyNormal,
-                                       double[] currentNormal, int historyEpoch, int currentEpoch) {
-        return historyEpoch == currentEpoch && historyDepth > 0.0
+    private static boolean historySurfaceMatches(double historyDepth, double expectedDepth, double[] historyNormal,
+                                                 double[] currentNormal) {
+        return historyDepth > 0.0
                 && Math.abs(historyDepth - expectedDepth) <= Math.max(0.1, 0.02 * expectedDepth)
                 && dot(historyNormal, currentNormal) >= 0.85;
     }
@@ -95,10 +103,14 @@ public final class RestirGiReference {
         check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 4.0}) == 0.0,
                 "GI reuse rejects a sample behind its hit surface");
 
-        double[] normal = normalize(new double[]{0.0, 1.0, 0.0});
-        check(sameSurface(10.05, 10.0, normal, normal, 9, 9), "temporal history accepts matching depth, normal, and light epoch");
-        check(!sameSurface(12.0, 10.0, normal, normal, 9, 9), "temporal history rejects a depth mismatch");
-        check(!sameSurface(10.0, 10.0, normal, new double[]{0.0, -1.0, 0.0}, 9, 9), "temporal history rejects a normal mismatch");
-        check(!sameSurface(10.0, 10.0, normal, normal, 8, 9), "temporal history rejects a stale light epoch");
+        double[] normal = normalize(new double[]{0.2, 0.7, -0.5});
+        double[] decodedReceiverNormal = decodeReceiverNormal(encodeReceiverNormal(normal));
+        check(dot(normal, decodedReceiverNormal) > 0.99999, "GI receiver normal history round-trips through octahedral encoding");
+        check(historySurfaceMatches(10.05, 10.0, decodedReceiverNormal, normal),
+                "temporal GI history accepts matching depth and receiver normal");
+        check(!historySurfaceMatches(12.0, 10.0, decodedReceiverNormal, normal), "temporal GI history rejects a depth mismatch");
+        check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, new double[]{0.0, -1.0, 0.0}),
+                "temporal GI history rejects a receiver-normal mismatch");
+        check(!historySurfaceMatches(0.0, 10.0, decodedReceiverNormal, normal), "temporal GI history rejects missing history");
     }
 }
