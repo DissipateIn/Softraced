@@ -3,9 +3,9 @@ package dev.softraced.core;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Background thread that repeatedly runs one job (world scan + packing) while the engine lock is held.
- * The game thread must never wait for the lock during its tick: it uses {@link #tryLock()} and simply skips its optional work
- * when the worker is busy. Actions started by the player (commands, settings) may use {@link #lock()}.
+ * Optional worker for snapshot-only jobs. Never pass Minecraft ClientLevel, resource-manager, texture, or other
+ * client-thread-owned objects to a worker job. The current loader adapters use this class only as an engine lock
+ * until a safe immutable world-snapshot pipeline is implemented.
  */
 public final class SrWorker {
     private final ReentrantLock lock = new ReentrantLock();

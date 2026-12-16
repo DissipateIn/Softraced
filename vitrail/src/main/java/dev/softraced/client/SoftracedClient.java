@@ -102,58 +102,33 @@ public final class SoftracedClient implements ClientModInitializer {
     private void tickImpl(Minecraft mc) {
         ClientLevel level = mc.level;
         var player = mc.player;
-        if (level == null || player == null) { mtLevelRef = null; return; }
+        if (level == null || player == null) return;
         ensureConfig();
-        // Pause scanning and uploads while any inventory, settings, or other screen is open.
-        if (mc.gui.screen() != null) { mtLevelRef = null; return; }
+        // Menus must not compete with gameplay for world scans or GPU uploads.
+        if (mc.gui.screen() != null) return;
         texturesOn = engine.config.textureColors();
-        // Minecraft world and resource-manager APIs must only be read on the client thread.
-        boolean mt = false;
         Vec3 look = player.getViewVector(1.0f);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x(), look.y(), look.z(),
                 held(Compat.mainHand(player)), held(Compat.offHand(player)));
-        boolean locked;
-        if (mt) locked = worker.tryLock();                                   // never wait for the worker on the game thread
-        else { if (worker.isRunning()) worker.stop(); worker.lock(); locked = true; }
-        if (locked) {
-            try {
-                mtLevelRef = level;
-            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }   // dimension change (also custom/modded dimensions)
-    
+        worker.lock();
+        try {
+            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
             String pack = PackFiles.currentPackName();
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
                 engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null), readConfigFile("softraced_lights.json"));
                 uploader.invalidate();
                 refreshPackOptions(true);
-            } else if (++optsTimer % 40 == 0) refreshPackOptions(false);   // picks up changes made in the pack's menu (Iris writes shaderpacks/<pack>.txt on Apply)
-                if (!mt) engine.tick(new Level(level), view);
-            } finally { worker.unlock(); }
+            } else if (++optsTimer % 40 == 0) refreshPackOptions(false);
+            engine.tick(new Level(level), view);
+        } finally {
+            worker.unlock();
         }
-        if (mt) {
-            mtView = view;
-            worker.start(this::workerStep);
-            if (uploader.syncHolder()) uploader.uploadPending();            // the only OpenGL work left on the game thread
-        } else uploader.tick(engine);
+        uploader.tick(engine);
     }
 
-    // ---------------------------------------------------------------- multi-threading (config "multiThread")
+    // Serializes engine mutations with commands and settings; never runs world access on a worker.
     private final SrWorker worker = new SrWorker(50);
-    private volatile Object mtLevelRef;
-    private volatile PlayerView mtView;
-
-    /** Runs on the worker thread with the engine lock held: world scan, light selection, GPU data packing. */
-    private void workerStep() {
-        if (failures >= 5) return;
-        Object l = mtLevelRef; PlayerView v = mtView;
-        if (l == null || v == null) return;
-        try {
-            engine.tick(new Level((ClientLevel) l), v);
-            uploader.publish(uploader.prepare(engine));
-        } catch (Throwable t) {
-            if (++failures == 1 || failures == 5) LOG.error("Softraced worker failed ({}/5){}", failures, failures == 5 ? " - disabled until restart" : "", t);
-        }
-    }
 
 
     // ---------------------------------------------------------------- settings screen (K key by default; "settingsKey" in softraced.json)
