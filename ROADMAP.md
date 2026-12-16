@@ -71,6 +71,7 @@ single-bounce implementation is visually and numerically stable.
 Improve the existing voxel representation with:
 
 - More accurate block state handling.
+- [x] Crossed-plane voxelization for common non-collidable plants.
 - Per-voxel material properties.
 - Colored glass transmission.
 - Water transmission and reflection.
