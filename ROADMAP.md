@@ -27,7 +27,7 @@ features or adding larger performance changes.
 The current ReSTIR GI implementation is one-bounce. Improve it in stages:
 
 1. [x] Validate and fix reservoir weights and normalization. GI M-cap storage now rescales W to preserve aggregate reuse weight.
-2. Improve temporal and spatial reuse. Spatial and disocclusion GI reuse now reject candidates across receiver material-class boundaries.
+2. Improve temporal and spatial reuse. Spatial and disocclusion GI reuse now reject candidates across receiver material-class and linear-albedo boundaries (0.08 maximum-channel delta).
 3. Improve Jacobian handling. CPU reference coverage now checks analytic distance and cosine ratios, identity, degeneracy, sidedness, and sky samples. The `[0.1, 10.0]` clamp remains an explicitly biased stability approximation; scene validation is still required.
 4. Reduce light leaks and temporal ghosting.
 5. Test energy conservation.
