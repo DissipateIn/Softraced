@@ -12,33 +12,64 @@ buildscript {
 apply plugin: 'fabric-loom'
 apply plugin: 'java'
 
+def target12111 = project.hasProperty('target12111')
+def mcVersion = target12111 ? '1.21.11' : project.minecraft_version
+def loaderVersion = target12111 ? project.target12111_loader_version : project.loader_version
+def fabricApiVersion = target12111 ? project.target12111_fabric_api_version : project.fabric_api_version
+def javaVersion = target12111 ? project.target12111_java_version as int : 25
+def irisJar = target12111 ? 'libs/iris-fabric-1.10.8+mc1.21.11.jar' : 'libs/iris-fabric-1.12.3_mc26.3.jar'
+def modMenuJar = target12111 ? 'libs/modmenu-12111.jar' : 'libs/modmenu-21.0.3.jar'
+
 loom {
-    noIntermediateMappings()
-    productionNamespace = "official"
+    if (mcVersion.startsWith('26.')) {
+        noIntermediateMappings()
+        productionNamespace = "official"
+    } else {
+        productionNamespace = "official"
+    }
 }
 
 version = project.mod_version
 group = project.maven_group
+base { archivesName = "softraced-fabric-${mcVersion}" }
 
 repositories { mavenCentral() }
 
 dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.layered {
-        it.mappings file("mappings.tiny")
+    minecraft "com.mojang:minecraft:${mcVersion}"
+    if (mcVersion.startsWith('26.')) {
+        mappings loom.layered {
+            it.mappings file("mappings.tiny")
+        }
+    } else {
+        mappings loom.officialMojangMappings()
     }
     // Minecraft 26.x is unobfuscated; Loom's noIntermediateMappings() selects the official namespace directly.
-    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    implementation "net.fabricmc:fabric-loader:${loaderVersion}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
     // Compile-time only: Softraced uses Iris' public classes (no mixins), Iris provides them at runtime.
-    compileOnly files("libs/iris-fabric-1.12.3_mc26.3.jar")
+    compileOnly files(irisJar)
     // Mod Menu API (optional at runtime: the "modmenu" entrypoint is only loaded when Mod Menu is installed)
-    compileOnly files("libs/modmenu-21.0.3.jar")
+    compileOnly files(modMenuJar)
 }
 
-tasks.withType(JavaCompile).configureEach { options.release = 25 }
+tasks.withType(JavaCompile).configureEach { options.release = javaVersion }
 java { withSourcesJar() }
 tasks.named("remapSourcesJar") { enabled = false }
+
+tasks.named("processResources", ProcessResources).configure {
+    def props = [
+        minecraft_version: mcVersion,
+        minecraft_requirement: target12111 ? '~1.21.11' : '~26.3-',
+        loader_version: loaderVersion,
+        fabric_api_version: fabricApiVersion,
+        fabric_api_min: target12111 ? '0.141.7' : '0.169.0',
+        iris_version: target12111 ? '1.10.8' : '1.12.3',
+        java_version: javaVersion
+    ]
+    inputs.properties props
+    filesMatching("fabric.mod.json") { expand props }
+}
 
 // Plain-main tests (no JUnit): ./gradlew selfTest   (run from the project root: they read packkit/)
 sourceSets { test { java { srcDir 'src/test/java' } } }

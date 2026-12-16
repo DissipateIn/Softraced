@@ -38,6 +38,12 @@ This project is experimental.
 
 Do not treat a compiled JAR as proof of in-game compatibility.
 
+## Development roadmap
+
+See [ROADMAP.md](ROADMAP.md) for the prioritized plan covering ReSTIR GI,
+SVGF, voxel and material upgrades, direct-light importance, performance
+scaling, and the eventual removal of Photonics compatibility code.
+
 ## Loader support
 
 | Loader | Minecraft | Status |
@@ -45,6 +51,7 @@ Do not treat a compiled JAR as proof of in-game compatibility.
 | Forge | 1.20.1 | Compiles and passes available build checks |
 | NeoForge | 1.21.1 | Compiles and passes self-tests |
 | Fabric | 26.3 | Builds and passes available self-tests; live runtime compatibility is unverified |
+| Fabric | 1.21.11 | Build profile added; CI compilation is required to verify source compatibility |
 | Fabric + Vitrail | 26.2 | New and experimental: uploads through Vitrail's Vulkan storage buffers (`vitrail/`). Never run in-game yet |
 
 Runtime integration also depends on the matching shader pipeline. Forge uses Oculus/Iris integration where available, NeoForge requires an Iris-compatible setup, Fabric 26.3 requires Iris, and the Fabric 26.2 build requires [Vitrail Shaders](https://github.com/avpbynf/Vitrail-Shaders) 0.13+ (and Sodium 0.9.x, which Vitrail needs).
@@ -103,12 +110,14 @@ Java and Gradle requirements are loader-specific:
 | Forge 1.20.1 | 17 | 8.8 |
 | NeoForge 1.21.1 | 21 | 8.10.2 |
 | Fabric 26.3 | 25 | 9.9.0 |
+| Fabric 1.21.11 foundation profile | 21 | Loom 1.20.2 |
 | Vitrail 26.2 | 25 | 9.9.0 (CI passes `-Pfabric_api_version=<latest 26.2>`) |
 
 ```sh
 cd forge && ./gradlew build
 cd ../neoforge && ./gradlew build
 cd ../fabric && ./gradlew build
+cd ../fabric && ./gradlew build -Ptarget12111=true
 cd ../vitrail && ./gradlew build -Pfabric_api_version=<Fabric API version for 26.2>
 ```
 
