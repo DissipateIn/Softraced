@@ -164,7 +164,8 @@ public final class SoftracedClient implements ClientModInitializer {
             int key = engine.config.settingsKey;
             // Minecraft 26.x: the current screen is mc.gui.screen(), screens are opened with setScreenAndShow, keys polled with InputConstants.isKeyDown
             if (key <= 0 || mc.gui.screen() != null) { keyWasDown = false; return; }
-            boolean down = com.mojang.blaze3d.platform.InputConstants.isKeyDown(key);
+            long wnd = Compat.windowHandle(mc);
+            boolean down = wnd != 0 && org.lwjgl.glfw.GLFW.glfwGetKey(wnd, key) == org.lwjgl.glfw.GLFW.GLFW_PRESS;   // 26.2: InputConstants.isKeyDown takes a Window, so poll GLFW directly
             if (down && !keyWasDown) mc.setScreenAndShow(settingsScreen(null));
             keyWasDown = down;
         } catch (Throwable t) { keyWasDown = false; }
