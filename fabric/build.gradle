@@ -38,6 +38,7 @@ dependencies {
 
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
 java { withSourcesJar() }
+tasks.named("remapSourcesJar") { enabled = false }
 
 // Plain-main tests (no JUnit): ./gradlew selfTest   (run from the project root: they read packkit/)
 sourceSets { test { java { srcDir 'src/test/java' } } }
