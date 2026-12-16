@@ -46,8 +46,8 @@ single-bounce implementation is visually and numerically stable.
 - Reuse direct-reservoir metadata where it remains valid.
 - Remove unnecessary or stale image bindings.
 - [x] Retain ping-ponged linear-albedo and material-code history; reject temporal reuse when either changes.
-- Complete iterative à-trous filtering using the existing temporal moments and
-  variance-guided multi-scale weighting.
+- [x] Complete three iterative à-trous filtering passes using temporal moments
+  and variance-guided multi-scale weighting.
 
 ## 3. Full SVGF filtering
 
