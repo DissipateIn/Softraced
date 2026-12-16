@@ -145,12 +145,6 @@ jobs:
           ls -l out
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release edit "$TAG" --repo "${{ github.repository }}" --title "Softraced $VER" --notes "Forge 1.20.1, NeoForge 1.21.1, Fabric 26.3 (Iris), Fabric 1.21.11 (Iris) and Fabric 26.2 (Vitrail) builds. Download the jar for your loader and put it in your mods folder."
-            while IFS=$'\t' read -r asset_id asset_name; do
-              if ! find out -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | grep -Fxq "$asset_name"; then
-                gh api --method DELETE "repos/${{ github.repository }}/releases/assets/$asset_id" >/dev/null
-                echo "Removed stale asset $asset_name"
-              fi
-            done < <(gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[] | [.id, .name] | @tsv')
             gh release upload "$TAG" out/*.jar --repo "${{ github.repository }}" --clobber
             echo "Updated existing release $TAG"
           else
