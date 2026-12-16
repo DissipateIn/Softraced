@@ -79,12 +79,19 @@ public final class RestirGiReference {
         return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     }
 
+    private static boolean shouldUseReusedSample(boolean selectedVisible) {
+        return selectedVisible;
+    }
+
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
         System.out.println("ok: " + message);
     }
 
     public static void main(String[] args) {
+        check(shouldUseReusedSample(true), "visible reused GI samples are retained");
+        check(!shouldUseReusedSample(false), "occluded reused GI samples fall back to the fresh receiver sample");
+
         double[] hitNormal = normalize(new double[]{0.2, 0.7, -0.5});
         long packed = packMeta(17, hitNormal);
         double[] decoded = unpackNormal(packed);

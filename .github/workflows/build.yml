@@ -164,7 +164,7 @@ jobs:
 
           Choose the JAR matching your loader and Minecraft version. Install the required loader and compatible shader pipeline separately.
 
-          This is an experimental release. CI verifies the loader self-tests, Java builds, and active GLSL compute-shader compilation; it does not establish in-game or graphics-driver compatibility. ReSTIR GI remains one-bounce, and the full iterative à-trous SVGF pipeline and material/albedo history are not yet complete.
+          This is an experimental release. CI verifies the loader self-tests, Java builds, and active GLSL compute-shader compilation; it does not establish in-game or graphics-driver compatibility. ReSTIR GI remains one-bounce, and the iterative three-pass à-trous SVGF pipeline and material/albedo history are implemented; in-game image quality and GPU timing still require runtime validation.
           EOF
           )
           mkdir -p out
