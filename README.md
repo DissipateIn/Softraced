@@ -28,8 +28,8 @@ This project is experimental.
 
 - Forge 1.20.1 and NeoForge 1.21.1 have compiled successfully in GitHub Actions.
 - Core, feature, ReSTIR, and pack-layout test suites are present.
+- Fabric 26.3 now builds and passes its available self-tests in GitHub Actions.
 - The source and GLSL have not been fully validated in a live Minecraft/GPU session.
-- Fabric 26.3 is not yet buildable in the current toolchain because an official Minecraft 26.3 mapping dependency cannot be resolved.
 
 Do not treat a compiled JAR as proof of in-game compatibility.
 
@@ -39,7 +39,7 @@ Do not treat a compiled JAR as proof of in-game compatibility.
 | --- | --- | --- |
 | Forge | 1.20.1 | Compiles and passes available build checks |
 | NeoForge | 1.21.1 | Compiles and passes self-tests |
-| Fabric | 26.3 | Source present; build currently blocked |
+| Fabric | 26.3 | Builds and passes available self-tests; live runtime compatibility is unverified |
 
 Runtime integration also depends on the matching shader pipeline. Forge uses Oculus/Iris integration where available, NeoForge requires an Iris-compatible setup, and Fabric requires Iris.
 
