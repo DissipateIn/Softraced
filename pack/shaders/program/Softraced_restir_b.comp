@@ -27,6 +27,7 @@ uniform int frameCounter;
 
 #include "/softraced/sr_restir.glsl"
 #include "/program/Softraced_pixel.inc"
+#include "/softraced/sr_material.glsl"
 
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -44,6 +45,8 @@ void main() {
 	#endif
 	SrReservoir own = srResLoad(even ? imageLoad(sr_res_image, srPA(px)) : imageLoad(sr_res_image, srPB(px)));
 	SrReservoir r = srResEmpty();
+	// Keep direct-light reservoir reuse within matching current-frame material/albedo regions.
+	vec4 receiverMaterialSignature = srMaterialCurrent(px);
 	srResUpdate(r, int(own.y), srTarget(int(own.y), local, N, hs) * own.W * own.M, own.M);
 	for (int i = 0; i < SR_RESTIR_SPATIAL; i++) {
 		vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * 12.0;
@@ -51,6 +54,7 @@ void main() {
 		vec3 l2, N2; float d2;
 		if (!SrReconstruct(q, l2, N2, d2)) continue;
 		if (dot(N, N2) < 0.9 || abs(d2 - dist) > 0.1 * dist + 0.1) continue;
+		if (!srMaterialSignatureMatches(receiverMaterialSignature, srMaterialCurrent(q))) continue;
 		SrReservoir nb = srResLoad(even ? imageLoad(sr_res_image, srPA(q)) : imageLoad(sr_res_image, srPB(q)));
 		srResMerge(r, nb, local, N, hs, SR_RESTIR_MCAP);
 	}
@@ -63,6 +67,7 @@ void main() {
 				vec3 l2, N2; float d2;
 				if (!SrReconstruct(q, l2, N2, d2)) continue;
 				if (dot(N, N2) < 0.85 || abs(d2 - dist) > 0.15 * dist + 0.15) continue;
+				if (!srMaterialSignatureMatches(receiverMaterialSignature, srMaterialCurrent(q))) continue;
 				srResMerge(r, srResLoad(even ? imageLoad(sr_res_image, srPA(q)) : imageLoad(sr_res_image, srPB(q))), local, N, hs, SR_RESTIR_MCAP);
 			}
 		}

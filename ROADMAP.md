@@ -22,6 +22,10 @@ features or adding larger performance changes.
 
 ## 2. Rendering correctness
 
+### ReSTIR direct lighting
+
+- [x] Reject spatial and disocclusion reservoir candidates across current-frame material-class and linear-albedo boundaries (0.08 maximum-channel delta).
+
 ### ReSTIR GI
 
 The current ReSTIR GI implementation is one-bounce. Improve it in stages:
