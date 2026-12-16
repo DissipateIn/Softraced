@@ -10,11 +10,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: 8.8 }
       - name: Build Forge 1.20.1
         working-directory: forge
-        run: gradle build --no-daemon
+        run: ./gradlew build --no-daemon
       - uses: actions/upload-artifact@v4
         with: { name: softraced-forge-1.20.1-jar, path: forge/build/libs/*.jar }
   neoforge:
@@ -23,15 +21,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: 8.10.2 }
       - name: Self-tests
         working-directory: neoforge
-        run: gradle selfTest --no-daemon
-        continue-on-error: true
+        run: ./gradlew selfTest --no-daemon
       - name: Build NeoForge 1.21.1
         working-directory: neoforge
-        run: gradle build --no-daemon
+        run: ./gradlew build --no-daemon
       - uses: actions/upload-artifact@v4
         with: { name: softraced-neoforge-1.21.1-jar, path: neoforge/build/libs/*.jar }
   fabric:
@@ -40,28 +35,31 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 25 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: 9.8.0 }
       - name: Fetch Iris 1.12.3 (compile-time only, LGPL - not stored in repo)
         working-directory: fabric
         run: |
+          set -euo pipefail
           mkdir -p libs
-          URL=$(curl -s 'https://api.modrinth.com/v2/project/iris/version?loaders=%5B%22fabric%22%5D' | jq -r '[.[] | select(.version_number | contains("1.12.3"))][0].files[0].url')
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/iris/version?loaders=%5B%22fabric%22%5D' | jq -er '[.[] | select(.version_number | contains("1.12.3"))][0].files[0].url')
           echo "Iris URL: $URL"
-          curl -sL "$URL" -o libs/iris-fabric-1.12.3_mc26.3.jar
+          curl -fL --retry 3 "$URL" -o libs/iris-fabric-1.12.3_mc26.3.jar
+          test -s libs/iris-fabric-1.12.3_mc26.3.jar
+          jar tf libs/iris-fabric-1.12.3_mc26.3.jar >/dev/null
       - name: Fetch Mod Menu 21.0.3 (compile-time only for the optional integration - not stored in repo)
         working-directory: fabric
         run: |
-          URL=$(curl -s 'https://api.modrinth.com/v2/project/modmenu/version?loaders=%5B%22fabric%22%5D' | jq -r '[.[] | select(.version_number | contains("21.0.3"))][0].files[0].url')
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/modmenu/version?loaders=%5B%22fabric%22%5D' | jq -er '[.[] | select(.version_number | contains("21.0.3"))][0].files[0].url')
           echo "Mod Menu URL: $URL"
-          curl -sL "$URL" -o libs/modmenu-21.0.3.jar
+          curl -fL --retry 3 "$URL" -o libs/modmenu-21.0.3.jar
+          test -s libs/modmenu-21.0.3.jar
+          jar tf libs/modmenu-21.0.3.jar >/dev/null
       - name: Self-tests
         working-directory: fabric
-        run: gradle selfTest --no-daemon
-        continue-on-error: true
+        run: ./gradlew selfTest --no-daemon
       - name: Build Fabric 26.3
         working-directory: fabric
-        run: gradle build --no-daemon
+        run: ./gradlew build --no-daemon
       - uses: actions/upload-artifact@v4
         with: { name: softraced-fabric-26.3-jar, path: fabric/build/libs/*.jar }
   release:
@@ -85,4 +83,4 @@ jobs:
           mkdir out
           for f in dist/*/*.jar; do case "$f" in *-sources.jar|*-dev.jar) ;; *) cp "$f" out/ ;; esac; done
           ls -l out
-          gh release create "$TAG" out/*.jar --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Softraced $VER" --notes "Forge 1.20.1, NeoForge 1.21.1 and Fabric 26.3 builds. Download the jar for your loader and put it in your mods folder. Not tested in-game yet."
+          gh release create "$TAG" out/*.jar --repo "${{ github.repository }}" --target "${{ github.sha }}" --draft --title "Softraced $VER" --notes "Forge 1.20.1, NeoForge 1.21.1 and Fabric 26.3 builds. Download the jar for your loader and put it in your mods folder."

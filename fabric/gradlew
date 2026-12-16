@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+VERSION=9.8.0
+SHA256=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c
+GRADLE_USER_HOME=${GRADLE_USER_HOME:-"$HOME/.gradle"}
+CACHE="$GRADLE_USER_HOME/wrapper/dists"
+ROOT="$CACHE/gradle-$VERSION"
+GRADLE="$ROOT/bin/gradle"
+ZIP="$CACHE/gradle-$VERSION-bin.zip"
+if [ ! -x "$GRADLE" ]; then
+  mkdir -p "$ROOT"
+  curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$VERSION-bin.zip" -o "$ZIP"
+  echo "$SHA256  $ZIP" | sha256sum -c -
+  unzip -q -o "$ZIP" -d "$CACHE"
+fi
+exec "$GRADLE" --no-daemon "$@"
