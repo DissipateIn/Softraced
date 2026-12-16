@@ -16,6 +16,8 @@ layout (rgba16f) uniform image2D sr_atrous_dir_image;
 layout (rgba16f) uniform image2D sr_atrous_gi_image;
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
+uniform sampler2D colortex6;
+uniform sampler2D colortex7;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
@@ -27,6 +29,16 @@ uniform int frameCounter;
 ivec2 srAtrousA(ivec2 p) { return p; }
 ivec2 srAtrousB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
 float srAtrousLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+bool srAtrousMaterialMatches(ivec2 a, ivec2 b) {
+    float classA = floor(texelFetch(colortex7, a, 0).z * 255.0 + 0.5);
+    float classB = floor(texelFetch(colortex7, b, 0).z * 255.0 + 0.5);
+    if (abs(classA - classB) > 0.5) return false;
+    vec3 albedoA = SRGBtoLinear(texelFetch(colortex6, a, 0).rgb);
+    vec3 albedoB = SRGBtoLinear(texelFetch(colortex6, b, 0).rgb);
+    vec3 delta = abs(albedoA - albedoB);
+    return max(max(delta.r, delta.g), delta.b) <= 0.08;
+}
 
 void main() {
     ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -62,6 +74,7 @@ void main() {
     for (int ky = -2; ky <= 2; ky++) for (int kx = -2; kx <= 2; kx++) {
         if (kx == 0 && ky == 0) continue;
         ivec2 q = clamp(px + ivec2(kx, ky) * SR_ATROUS_RADIUS, ivec2(0), size - 1);
+        if (!srAtrousMaterialMatches(px, q)) continue;
         ivec2 historySamplePos = even ? srAtrousA(q) : srAtrousB(q);
         ivec2 scratchSamplePos = q;
         #ifdef SR_ATROUS_FINAL
