@@ -234,11 +234,11 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 //#define SR_WIDE_WINDOW // 32-chunk voxel window (default 16). Needs "wideWindow": true in config/softraced.json, ~4x memory. Restart the world after changing.
 #define SR_MOD_PERF_MODE 2 // Softraced mod performance mode: 0 = off (full quality), 1 = balanced, 2 = low latency (less CPU/upload work per tick, block and light changes show a little later). [0 1 2]
 #define SR_MOD_TRACE_RADIUS 64 // Radius in blocks around you where Softraced traces lighting (capped by the voxel window: 128, or 256 with Wide Voxel Window). Independent of render distance. [16 32 48 64 96 128 192 256]
-#define SR_MOD_LIGHTS_PER_CHUNK 8 // Traced lights kept per 16x16 chunk. [5 10 20 40 60 100]
+#define SR_MOD_LIGHTS_PER_CHUNK 8 // Traced lights kept per 16x16 chunk. [4 8 12 20 40 60 100]
 #define SR_MOD_HANDHELD_LIGHTS // Light from torches/lanterns held in your hands (Softraced mod).
 //#define SR_MOD_FOLIAGE_TINT // Softraced mod: green tint on grass and leaves in bounced light (fixed plains-like colour, not the real biome colour). Off by default - enable by removing the leading // when editing the file, or via the toggle below.
 //#define SR_MOD_TEXTURE_COLORS // Softraced mod: per-face colours and roughness/metal data from your resource pack's block textures (LabPBR _s textures).
-#define SR_MOD_BLOCK_UPDATE_SPEED 4 // Brick columns the Softraced mod rescans per tick (higher = block changes show sooner, more CPU). [6 12 24 48 96]
+#define SR_MOD_BLOCK_UPDATE_SPEED 4 // Brick columns the Softraced mod rescans per tick (higher = block changes show sooner, more CPU). [1 2 4 6 12 24 48 96]
 #define SR_TEMPORAL 0.92 // Temporal accumulation strength (higher = smoother but slower to react). [0.5 0.7 0.8 0.85 0.9 0.92 0.95 0.97]
 
 #define DOF_ENABLED
