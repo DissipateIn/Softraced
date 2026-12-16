@@ -5,7 +5,7 @@ package dev.softraced.core;
  * The screen classes (Forge / Fabric) only create one button per entry and call {@link #cycle}/{@link #label}.
  */
 public final class SettingsModel {
-    public static final int PERF = 0, TRACE = 1, LIGHTS_PER_CHUNK = 2, HANDHELD = 3, SCAN = 4, WIDE = 5, TINT = 6, TEXTURES = 7, MULTI = 8, COUNT = 9;
+    public static final int PERF = 0, TRACE = 1, LIGHTS_PER_CHUNK = 2, HANDHELD = 3, SCAN = 4, WIDE = 5, TINT = 6, TEXTURES = 7, MULTI = 8, COUNT = 8; // Multi-thread toggle stays hidden until world snapshots are thread-safe.
     private static final int[] LIGHT_STEPS = {5, 10, 20, 40, 60, 100};
     private static final int[] TRACE_STEPS = {16, 32, 48, 64, 96, 128, 192, 256};
     private static final int[] SCAN_STEPS = {6, 12, 24, 48, 96};
