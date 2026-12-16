@@ -7,9 +7,13 @@ public final class PackSelfTest {
         System.out.println("light entries: " + l.size());
         var t = l.lookup("minecraft:torch", null);
         System.out.println("torch: " + t);
-        var campfire = l.lookup("minecraft:campfire", "minecraft:campfire[lit=true]");
+        String campfireState = BlockStateKey.format("minecraft:campfire", java.util.List.of("lit=true"));
+        if (!"minecraft:campfire[lit=true]".equals(campfireState)) System.exit(1);
+        var campfire = l.lookup("minecraft:campfire", campfireState);
         System.out.println("campfire lit: " + campfire);
         if (l.size() < 100 || t == null || campfire == null || t.intensity() != 171f || t.radius() != 1.1f) System.exit(1);
+        String orderedState = BlockStateKey.format("minecraft:campfire", java.util.List.of("lit=true", "facing=north"));
+        if (!"minecraft:campfire[facing=north,lit=true]".equals(orderedState)) System.exit(1);
 
         var nativeLights = LightDefinitions.parse(new StringReader(
             "{\"format\":\"softraced\",\"lights\":{\"minecraft:test_lamp\":{\"color\":\"#ff8040\",\"intensity\":200,\"radius\":12,\"traced\":true}}}"));

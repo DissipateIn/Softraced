@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.Reader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -102,10 +103,10 @@ public final class SoftracedClient implements ClientModInitializer {
     }
 
     private static String stateKey(String key, BlockState state) {
-        StringBuilder out = new StringBuilder(key);
+        List<String> properties = new ArrayList<>();
         state.getValues().forEach((property, value) ->
-            out.append('|').append(property.getName()).append('=').append(property.getName(value)));
-        return out.toString();
+            properties.add(property.getName() + "=" + property.getName(value)));
+        return BlockStateKey.format(key, properties);
     }
 
     private static BlockData held(ItemStack stack) {

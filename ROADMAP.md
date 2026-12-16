@@ -71,6 +71,7 @@ single-bounce implementation is visually and numerically stable.
 Improve the existing voxel representation with:
 
 - More accurate block state handling.
+  - [x] Match state-specific light definitions to canonical keys on Fabric 1.21.11.
 - [x] Crossed-plane voxelization for common non-collidable plants.
 - Per-voxel material properties.
 - Colored glass transmission.
