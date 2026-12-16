@@ -123,10 +123,20 @@ jobs:
         run: ./gradlew build --no-daemon -Pfabric_api_version=${{ steps.api.outputs.version }}
       - uses: actions/upload-artifact@v4
         with: { name: softraced-vitrail-26.2-jar, path: vitrail/build/libs/*.jar }
+  shaders:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GLSL compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+      - name: Compile Softraced compute shaders
+        run: python3 scripts/validate_shaders.py
   release:
-    # Publishes a GitHub release (tag v<mod_version>) with the loader jars once per version number; later pushes with the same version skip it.
+    # Creates or refreshes the draft release (tag v<mod_version>) after all validation jobs pass.
     if: github.ref == 'refs/heads/main'
-    needs: [forge, neoforge, fabric, fabric_12111, vitrail]
+    needs: [forge, neoforge, fabric, fabric_12111, vitrail, shaders]
     runs-on: ubuntu-latest
     permissions:
       contents: write
