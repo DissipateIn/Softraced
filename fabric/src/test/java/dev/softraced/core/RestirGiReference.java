@@ -57,8 +57,8 @@ public final class RestirGiReference {
     }
 
     private static boolean historySurfaceMatches(double historyDepth, double expectedDepth, double[] historyNormal,
-                                                 double[] currentNormal) {
-        return historyDepth > 0.0
+                                                 double[] currentNormal, boolean historyValid) {
+        return historyValid && historyDepth > 0.0
                 && Math.abs(historyDepth - expectedDepth) <= Math.max(0.1, 0.02 * expectedDepth)
                 && dot(historyNormal, currentNormal) >= 0.85;
     }
@@ -100,17 +100,23 @@ public final class RestirGiReference {
                 "GI reuse Jacobian is one when the receiver is unchanged");
         double shifted = jacobian(hit, planeNormal, source, new double[]{1.0, 0.0, 0.0});
         check(shifted > 0.0 && shifted < 1.0, "GI reuse Jacobian adjusts a shifted receiver");
+        check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 1.5}) == 10.0,
+                "GI reuse Jacobian clamps large corrections");
+        check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, -5.0}) == 0.1,
+                "GI reuse Jacobian clamps small corrections");
         check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 4.0}) == 0.0,
                 "GI reuse rejects a sample behind its hit surface");
 
         double[] normal = normalize(new double[]{0.2, 0.7, -0.5});
         double[] decodedReceiverNormal = decodeReceiverNormal(encodeReceiverNormal(normal));
         check(dot(normal, decodedReceiverNormal) > 0.99999, "GI receiver normal history round-trips through octahedral encoding");
-        check(historySurfaceMatches(10.05, 10.0, decodedReceiverNormal, normal),
+        check(historySurfaceMatches(10.05, 10.0, decodedReceiverNormal, normal, true),
                 "temporal GI history accepts matching depth and receiver normal");
-        check(!historySurfaceMatches(12.0, 10.0, decodedReceiverNormal, normal), "temporal GI history rejects a depth mismatch");
-        check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, new double[]{0.0, -1.0, 0.0}),
+        check(!historySurfaceMatches(12.0, 10.0, decodedReceiverNormal, normal, true), "temporal GI history rejects a depth mismatch");
+        check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, new double[]{0.0, -1.0, 0.0}, true),
                 "temporal GI history rejects a receiver-normal mismatch");
-        check(!historySurfaceMatches(0.0, 10.0, decodedReceiverNormal, normal), "temporal GI history rejects missing history");
+        check(!historySurfaceMatches(0.0, 10.0, decodedReceiverNormal, normal, true), "temporal GI history rejects missing history");
+        check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, normal, false),
+                "temporal GI history rejects invalid direct-reservoir history");
     }
 }

@@ -15,7 +15,9 @@ ivec2 srPB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
 layout (rgba16f) uniform image2D sr_raw_dir_image;
 layout (rgba16f) uniform image2D sr_raw_gi_image;
 #if defined SR_RESTIR_GI && defined SR_GI_ENABLED
+	#if !defined SR_RESTIR
 layout (rg16f) uniform image2D sr_gi_normal_image;
+	#endif
 layout (rgba32f) uniform image2D sr_gres0_image;
 layout (rgba32f) uniform image2D sr_gres1_image;
 #endif
@@ -62,7 +64,7 @@ void main() {
 	if (!srActive()) {                                    // mod not installed / not uploading: let the pack use its fallback lighting
 		imageStore(sr_raw_dir_image, px, vec4(0.0, 0.0, 0.0, -1.0));
 		imageStore(sr_raw_gi_image, px, vec4(0.0, 0.0, 0.0, -1.0));
-		#if defined SR_RESTIR_GI && defined SR_GI_ENABLED
+		#if defined SR_RESTIR_GI && defined SR_GI_ENABLED && !defined SR_RESTIR
 			if ((frameCounter & 1) == 0) imageStore(sr_gi_normal_image, srPA(px), vec4(0.0));
 			else imageStore(sr_gi_normal_image, srPB(px), vec4(0.0));
 		#endif
@@ -74,7 +76,7 @@ void main() {
 	if (depth >= 0.99999) {
 		imageStore(sr_raw_dir_image, px, vec4(0.0));
 		imageStore(sr_raw_gi_image, px, vec4(0.0));
-		#if defined SR_RESTIR_GI && defined SR_GI_ENABLED
+		#if defined SR_RESTIR_GI && defined SR_GI_ENABLED && !defined SR_RESTIR
 			if ((frameCounter & 1) == 0) imageStore(sr_gi_normal_image, srPA(px), vec4(0.0));
 			else imageStore(sr_gi_normal_image, srPB(px), vec4(0.0));
 		#endif
@@ -91,7 +93,7 @@ void main() {
 	vec3 scenePos = mat3(gbufferModelViewInverse) * viewPos + gbufferModelViewInverse[3].xyz;
 	vec3 N = normalize(mat3(gbufferModelViewInverse) * SrDecodeNormal(texelFetch(colortex3, px, 0).xy));
 	vec3 Ng = N;
-	#if defined SR_RESTIR_GI && defined SR_GI_ENABLED
+	#if defined SR_RESTIR_GI && defined SR_GI_ENABLED && !defined SR_RESTIR
 		vec2 receiverNormal = srGiEncodeNormal(N);
 		if ((frameCounter & 1) == 0) imageStore(sr_gi_normal_image, srPA(px), vec4(receiverNormal, 0.0, 0.0));
 		else imageStore(sr_gi_normal_image, srPB(px), vec4(receiverNormal, 0.0, 0.0));
