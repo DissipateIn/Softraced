@@ -78,6 +78,7 @@ Improve the existing voxel representation with:
 - Colored glass transmission.
 - Water transmission and reflection.
 - Foliage and cutout handling.
+- [x] State-aware vine face masks and lower/upper tall-seagrass masks.
 - Emissive blocks and custom light sources.
 - Animated block and entity updates.
 - Better support for complex block geometry.
