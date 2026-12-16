@@ -44,7 +44,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.
 
 // Plain-main tests (no JUnit): ./gradlew selfTest
 sourceSets { test { java { srcDir 'src/test/java' } } }
-['CoreSelfTest', 'FeatureSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
@@ -52,5 +52,5 @@ sourceSets { test { java { srcDir 'src/test/java' } } }
     }
 }
 tasks.register('selfTest') {
-    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference'
+    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference'
 }
