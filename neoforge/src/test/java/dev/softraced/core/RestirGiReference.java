@@ -79,12 +79,28 @@ public final class RestirGiReference {
         return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     }
 
+    private static double compressedWeight(double weight, double accumulatedM, double mCap) {
+        double storedM = Math.min(accumulatedM, mCap);
+        return storedM > 0.0 ? weight * accumulatedM / Math.max(storedM, 1.0) : 0.0;
+    }
+
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
         System.out.println("ok: " + message);
     }
 
     public static void main(String[] args) {
+        double sourceWeight = 0.375, sourceM = 57.0, mCap = 20.0, nextTarget = 2.75;
+        double storedM = Math.min(sourceM, mCap);
+        double storedWeight = compressedWeight(sourceWeight, sourceM, mCap);
+        check(Math.abs(sourceWeight * sourceM - storedWeight * storedM) < 1e-12,
+                "GI M-cap compression preserves aggregate weight during next-frame reuse");
+        check(Math.abs(compressedWeight(0.4, 7.0, mCap) - 0.4) < 1e-12,
+                "GI reservoir weights remain unchanged below the M cap");
+        check(Math.abs(nextTarget * sourceWeight * sourceM - nextTarget * storedWeight * storedM) < 1e-12,
+                "GI reused candidate weight is invariant under reservoir M compression");
+
+
         double[] hitNormal = normalize(new double[]{0.2, 0.7, -0.5});
         long packed = packMeta(17, hitNormal);
         double[] decoded = unpackNormal(packed);

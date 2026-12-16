@@ -26,7 +26,7 @@ features or adding larger performance changes.
 
 The current ReSTIR GI implementation is one-bounce. Improve it in stages:
 
-1. Validate and fix reservoir weights and normalization.
+1. [x] Validate and fix reservoir weights and normalization. GI M-cap storage now rescales W to preserve aggregate reuse weight.
 2. Improve temporal and spatial reuse.
 3. Improve Jacobian handling.
 4. Reduce light leaks and temporal ghosting.
