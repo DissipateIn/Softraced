@@ -78,7 +78,7 @@ These changes address identified estimator errors, but they do not make Softrace
 ### Shader-pack integration
 - [x] Publish the versioned `org.softraced.shader-integration` 1.0.0 manifest and contract documentation for SSBO layout, buffer lifecycle, compute entrypoints, temporal history, and optional capability flags.
 - [x] Add CI checks comparing the manifest with Java `SrLayout`, canonical/loader GLSL declarations, bufferObject sizes, and compute wrapper entrypoints; existing runtime size/magic checks fail closed for incompatible required ABI.
-- [ ] Wire manifest optional-capability declarations into runtime feature negotiation; until then, optional-feature fallbacks are defined at the shader-pack layer and documented in the contract.
+- [x] Parse the versioned manifest at runtime across Fabric 26.3/1.21.11, Forge, NeoForge, and Vitrail. Reject malformed/unknown-major/incompatible required ABI declarations; preserve the independent seven-SSBO size gate; accept absent manifests as legacy only behind the old ABI checks; report missing/disabled optional features with their documented fallback.
 
 ## Validation policy
 
