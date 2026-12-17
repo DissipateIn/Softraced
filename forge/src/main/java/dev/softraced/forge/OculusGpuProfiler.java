@@ -1,9 +1,12 @@
 package dev.softraced.forge;
 
 import dev.softraced.core.GpuPassProfiler;
+import org.lwjgl.opengl.GL11C;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL33C;
 
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -86,6 +89,20 @@ public final class OculusGpuProfiler {
 
     private static void initialize() {
         if (initialized) return;
+        // MobileGL and other Android translation layers can advertise a desktop
+        // GL version while the active context is actually OpenGL ES. GL_TIMESTAMP
+        // is not part of core OpenGL ES 3.2, so do not issue desktop timer queries
+        // against that context.
+        String version = GL11C.glGetString(GL11C.GL_VERSION);
+        if (version == null || version.toUpperCase(Locale.ROOT).contains("OPENGL ES")) {
+            throw new UnsupportedOperationException(
+                    "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query; active context: " + version);
+        }
+        var capabilities = GL.getCapabilities();
+        if (!(capabilities.OpenGL33 || capabilities.GL_ARB_timer_query)) {
+            throw new UnsupportedOperationException(
+                    "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query");
+        }
         for (int i = 0; i < SLOTS.length; i++) {
             Slot slot = new Slot();
             slot.beginQuery = GL15C.glGenQueries();
