@@ -132,7 +132,7 @@ def main() -> None:
                 )
         # Compile the armor-glint shaders too: they share the voxel tracer and SSBO lighting path.
         for stage, source in (("vert", "ArmorGlint.vert"), ("frag", "ArmorGlint.frag")):
-            wrapper = include_root / "program" / ("__ci_armor_glint." + stage)
+            wrapper = include_root / ("__ci_armor_glint." + stage)
             wrapper.write_text(
                 "#version 450 compatibility\n"
                 "#extension GL_GOOGLE_include_directive : require\n"
