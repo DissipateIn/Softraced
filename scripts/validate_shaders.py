@@ -34,6 +34,10 @@ def main() -> None:
     if "selectedVisibility = vec3(1.0);" not in gi_source:
         raise SystemExit("ReSTIR GI fresh-sample fallback must retain its already-validated visibility")
 
+    buffers_source = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
+    if "srEye.w > 0.5" not in buffers_source:
+        raise SystemExit("Softraced shader passes must honor the GUI-active flag in the scene SSBO")
+
     with tempfile.TemporaryDirectory(prefix="softraced-glsl-") as temp:
         include_root = pathlib.Path(temp)
         for source in SHADERS.rglob("*"):
