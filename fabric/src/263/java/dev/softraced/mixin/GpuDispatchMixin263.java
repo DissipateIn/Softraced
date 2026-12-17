@@ -20,6 +20,6 @@ abstract class GpuDispatchMixin263 {
         require = 0
     )
     private void softraced$profileDispatch(ComputeProgram program, float width, float height) {
-        IrisRenderPearlGpuProfiler263.dispatch(program, width, height);
+        IrisOpenGlGpuProfiler263.dispatch(program, width, height);
     }
 }
