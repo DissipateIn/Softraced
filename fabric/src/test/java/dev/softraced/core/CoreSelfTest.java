@@ -157,6 +157,46 @@ public final class CoreSelfTest {
         check(tr[0] == 0f && packedTr[0] == 0f && packedTr[1] == 0f && packedTr[2] == 0f,
                 "packed transmittance blocks on opaque voxel");
 
+        // Water uses path-length absorption rather than a fixed tint per occupied block.
+        float[] waterSigma = SrEngine.waterAbsorptionCoefficients(
+                new BlockData("minecraft:water", null, 0, false, false, true, 0x3F76E4, null));
+        check(waterSigma[0] > waterSigma[1] && waterSigma[1] > waterSigma[2] && waterSigma[2] > 0f,
+                "water map colour produces wavelength-dependent absorption");
+        BlockPalette waterPalette = new BlockPalette();
+        waterPalette.set(7, waterSigma[0], waterSigma[1], waterSigma[2], -1f, 0, 0, 0);
+        VoxelGrid waterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        waterGrid.setKind(10, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        waterGrid.setKind(11, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        float[] waterTr = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, waterTr);
+        check(Math.abs(waterTr[0] - (float)Math.exp(-waterSigma[0] * 2f)) < 1e-5
+                && Math.abs(waterTr[1] - (float)Math.exp(-waterSigma[1] * 2f)) < 1e-5
+                && Math.abs(waterTr[2] - (float)Math.exp(-waterSigma[2] * 2f)) < 1e-5,
+                "water transmission accumulates Beer-Lambert absorption by in-water distance");
+        float[] waterBlockMode = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
+                VoxelTracer.TRANSPARENCY_PER_BLOCK, waterBlockMode);
+        check(Math.abs(waterBlockMode[2] - waterTr[2]) < 1e-5,
+                "per-block transparency mode still integrates continuous water depth");
+        float[] waterOpaqueMode = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
+                VoxelTracer.TRANSPARENCY_OPAQUE, waterOpaqueMode);
+        check(waterOpaqueMode[0] == 0f && waterOpaqueMode[1] == 0f && waterOpaqueMode[2] == 0f,
+                "opaque transparency mode treats water as blocking");
+        float[] waterPartialPath = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 10.25, 5.5, 5.5, 11.75, 5.5, 5.5,
+                waterPartialPath);
+        check(Math.abs(waterPartialPath[0] - (float)Math.exp(-waterSigma[0] * 1.5f)) < 1e-5,
+                "water source and destination voxels contribute only their in-segment path length");
+        var packedWaterPalette = GpuPacker.palette(waterPalette);
+        PackedTracerMirror waterMirror = new PackedTracerMirror(waterGrid);
+        float[] packedWaterTr = new float[3];
+        waterMirror.transmittance(packedWaterPalette, 10.25f, 5.5f, 5.5f, 11.75f, 5.5f, 5.5f, packedWaterTr);
+        check(Math.abs(packedWaterTr[0] - waterPartialPath[0]) < 1e-5
+                && Math.abs(packedWaterTr[1] - waterPartialPath[1]) < 1e-5
+                && Math.abs(packedWaterTr[2] - waterPartialPath[2]) < 1e-5,
+                "packed water transmission mirror matches the CPU Beer-Lambert reference");
+
         // Axis-aligned Y/Z rays and a corner-crossing diagonal exercise all DDA axes.
         VoxelGrid axisGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
         axisGrid.setKind(5, 10, 5, 5, VoxelGrid.TRANSLUCENT);
