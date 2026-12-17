@@ -1,0 +1,73 @@
+# Softraced GPU profiling protocol
+
+This protocol compares the experimental receiver-aware ReSTIR candidate with
+the existing scene-wide PDF-corrected CDF sampler. It is deliberately explicit
+about what is measured: the current mod-side Iris bridge can observe CPU
+voxel-scanning, packing, and buffer-upload submission, but it does not expose
+the shader-pack compute-dispatch boundaries needed for in-process GPU timer
+queries. Do not report CPU submission duration as GPU execution time.
+
+## A/B variants
+
+- **A — scene-wide baseline:** define `SR_RESTIR_RECEIVER_CANDIDATE 0` before
+  `/softraced/sr_restir.glsl` is included.
+- **B — receiver-aware:** leave the default
+  `SR_RESTIR_RECEIVER_CANDIDATE 1`.
+
+Both variants use the same scene-wide PDF-corrected proposal for all remaining
+initial candidates. Variant B changes only the first candidate per receiver.
+Do not change candidate counts, resolution, temporal settings, denoiser
+settings, or light-selection limits between captures.
+
+## Capture procedure
+
+1. Record Minecraft version, loader, Softraced build, shader-pack build,
+   graphics API/backend, GPU model, driver version, resolution, render scale,
+   active light count, and relevant ReSTIR settings.
+2. Use a reproducible scene containing a mix of near/far lights, differently
+   colored emitters, back-facing emitters, occluders, and sparse light-slot
+   allocation. Keep the player and camera transform fixed for the static test.
+3. Warm up shader compilation and caches for at least 300 frames. Capture at
+   least 1,200 subsequent frames for each variant.
+4. Capture GPU execution with a GPU-aware tool (for example, Nsight Graphics
+   GPU Trace on supported NVIDIA systems, or an equivalent vendor tool). Record
+   the ReSTIR initial-candidate dispatch separately from spatial reuse,
+   visibility/shading, ReSTIR GI, and SVGF dispatches where the capture tool
+   exposes those events. Preserve the capture file with the benchmark results.
+5. Repeat with a fixed camera-rotation path and with inventory/settings-menu
+   open/close transitions. These cases are mandatory regressions because
+   camera movement and menus previously coincided with severe frame-time
+   spikes.
+6. Run the same captures for A and B at identical settings. Report GPU frame
+   time and per-pass GPU time as p50/p95/p99, not only averages. Also report
+   CPU frame time separately.
+7. Repeat the test at low, medium, and high active-light counts and at the
+   target resolutions. Do not extrapolate a 64-light result to the 512-slot
+   limit.
+
+## Correctness and acceptance
+
+- Confirm that B's first-candidate PDF is the exact mixture
+  `0.10 / activeCount + 0.90 * proxy_i / proxySum`.
+- Confirm that unused slots have zero probability and every active light has
+  nonzero probability.
+- Compare accumulated RGB energy and temporal stability against A; investigate
+  structured bias, light leaks, and fireflies before accepting performance
+  results.
+- Accept B as the default only if the visual result is acceptable and its
+  variance reduction is not outweighed by increased p95/p99 GPU frame time.
+- Keep A available as the fallback and diagnostic baseline.
+
+## CPU-side profiling
+
+Use Java Flight Recorder separately for world scanning, voxel updates, CPU
+packing, and upload submission. A suitable launch option is:
+
+```text
+-XX:StartFlightRecording=filename=softraced.jfr,dumponexit=true,settings=profile
+```
+
+Inspect the recording with JDK Mission Control or `jfr` tooling. CPU timings
+must remain separate from GPU pass timings. The project still needs an Iris
+render-pass timing integration before it can publish automatic in-game GPU
+pass percentiles.
