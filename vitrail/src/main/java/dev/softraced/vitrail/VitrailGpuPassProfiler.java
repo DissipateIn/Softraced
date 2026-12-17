@@ -1,17 +1,20 @@
 package dev.softraced.vitrail;
 
-import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.GpuDevice;
-import com.mojang.blaze3d.systems.GpuQueryPool;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.systems.TimestampQueryPool;
+import com.mojang.blaze3d.vulkan.VulkanQueryPool;
 import dev.softraced.core.GpuPassProfiler;
+import dev.vitrail.render.VulkanQueryPoolInvoker;
+import org.lwjgl.vulkan.VK10;
+import org.lwjgl.vulkan.VkCommandBuffer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Locale;
 import java.util.OptionalLong;
 
-/** Vitrail 26.2 native-Vulkan compute dispatch timing. */
+/** Records Vitrail timestamps in the same native Vulkan command buffer as its compute dispatch. */
 public final class VitrailGpuPassProfiler {
     private static final Logger LOG = LoggerFactory.getLogger("Softraced/gpu");
     private static final int RING_SIZE = 96;
@@ -20,10 +23,10 @@ public final class VitrailGpuPassProfiler {
     private static final Entry[] RING = new Entry[RING_SIZE];
 
     private static GpuDevice owner;
-    private static GpuQueryPool queryPool;
+    private static TimestampQueryPool queryPool;
+    private static long nativeQueryPool;
     private static float nanosPerTick;
     private static Entry active;
-    private static CommandEncoder activeEncoder;
     private static boolean disabled;
     private static boolean warned;
     private static int cursor;
@@ -34,20 +37,17 @@ public final class VitrailGpuPassProfiler {
 
     private VitrailGpuPassProfiler() {}
 
-    /** Called immediately before Vitrail records vkCmdDispatch. */
-    public static void beforeDispatch(String path) {
+    public static void beforeDispatch(String path, VkCommandBuffer commands) {
         active = null;
-        activeEncoder = null;
-        if (disabled || !ensureQueryPool()) return;
+        if (disabled || commands == null || !ensureQueryPool()) return;
         pollCompleted();
         GpuPassProfiler.Pass pass = classify(path);
         if (pass == null) return;
         Entry entry = acquire();
         if (entry == null) return;
         try {
-            CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-            encoder.writeTimestamp(queryPool, entry.firstQuery);
-            activeEncoder = encoder;
+            VK10.vkCmdWriteTimestamp(commands, VK10.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                nativeQueryPool, entry.firstQuery);
             active = entry;
             entry.pass = pass;
         } catch (Throwable failure) {
@@ -55,15 +55,13 @@ public final class VitrailGpuPassProfiler {
         }
     }
 
-    /** Called immediately after Vitrail records vkCmdDispatch. */
-    public static void afterDispatch() {
+    public static void afterDispatch(VkCommandBuffer commands) {
         Entry entry = active;
-        CommandEncoder encoder = activeEncoder;
         active = null;
-        activeEncoder = null;
-        if (entry == null || encoder == null || disabled) return;
+        if (entry == null || commands == null || disabled) return;
         try {
-            encoder.writeTimestamp(queryPool, entry.firstQuery + 1);
+            VK10.vkCmdWriteTimestamp(commands, VK10.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                nativeQueryPool, entry.firstQuery + 1);
             entry.pending = true;
         } catch (Throwable failure) {
             entry.pending = false;
@@ -78,15 +76,22 @@ public final class VitrailGpuPassProfiler {
             if (queryPool != null && owner == device) return true;
             closeQueryPool();
             owner = device;
-            queryPool = device.createTimestampQueryPool(RING_SIZE * QUERIES_PER_ENTRY);
-            nanosPerTick = device.getDeviceInfo().timestampPeriod();
-            if (queryPool == null || queryPool.size() < RING_SIZE * QUERIES_PER_ENTRY) {
-                disableUnavailable("Vitrail returned an undersized Vulkan timestamp query pool");
-                closeQueryPool();
+            TimestampQueryPool created = device.createTimestampQueryPool(RING_SIZE * QUERIES_PER_ENTRY);
+            if (!(created instanceof VulkanQueryPool vulkanPool)) {
+                if (created != null) created.close();
+                disableUnavailable("active device did not create a Vulkan timestamp query pool");
                 return false;
             }
-            if (!Float.isFinite(nanosPerTick) || nanosPerTick <= 0.0f) {
-                disableUnavailable("Vitrail reported an invalid GPU timestamp period: " + nanosPerTick);
+            if (created.size() < RING_SIZE * QUERIES_PER_ENTRY) {
+                created.close();
+                disableUnavailable("Minecraft returned an undersized Vulkan timestamp query pool");
+                return false;
+            }
+            queryPool = created;
+            nativeQueryPool = ((VulkanQueryPoolInvoker) (Object) vulkanPool).softraced$getVkQueryPool();
+            nanosPerTick = device.getDeviceInfo().timestampPeriod();
+            if (nativeQueryPool == 0L || !Float.isFinite(nanosPerTick) || nanosPerTick <= 0.0f) {
+                disableUnavailable("Vulkan timestamp query handle or timestamp period is invalid");
                 closeQueryPool();
                 return false;
             }
@@ -105,9 +110,10 @@ public final class VitrailGpuPassProfiler {
     private static void closeQueryPool() {
         if (queryPool != null) {
             try { queryPool.close(); }
-            catch (Throwable failure) { LOG.debug("Could not close the previous Vitrail GPU query pool", failure); }
+            catch (Throwable failure) { LOG.debug("Could not close previous Vitrail query pool", failure); }
         }
         queryPool = null;
+        nativeQueryPool = 0L;
         owner = null;
     }
 
@@ -167,7 +173,6 @@ public final class VitrailGpuPassProfiler {
     private static void disable(Throwable failure) {
         disabled = true;
         active = null;
-        activeEncoder = null;
         if (!warned) {
             warned = true;
             LOG.warn("Vitrail Vulkan GPU pass profiling disabled; rendering continues without GPU timings", failure);
