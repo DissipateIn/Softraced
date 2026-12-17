@@ -43,9 +43,10 @@ These changes address identified estimator errors, but they do not make Softrace
 ## Remaining parity work
 
 ### Handheld lights
-- Distinguish main-hand and offhand light identity in the scene data.
-- Add independent main-hand/offhand shadow-ray controls.
-- Capture enchantment-glint state for supported held light items and expose a glint strength control.
+- [x] Preserve main-hand and offhand identity in the existing stable scene slots (slot 0 = main hand, slot 1 = offhand); no SSBO ABI change is required.
+- [x] Add independent main-hand/offhand shadow controls. The policy is applied consistently to SIMPLE direct lighting, ReSTIR direct visibility, and the block-light GI bounce; ordinary world lights retain their existing traced-shadow flag.
+- [x] Add optional dynamic block-light illumination to the armor enchantment-glint pass, with a separate enable toggle and colored light-strength control.
+- Capture enchantment-glint state for supported held light items if item-emission behavior is needed beyond lighting the rendered armor-glint pass.
 - Keep the existing two reserved handheld light slots and avoid changing the SSBO ABI without a versioned migration.
 
 ### ReSTIR and denoising
