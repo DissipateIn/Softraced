@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 final class GlUploader {
 
     /** Packed buffers by SSBO index; null entries are unchanged. */
-    static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; }
+    static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; int epoch; }
 
     private Object lastHolder;
     private final int[] ids = new int[9];                          // GL ids by SSBO index (3..8 used)
