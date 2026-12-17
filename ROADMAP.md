@@ -37,10 +37,14 @@ The current ReSTIR GI implementation is one-bounce. Improve it in stages:
 5. Test energy conservation.
 6. [x] Add a deterministic CPU reference comparing uniform and PDF-corrected power proposals; the mixed proposal retains a uniform floor and demonstrates lower variance on a synthetic colored-light set.
 7. [x] Implement the PDF-corrected power proposal in the GPU light-sampling path. A compact per-scene CDF/PDF is packed into the existing light flags; ReSTIR direct and one-bounce blocklight RIS use the stored PDF. Runtime GPU profiling and visual validation remain pending.
-8. Add better importance sampling and indirect-light sampling. A deterministic CPU reference now models receiver-dependent unshadowed RGB contribution (distance, range attenuation, and surface orientation), checks PDF normalization and estimator convergence, and compares variance against the scene-wide proposal. This is reference coverage only; the per-receiver GPU proposal remains unimplemented.
-9. Add material-aware sampling.
-10. Improve emissive surface handling.
-11. Improve disocclusion recovery.
+8. [x] Add a deterministic CPU reference for receiver-dependent unshadowed RGB contribution (distance, range attenuation, and surface orientation), PDF normalization, estimator convergence, and comparison against the scene-wide proposal.
+9. Implement the receiver-aware proposal in the GPU path. Preserve the exact per-receiver proposal PDF in every RIS/ReSTIR weight; retain a positive uniform support floor and a scene-wide fallback for degenerate receivers.
+10. Validate receiver-aware GPU sampling against the CPU reference across sparse/dense scenes, light-slot gaps, zero-power lights, handheld lights, back-facing receivers, and extreme light ranges.
+11. Profile the receiver-aware GPU path against the current scene-wide CDF proposal before enabling it by default. Record GPU time, candidate count, active light count, and resolution; retain a low-cost fallback if the proposal overhead exceeds its variance benefit.
+12. Add better importance sampling and indirect-light sampling.
+13. Add material-aware sampling.
+14. Improve emissive surface handling.
+15. Improve disocclusion recovery.
 
 Multi-bounce indirect illumination should be added only after the
 single-bounce implementation is visually and numerically stable.
@@ -113,7 +117,28 @@ combined importance metric covering:
 - Light-source size.
 - Emitted intensity.
 
-This metric should reduce wasted ray samples and improve direct-light quality.
+### Receiver-aware GPU proposal implementation
+
+The CPU reference is the correctness oracle; the runtime implementation must
+remain PDF-corrected and must not add a per-frame CPU readback or expand the
+existing scene SSBO layout without a demonstrated need.
+
+Implementation requirements:
+
+- Build the proposal from a cheap per-receiver proxy for unshadowed RGB
+  contribution using the same range, attenuation, emitter-radius, and
+  positive-`N·L` terms as the shader target.
+- Keep a nonzero uniform mixture so every active light remains sampleable,
+  including lights whose proxy target is zero or numerically invalid.
+- Return the exact selected-light PDF and use it in the candidate weight.
+  Never use the proxy score itself as the PDF or as an uncorrected multiplier.
+- Preserve stable light-slot identity, temporal reservoir reuse, handheld
+  scaling, and existing visibility/transmittance handling.
+- Bound work for the 512-slot maximum. Evaluate a tile/cluster proposal or
+  another shared-work design before adopting a full per-pixel scan; avoid
+  multiplying a 512-light scan by every candidate at every full-resolution pixel.
+- Keep the current scene-wide PDF-corrected proposal available as a runtime
+  fallback and A/B baseline until GPU measurements and image comparisons pass.
 
 ## 7. Performance and scalability
 
@@ -125,7 +150,21 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - Adaptive ray budgets.
 - Adaptive GI resolution.
 - Better acceleration structures.
-- GPU workload profiling.
+- [ ] Add GPU timing instrumentation for the ReSTIR candidate, spatial reuse,
+  visibility/shading, GI, and SVGF passes. Use asynchronous timer-query
+  retrieval where the active rendering backend supports it; do not stall the
+  render thread waiting for query results.
+- [ ] Add a repeatable profiling mode with warm-up, fixed camera/scene
+  conditions, frame-time percentiles (p50/p95/p99), GPU pass timings, active
+  light count, render resolution, and candidate/sample counts.
+- [ ] Compare scene-wide and receiver-aware proposals at identical scenes,
+  resolutions, and sample budgets. Report both GPU cost and estimator variance;
+  a lower variance alone is not a performance win if total frame time regresses.
+- [ ] Include camera movement and menu transitions in regression captures to
+  detect the previously reported frame-time spikes; distinguish GPU pass time
+  from CPU voxel scanning and upload time.
+- [ ] Record GPU vendor/model, driver, API/backend, shader-pack version, loader,
+  and Minecraft version with every benchmark.
 - Memory-budget-aware history buffers.
 - Separate low-, medium-, and high-performance quality presets.
 
