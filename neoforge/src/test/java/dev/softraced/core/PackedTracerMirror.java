@@ -46,7 +46,7 @@ public final class PackedTracerMirror {
         for (int i = 0; i < 64; i++) {
             if (shapeBit(shape, c[0], c[1], c[2])) return t;
             float nextT = Math.min(tm[0], Math.min(tm[1], tm[2]));
-            float tieEpsilon = 4f * Math.ulp(Math.abs(nextT));
+            float tieEpsilon = Math.ulp(Math.abs(nextT));
             boolean[] crossed = {tm[0] <= nextT + tieEpsilon, tm[1] <= nextT + tieEpsilon, tm[2] <= nextT + tieEpsilon};
             t = nextT;
             n[0] = n[1] = n[2] = 0;
@@ -85,7 +85,7 @@ public final class PackedTracerMirror {
             int[] brk = {v[0] >> 3, v[1] >> 3, v[2] >> 3};
             do {
                 float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
-                float tieEpsilon = 4f * Math.ulp(Math.abs(nextT));
+                float tieEpsilon = Math.ulp(Math.abs(nextT));
                 boolean[] crossed = {tMax[0] <= nextT + tieEpsilon, tMax[1] <= nextT + tieEpsilon, tMax[2] <= nextT + tieEpsilon};
                 t = nextT;
                 n[0] = n[1] = n[2] = 0;
@@ -145,7 +145,7 @@ public final class PackedTracerMirror {
                 }
             }
             float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
-            float tieEpsilon = 4f * Math.ulp(Math.abs(nextT));
+            float tieEpsilon = Math.ulp(Math.abs(nextT));
             for (int axis = 0; axis < 3; axis++) {
                 if (tMax[axis] <= nextT + tieEpsilon) { tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; }
             }
