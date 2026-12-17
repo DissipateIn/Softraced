@@ -57,6 +57,45 @@ public final class ProposalSamplingReference {
         System.out.println("ok: " + message);
     }
 
+    private static void testGpuProposalPacking() {
+        SceneState scene = new SceneState();
+        scene.slots[0] = new SceneState.LightRec(1L, 0, 0, 0, 0.5f, 1, 0.2f, 0.1f, 100, false, true);
+        scene.slots[2] = new SceneState.LightRec(2L, 2, 0, 0, 0.5f, 0, 0, 0, 0, false, true);
+        scene.slots[5] = new SceneState.LightRec(3L, 5, 0, 0, 1.0f, 0.1f, 0.4f, 1, 8, false, true);
+        scene.slotCount = 6;
+        GpuPacker.LightProposal d = GpuPacker.lightProposal(scene.slots);
+        check(d.activeCount() == 3, "proposal distribution counts only occupied light slots");
+        check(d.pdf()[1] == 0.0f && d.pdf()[3] == 0.0f && d.pdf()[4] == 0.0f,
+                "empty stable slots have zero proposal probability");
+        check(d.pdf()[0] >= 0.10f / 3.0f - 1e-6 && d.pdf()[2] >= 0.10f / 3.0f - 1e-6
+                && d.pdf()[5] >= 0.10f / 3.0f - 1e-6,
+                "uniform floor keeps even zero-power active lights sampleable");
+        check(d.cdf()[0] <= d.cdf()[1] && d.cdf()[1] <= d.cdf()[2]
+                && d.cdf()[2] <= d.cdf()[3] && d.cdf()[3] <= d.cdf()[4]
+                && d.cdf()[4] <= d.cdf()[5] && d.cdf()[5] == 1.0f,
+                "proposal CDF is monotonic across stable-slot holes and ends at one");
+        double pdfSum = 0.0;
+        for (float q : d.pdf()) pdfSum += q;
+        check(Math.abs(pdfSum - 1.0) < 1e-6, "packed proposal PDF intervals sum to one");
+        SceneState.LightRec[] darkLights = {
+                new SceneState.LightRec(10L, 0, 0, 0, 0.5f, 0, 0, 0, 0, false, true),
+                new SceneState.LightRec(11L, 1, 0, 0, 0.5f, 0, 0, 0, 0, false, true)
+        };
+        GpuPacker.LightProposal dark = GpuPacker.lightProposal(darkLights);
+        check(Math.abs(dark.pdf()[0] - 0.5f) < 1e-6 && Math.abs(dark.pdf()[1] - 0.5f) < 1e-6,
+                "all-zero proxy power falls back to a uniform proposal");
+
+        java.nio.ByteBuffer packed = GpuPacker.scene(scene);
+        int flagsOffset = 3 * 16 + 32;
+        check(Math.abs(packed.getFloat(flagsOffset + 8) - d.cdf()[0]) < 1e-7
+                && Math.abs(packed.getFloat(flagsOffset + 12) - d.pdf()[0]) < 1e-7,
+                "scene SSBO stores proposal CDF and PDF in unused light flag components");
+        int holeFlagsOffset = 3 * 16 + 1 * 48 + 32;
+        check(Math.abs(packed.getFloat(holeFlagsOffset + 8) - d.cdf()[1]) < 1e-7
+                && packed.getFloat(holeFlagsOffset + 12) == 0.0f,
+                "scene SSBO preserves CDF across an unused stable slot");
+    }
+
     public static void main(String[] args) {
         double[][] rgb = new double[LIGHTS][3];
         double[] target = new double[LIGHTS], proxy = new double[LIGHTS];
@@ -104,5 +143,6 @@ public final class ProposalSamplingReference {
                 "uniform mixture floor keeps every light sampleable");
         double sum = java.util.Arrays.stream(power).sum();
         check(Math.abs(sum - 1.0) < 1e-12, "power proposal probabilities normalize to one");
+        testGpuProposalPacking();
     }
 }
