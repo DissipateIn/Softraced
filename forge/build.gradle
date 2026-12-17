@@ -21,12 +21,17 @@ minecraft {
     }
 }
 
-repositories { }
+repositories {
+    maven { url = 'https://api.modrinth.com/maven' }
+}
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-    // Oculus (Iris for Forge) is reached only through reflection at runtime -> no compile dependency, no libs/ jar needed to BUILD.
-    // Put oculus-mc1.20.1-1.8.0.jar (+ embeddium) in run/mods/ to test in the dev client.
+    // Oculus is compile-only for optional Mixin targets; it is not bundled.
+    compileOnly fg.deobf("maven.modrinth:GchcoXML:iQ1SwGc3")
+    compileOnly "org.spongepowered:mixin:0.8.5"
+    annotationProcessor "org.spongepowered:mixin:0.8.5:processor"
+    // Put Oculus and Embeddium in run/mods/ to test the dev client.
 }
 
 tasks.named('processResources', ProcessResources).configure {
@@ -37,7 +42,7 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar', Jar).configure {
-    manifest.attributes(['Specification-Title': mod_id, 'Implementation-Version': project.version])
+    manifest.attributes(['Specification-Title': mod_id, 'Implementation-Version': project.version, 'MixinConfigs': 'softraced.oculus.mixins.json'])
     finalizedBy 'reobfJar'          // ForgeGradle 6: convert to the production (SRG) names
 }
 
