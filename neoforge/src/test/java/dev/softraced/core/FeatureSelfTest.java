@@ -572,6 +572,24 @@ public final class FeatureSelfTest {
                 && capacity.paletteEntries() == SrLayout.MAX_PALETTE - 1 && capacity.paletteOverflow() == 1
                 && capacity.lightSlotsUsed() == 0 && capacity.droppedBricks() == 0,
             "engine exposes a consistent snapshot of GPU resource capacities");
+        // ---- independent handheld enchantment-glint light slots ----
+        SceneState handheldScene = new SceneState();
+        SceneState.LightRec normalMain = new SceneState.LightRec(-1L, 1, 2, 3, 2, 1, 0.5f, 0.2f, 8, true, false);
+        SceneState.LightRec glintMain = new SceneState.LightRec(-3L, 1, 2, 3, 2, 0.58f, 0.24f, 1, 2.8f, true, false);
+        handheldScene.setHandheld(0, normalMain);
+        int beforeGlintEpoch = handheldScene.lightEpoch;
+        handheldScene.setHandheld(2, glintMain);
+        check(handheldScene.slots[0] == normalMain && handheldScene.slots[2] == glintMain
+                && handheldScene.lightEpoch != beforeGlintEpoch, "enchanted main hand adds a separate glint light and invalidates light reuse");
+        handheldScene.setHandheld(2, null);
+        check(handheldScene.slots[0] == normalMain && handheldScene.slots[2] == null, "removing enchantment glint preserves the normal held light");
+        handheldScene.assign(java.util.List.of(new SceneState.LightRec(42L, 4, 5, 6, 1, 1, 1, 1, 1, false, false)));
+        check(handheldScene.slotOfKey(42L) == SceneState.HANDHELD_SLOTS && SceneState.HANDHELD_SLOTS == 4,
+                "world lights begin after all four normal/glint handheld reservations");
+        PlayerView legacyPlayerView = new PlayerView(0, 0, 0, 0, 0, 1, null, null);
+        PlayerView enchantedPlayerView = new PlayerView(0, 0, 0, 0, 0, 1, null, null, true, false);
+        check(!legacyPlayerView.mainHandEnchanted() && enchantedPlayerView.mainHandEnchanted()
+                && !enchantedPlayerView.offHandEnchanted(), "PlayerView preserves legacy construction and independent per-hand glint flags");
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         if (fails > 0) System.exit(1);
     }
