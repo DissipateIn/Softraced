@@ -1,6 +1,8 @@
 package dev.softraced.neoforge;
 
 import dev.softraced.core.GpuPassProfiler;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL33C;
 
@@ -115,6 +117,12 @@ public final class NeoForgeGpuPassProfiler {
             }
             throw failure;
         }
+    }
+
+    static boolean supportsDesktopTimerQueries(String version, boolean openGl33, boolean arbTimerQuery) {
+        return version != null
+                && !version.toUpperCase(Locale.ROOT).contains("OPENGL ES")
+                && (openGl33 || arbTimerQuery);
     }
 
     private static int acquireSlot() {
