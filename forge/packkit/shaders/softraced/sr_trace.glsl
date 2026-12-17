@@ -12,6 +12,12 @@
 
 bool srInWindow(ivec3 v) { return all(greaterThanEqual(v, ivec3(0))) && all(lessThan(v, SR_WINDOW)); }
 
+// Four representable float steps cover arithmetic rounding without a distance-scaled world-space epsilon.
+float srDdaTieEpsilon(float t) {
+    float a = abs(t);
+    return 4.0 * (uintBitsToFloat(floatBitsToUint(a) + 1u) - a);
+}
+
 int srSlotOf(ivec3 v) {                      // pool slot of the brick containing v, or -1
     ivec3 b = v >> 3;
     return srBrickIndex[(b.z * SR_BRICKS.y + b.y) * SR_BRICKS.x + b.x] - 1;
@@ -46,7 +52,7 @@ float srPartialHit(uint shape, vec3 o, vec3 d, ivec3 v, float tEnter, float tExi
     for (int i = 0; i < 64; i++) {
         if (srShapeBit(shape, c)) return t;
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
-        float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
+        float tieEpsilon = srDdaTieEpsilon(nextT);
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
         t = nextT;
         n = ivec3(0);
@@ -105,7 +111,7 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
         ivec3 brick = v >> 3;
         do {                                                       // inside an empty brick: ALU-only stepping, no memory reads
             float nextT = min(min(tMax.x, tMax.y), tMax.z);
-            float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
+            float tieEpsilon = srDdaTieEpsilon(nextT);
             bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
             t = nextT;
             n = ivec3(0);
@@ -172,7 +178,7 @@ vec3 srTransmittance(vec3 a, vec3 b) {
             }
         }
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
-        float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
+        float tieEpsilon = srDdaTieEpsilon(nextT);
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
         t = nextT;
         for (int ax = 0; ax < 3; ax++) {
