@@ -1,6 +1,7 @@
 package dev.softraced.mixin;
 
 import dev.softraced.iris.IrisOpenGlGpuProfiler;
+import net.irisshaders.iris.gl.shader.GlShader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,7 +17,7 @@ abstract class IrisProgramNameMixin {
     )
     private static void softraced$registerProgram(
         String name,
-        Object shaders,
+        GlShader[] shaders,
         CallbackInfoReturnable<Integer> cir
     ) {
         IrisOpenGlGpuProfiler.registerProgram(cir.getReturnValue(), name);
