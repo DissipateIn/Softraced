@@ -1,8 +1,5 @@
 package dev.softraced.core;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.util.Arrays;
 
 /**
@@ -21,7 +18,7 @@ public final class GpuPassProfiler {
         OTHER
     }
 
-    private static final Logger LOG = LoggerFactory.getLogger("Softraced/gpu");
+    private static final System.Logger LOG = System.getLogger("Softraced/gpu");
     private static final int WINDOW_SIZE = 120;
     private final Window[] windows = new Window[Pass.values().length];
 
@@ -40,14 +37,14 @@ public final class GpuPassProfiler {
         if (window.size == WINDOW_SIZE) {
             long[] sorted = Arrays.copyOf(window.samples, window.size);
             Arrays.sort(sorted);
-            LOG.info("GPU pass {} over {} samples: p50={} us, p95={} us, p99={} us, mean={} us, min={} us, max={} us",
-                    pass, WINDOW_SIZE,
-                    percentile(sorted, 0.50) / 1000L,
-                    percentile(sorted, 0.95) / 1000L,
-                    percentile(sorted, 0.99) / 1000L,
-                    mean(sorted) / 1000L,
-                    sorted[0] / 1000L,
-                    sorted[sorted.length - 1] / 1000L);
+            LOG.log(System.Logger.Level.INFO,
+                    "GPU pass " + pass + " over " + WINDOW_SIZE + " samples: "
+                    + "p50=" + percentile(sorted, 0.50) / 1000L + " us, "
+                    + "p95=" + percentile(sorted, 0.95) / 1000L + " us, "
+                    + "p99=" + percentile(sorted, 0.99) / 1000L + " us, "
+                    + "mean=" + mean(sorted) / 1000L + " us, "
+                    + "min=" + sorted[0] / 1000L + " us, "
+                    + "max=" + sorted[sorted.length - 1] / 1000L + " us");
             window.size = 0;
         }
         return true;
