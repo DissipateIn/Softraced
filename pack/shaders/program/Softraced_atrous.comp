@@ -1,5 +1,7 @@
 // Softraced SVGF iterations 2/3 and 3/3.
 // Iteration 1 is performed in Softraced_filter.comp before temporal accumulation.
+// SR_ATROUS_FINAL_SECOND makes iteration 2 write the history buffer directly when
+// the user selects a two-pass SVGF schedule; SR_ATROUS_FINAL is iteration 3.
 #ifndef SR_ATROUS_RADIUS
 #define SR_ATROUS_RADIUS 2
 #endif
@@ -113,7 +115,7 @@ void main() {
     }
     vec4 outDir = vec4(sumDir / sumWeightDir, centerDir.a);
     vec4 outGi = vec4(sumGi / sumWeightGi, centerGi.a);
-    #ifdef SR_ATROUS_FINAL
+    #if defined SR_ATROUS_FINAL || defined SR_ATROUS_FINAL_SECOND
         imageStore(sr_dir_image, historyPos, outDir);
         imageStore(sr_gi_image, historyPos, outGi);
     #else
