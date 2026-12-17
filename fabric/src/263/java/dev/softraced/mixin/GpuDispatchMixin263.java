@@ -1,6 +1,6 @@
 package dev.softraced.mixin;
 
-import dev.softraced.iris.IrisRenderPearlGpuProfiler263;
+import dev.softraced.iris.IrisOpenGlGpuProfiler263;
 import net.irisshaders.iris.pipeline.programs.ComputeProgram;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
