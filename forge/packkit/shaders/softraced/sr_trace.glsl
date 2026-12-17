@@ -45,9 +45,14 @@ float srPartialHit(uint shape, vec3 o, vec3 d, ivec3 v, float tEnter, float tExi
     float t = tEnter;
     for (int i = 0; i < 64; i++) {
         if (srShapeBit(shape, c)) return t;
-        int ax = tMax.x <= tMax.y ? (tMax.x <= tMax.z ? 0 : 2) : (tMax.y <= tMax.z ? 1 : 2);
-        t = tMax[ax]; tMax[ax] += tDelta[ax]; c[ax] += stp[ax];
-        n = ivec3(0); n[ax] = -stp[ax];
+        float nextT = min(min(tMax.x, tMax.y), tMax.z);
+        float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
+        bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
+        t = nextT;
+        n = ivec3(0);
+        for (int ax = 0; ax < 3; ax++) {
+            if (crossed[ax]) { tMax[ax] += tDelta[ax]; c[ax] += stp[ax]; n[ax] = -stp[ax]; }
+        }
         if (t > tExit || any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(16)))) return -1.0;
     }
     return -1.0;
@@ -161,8 +166,13 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                 }
             }
         }
-        int ax = tMax.x <= tMax.y ? (tMax.x <= tMax.z ? 0 : 2) : (tMax.y <= tMax.z ? 1 : 2);
-        t = tMax[ax]; tMax[ax] += tDelta[ax]; v[ax] += stp[ax];
+        float nextT = min(min(tMax.x, tMax.y), tMax.z);
+        float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
+        bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
+        t = nextT;
+        for (int ax = 0; ax < 3; ax++) {
+            if (crossed[ax]) { tMax[ax] += tDelta[ax]; v[ax] += stp[ax]; }
+        }
     }
     return tint;
 }
