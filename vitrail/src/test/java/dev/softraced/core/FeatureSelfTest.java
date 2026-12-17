@@ -109,6 +109,20 @@ public final class FeatureSelfTest {
         VoxelTracer.transmittance(g, pal, 10.5, 10.75, 7.5, 10.5, 10.75, 13.5, out);
         check(out[0] == 1, "light passes above a slab");
 
+        // Photonics-style transparency controls: opaque, first translucent boundary, or every voxel.
+        g.setKind(11, 10, 10, 1, VoxelGrid.TRANSLUCENT);
+        g.setKind(12, 10, 10, 1, VoxelGrid.TRANSLUCENT);
+        pal[4] = pal[5] = pal[6] = 0.5f; pal[7] = 1.0f;
+        VoxelTracer.transmittance(g, pal, 10.5, 10.5, 10.5, 13.5, 10.5, 10.5,
+            VoxelTracer.TRANSPARENCY_OPAQUE, out);
+        check(out[0] == 0f, "opaque transparency mode blocks translucent blocks");
+        VoxelTracer.transmittance(g, pal, 10.5, 10.5, 10.5, 13.5, 10.5, 10.5,
+            VoxelTracer.TRANSPARENCY_PER_BLOCK, out);
+        check(Math.abs(out[0] - 0.5f) < 1e-6, "per-block mode applies one translucent boundary tint");
+        VoxelTracer.transmittance(g, pal, 10.5, 10.5, 10.5, 13.5, 10.5, 10.5,
+            VoxelTracer.TRANSPARENCY_PER_VOXEL, out);
+        check(Math.abs(out[0] - 0.25f) < 1e-6, "per-voxel mode accumulates every translucent tint");
+
         // ---- .vox round trip ----
         VoxModel m = new VoxModel(); m.sizeX = 16; m.sizeY = 16; m.sizeZ = 16;
         for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) m.voxels.add(new int[]{x, y, 0, 1 + (x & 1)});
