@@ -72,7 +72,7 @@ These changes address identified estimator errors, but they do not make Softrace
 - [x] Expose the global uploaded-light limit through the in-game settings UI and JSON configuration (32–510, two slots reserved for handheld lights).
 - [x] Expose a structured `SrEngine.capacityDiagnostics()` snapshot for light candidates/selection, per-chunk and global drops, invalid/range-culled lights, reserved light-slot usage, palette occupancy/overflow, shape-table occupancy/overflow, and voxel-brick occupancy/drop count.
 - [x] Emit the same capacity snapshot alongside the existing 120-tick world-scan performance summary; diagnostics are cumulative where overflow counters are concerned and do not change selection or allocation policy.
-- [x] Add deterministic selection accounting tests and bounded-capacity exhaustion tests for the light selector, shape table, and voxel-brick pool.
+- [x] Add deterministic selection accounting tests for per-chunk/global caps and bounded-capacity exhaustion tests for the light selector, palette, shape table, and voxel-brick pool.
 - [ ] Add large end-to-end dense-scene stress runs and validate diagnostics under real GPU/runtime load.
 
 ### Shader-pack integration
