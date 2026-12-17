@@ -90,16 +90,17 @@ actual `VK10.vkCmdDispatch` and `vkCmdDispatchIndirect` calls inside Iris'
 `VkCommandBuffer` that contains the dispatch. It uses a RenderPearl
 `VulkanQueryPool`, reads results through the public query-pool API, and
 converts device ticks to nanoseconds using the reported timestamp period.
-Both paths use bounded 96-dispatch rings and drop samples when full. Pass
+Each query pair is reset in the same command buffer before reuse. Both paths
+use bounded 96-dispatch rings and drop samples when full. Pass
 classification uses Iris' logical compute-program name, not driver labels.
 
 The Vitrail 26.2 adapter hooks Vitrail's private compute-pass dispatch method
 at the actual `vkCmdDispatch` instruction. It writes native Vulkan timestamps
 into the same `VkCommandBuffer` immediately before and after the dispatch,
 using the RenderPearl `VulkanQueryPool` created by the active device. The query
-pool handle is accessed through a narrowly scoped Mixin invoker; results are
-polled through the public `TimestampQueryPool` API in a separate 96-dispatch
-ring without waiting. Both Vulkan adapters convert device timestamp ticks to
+pool handle is accessed through a narrowly scoped Mixin invoker; each query
+pair is reset before reuse, and results are polled through the public
+`TimestampQueryPool` API in a separate 96-dispatch ring without waiting. Both Vulkan adapters convert device timestamp ticks to
 nanoseconds using the device's reported timestamp period.
 
 The Iris 26.3 OpenGL interval includes the compute call's queued GL work and
