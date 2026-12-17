@@ -23,6 +23,7 @@ public final class SrEngine {
     private final IdentityHashMap<BlockData, Info> snapshotInfoCache = new IdentityHashMap<>();
     private final ArrayDeque<ColumnSnapshot> pendingSnapshots = new ArrayDeque<>();
     private long snapshotGeneration;
+    private volatile boolean asyncSnapshotProcessing;
     private static final int MAX_PENDING_SNAPSHOTS = 16;
     private final Map<String, Integer> paletteIds = new HashMap<>();
     private final Map<String, VoxModel> models = new HashMap<>();
@@ -245,6 +246,7 @@ public final class SrEngine {
             colActive[col] = true;
             scanned++;
         }
+        if (!asyncSnapshotProcessing) processPendingSnapshots(); // deterministic synchronous mode for core-only callers and tests
         recordScanMetrics(System.nanoTime() - scanStarted, scanned, visited);
         scene.eyeX = (float) p.x(); scene.eyeY = (float) p.eyeY(); scene.eyeZ = (float) p.z();
 
@@ -357,6 +359,9 @@ public final class SrEngine {
     }
 
     public int pendingSnapshotCount() { return pendingSnapshots.size(); }
+
+    /** Enables deferred snapshot processing when a coordinator worker is installed by the loader adapter. */
+    public void setAsyncSnapshotProcessing(boolean enabled) { asyncSnapshotProcessing = enabled; }
 
 
     private SceneState.LightRec templateFor(BlockData d) { return classify(d).lightTemplate(); }
