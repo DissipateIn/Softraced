@@ -42,6 +42,7 @@ public final class SoftracedClient implements ClientModInitializer {
     private final SrEngine engine = new SrEngine();
     private final GpuUploader uploader = new GpuUploader();
     private String lastPackName;
+    private int nativeVoxFingerprint = 1;
     private Object lastLevel;
     private volatile int failures;
     private boolean configLoaded;
@@ -140,7 +141,7 @@ public final class SoftracedClient implements ClientModInitializer {
                 loadAllModels();
                 uploader.invalidate();
                 refreshPackOptions(true);
-            } else if (++optsTimer % 40 == 0) refreshPackOptions(false);
+            } else if (++optsTimer % 40 == 0) { refreshPackOptions(false); refreshNativeVoxModels(); }
             engine.tick(new Level(level), view);
         } finally {
             worker.unlock();
@@ -247,7 +248,17 @@ public final class SoftracedClient implements ClientModInitializer {
     }
 
     private void loadAllModels() {
+        loadAllModels(BlockTextures.readNativeVoxModels());
+    }
+
+    /** Native resource-pack models are lower priority than the active shaderpack, and user config wins over both. */
+    private void loadAllModels(Map<String, byte[]> nativeModels) {
         engine.clearModels();
+        for (var entry : nativeModels.entrySet()) {
+            try { engine.setModel(entry.getKey(), VoxFormat.read(entry.getValue())); }
+            catch (RuntimeException ex) { LOG.warn("Resource-pack model {} failed: {}", entry.getKey(), ex.toString()); }
+        }
+        nativeVoxFingerprint = nativeVoxFingerprint(nativeModels);
         for (var entry : PackFiles.readVoxModels().entrySet()) {
             try { engine.setModel(entry.getKey(), VoxFormat.read(entry.getValue())); }
             catch (RuntimeException ex) { LOG.warn("Shader-pack model {} failed: {}", entry.getKey(), ex.toString()); }
@@ -257,6 +268,28 @@ public final class SoftracedClient implements ClientModInitializer {
             try { engine.setModel(entry.getKey(), VoxFormat.read(Files.readAllBytes(models.resolve(entry.getValue())))); }
             catch (IOException | RuntimeException ex) { LOG.warn("Custom model {} -> {} failed: {}", entry.getKey(), entry.getValue(), ex.toString()); }
         }
+    }
+
+    private static int nativeVoxFingerprint(Map<String, byte[]> models) {
+        int hash = 1;
+        var keys = new ArrayList<>(models.keySet());
+        Collections.sort(keys);
+        for (String key : keys) {
+            hash = 31 * hash + key.hashCode();
+            hash = 31 * hash + Arrays.hashCode(models.get(key));
+        }
+        return hash;
+    }
+
+    /** Detect resource-pack reloads and on-disk model changes without rescanning the world every tick. */
+    private void refreshNativeVoxModels() {
+        var models = BlockTextures.readNativeVoxModels();
+        int fingerprint = nativeVoxFingerprint(models);
+        if (fingerprint == nativeVoxFingerprint) return;
+        loadAllModels(models);
+        engine.resetWorld();
+        uploader.invalidate();
+        LOG.info("Reloaded {} native resource-pack voxel models", models.size());
     }
 
     /** "minecraft:campfire[facing=north,lit=true]" - properties are sorted alphabetically. */
