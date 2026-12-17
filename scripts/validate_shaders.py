@@ -106,11 +106,11 @@ def validate_shader_integration_contract() -> None:
     settings_for_contract = (SHADERS / "Settings.glsl").read_text(encoding="utf-8")
     restir_for_contract = (SHADERS / "softraced" / "sr_restir.glsl").read_text(encoding="utf-8")
     def option_max(name: str) -> int:
-        match = re.search(r"^#define " + name + r" [^\\n]*\\[([^]]+)\\]", settings_for_contract, re.MULTILINE)
+        match = re.search(r"^#define " + name + r" [^\n]*\[([^]]+)\]", settings_for_contract, re.MULTILINE)
         if match is None:
             raise SystemExit(f"Missing bounded shader option {name}")
         return max(int(value) for value in match.group(1).split())
-    mcap_match = re.search(r"#define SR_RESTIR_MCAP (\\d+)", restir_for_contract)
+    mcap_match = re.search(r"#define SR_RESTIR_MCAP (\d+)", restir_for_contract)
     if mcap_match is None:
         raise SystemExit("Direct ReSTIR represented-sample cap has no explicit default")
     max_represented = option_max("SR_RESTIR_CANDIDATES") + (
