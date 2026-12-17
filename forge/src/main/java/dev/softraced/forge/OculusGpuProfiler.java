@@ -7,6 +7,9 @@ import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL33C;
 
 import java.util.Locale;
+import java.util.Arrays;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -101,14 +104,63 @@ public final class OculusGpuProfiler {
             throw new UnsupportedOperationException(
                     "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query; active context: version=" + version + ", renderer=" + renderer + ", vendor=" + vendor);
         }
-        for (int i = 0; i < SLOTS.length; i++) {
-            Slot slot = new Slot();
-            slot.beginQuery = GL15C.glGenQueries();
-            slot.endQuery = GL15C.glGenQueries();
-            if (slot.beginQuery == 0 || slot.endQuery == 0) throw new IllegalStateException("OpenGL timestamp query allocation failed");
-            SLOTS[i] = slot;
+        try {
+            for (int i = 0; i < SLOTS.length; i++) {
+                int[] queryPair = allocateQueryPair(GL15C::glGenQueries, GL15C::glDeleteQueries);
+                Slot slot = new Slot();
+                slot.beginQuery = queryPair[0];
+                slot.endQuery = queryPair[1];
+                SLOTS[i] = slot;
+            }
+            initialized = true;
+        } catch (RuntimeException | Error failure) {
+            // Initialization is all-or-nothing. A failed allocation must not
+            // strand the query IDs from earlier ring slots in the GL context.
+            releaseQueryRing(failure);
+            throw failure;
         }
-        initialized = true;
+    }
+
+    private static void releaseQueryRing(Throwable cause) {
+        for (Slot slot : SLOTS) {
+            if (slot == null) continue;
+            deleteQuery(slot.beginQuery, cause);
+            deleteQuery(slot.endQuery, cause);
+            slot.beginQuery = 0;
+            slot.endQuery = 0;
+            slot.inUse = false;
+            slot.submitted = false;
+            slot.pass = null;
+        }
+        Arrays.fill(SLOTS, null);
+    }
+
+    /** Allocates one begin/end pair and rolls back the first ID if the second fails. */
+    static int[] allocateQueryPair(IntSupplier create, IntConsumer delete) {
+        int begin = 0;
+        try {
+            begin = create.getAsInt();
+            if (begin == 0) throw new IllegalStateException("OpenGL timestamp query allocation returned id 0");
+            int end = create.getAsInt();
+            if (end == 0) throw new IllegalStateException("OpenGL timestamp query allocation returned id 0");
+            return new int[]{begin, end};
+        } catch (RuntimeException | Error failure) {
+            deleteQuery(begin, delete, failure);
+            throw failure;
+        }
+    }
+
+    private static void deleteQuery(int query, Throwable failure) {
+        deleteQuery(query, GL15C::glDeleteQueries, failure);
+    }
+
+    private static void deleteQuery(int query, IntConsumer delete, Throwable failure) {
+        if (query == 0) return;
+        try {
+            delete.accept(query);
+        } catch (RuntimeException | Error cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+        }
     }
 
     static boolean supportsDesktopTimerQueries(String version, String renderer, String vendor,
@@ -154,6 +206,12 @@ public final class OculusGpuProfiler {
     private static void disable(Throwable cause) {
         if (disabled) return;
         disabled = true;
+        ACTIVE.set(-1);
+        // A runtime query failure also tears down the optional query ring. If
+        // the context is already lost, cleanup failures are attached to cause
+        // and never escape into the shader-dispatch path.
+        releaseQueryRing(cause);
+        initialized = false;
         LOG.log(System.Logger.Level.WARNING,
                 "Oculus GPU timestamp profiling disabled; rendering continues without CPU-time fallback", cause);
     }

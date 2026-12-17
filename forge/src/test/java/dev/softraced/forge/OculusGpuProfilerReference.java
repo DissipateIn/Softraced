@@ -1,5 +1,8 @@
 package dev.softraced.forge;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Plain-main checks for desktop-only Oculus/OpenGL timestamp-query capability gating. */
 public final class OculusGpuProfilerReference {
     private OculusGpuProfilerReference() {}
@@ -24,7 +27,34 @@ public final class OculusGpuProfilerReference {
                 "missing context version");
         check(OculusGpuProfiler.supportsDesktopTimerQueries("3.2 Mesa", "Mesa", "Mesa", false, false), false,
                 "desktop OpenGL without timer-query support");
+        int[] nextId = {40};
+        List<Integer> deleted = new ArrayList<>();
+        int[] pair = OculusGpuProfiler.allocateQueryPair(() -> ++nextId[0], deleted::add);
+        check(pair[0] == 41 && pair[1] == 42, true, "successful query pair allocation");
+        check(deleted.isEmpty(), true, "successful pair retains both query IDs");
+
+        deleted.clear();
+        int[] allocationCount = {0};
+        expectFailure(() -> OculusGpuProfiler.allocateQueryPair(
+                () -> ++allocationCount[0] == 1 ? 51 : 0, deleted::add),
+                "zero end-query allocation");
+        check(deleted.equals(List.of(51)), true, "failed pair deletes the successfully allocated begin query");
+
+        deleted.clear();
+        expectFailure(() -> OculusGpuProfiler.allocateQueryPair(() -> 0, deleted::add),
+                "zero begin-query allocation");
+        check(deleted.isEmpty(), true, "zero begin-query allocation has nothing to roll back");
+
         System.out.println("Oculus GPU timestamp capability reference checks passed.");
+    }
+
+    private static void expectFailure(Runnable operation, String name) {
+        try {
+            operation.run();
+            throw new AssertionError(name + ": expected allocation failure");
+        } catch (IllegalStateException expected) {
+            // Expected: allocation failure must be reported to the optional profiler.
+        }
     }
 
     private static void check(boolean actual, boolean expected, String name) {
