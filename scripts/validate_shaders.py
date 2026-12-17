@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 import pathlib
 import re
 import shutil
@@ -34,8 +35,13 @@ def validate_gi_metadata_storage() -> None:
             bits = 0x40000000 | payload
             stored = struct.unpack("!f", struct.pack("!I", bits))[0]
             recovered = struct.unpack("!I", struct.pack("!f", stored))[0]
-            if recovered != bits:
+            decoded = recovered & 0x00FFFFFF
+            if not math.isfinite(stored) or recovered != bits:
                 raise SystemExit(f"GI reservoir metadata lost bits for age={age}, M={samples}")
+            if (decoded & 63) != age or ((decoded >> 18) & 31) != samples:
+                raise SystemExit(f"GI reservoir metadata decoded incorrectly for age={age}, M={samples}")
+            if ((recovered >> 23) & 255) not in (128, 129):
+                raise SystemExit("GI reservoir metadata format tag is not a finite normal float")
 
 def main() -> None:
     validate_gi_metadata_storage()
