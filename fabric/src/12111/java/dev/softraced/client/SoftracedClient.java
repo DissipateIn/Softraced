@@ -39,6 +39,7 @@ public final class SoftracedClient implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger("Softraced");
     private final SrEngine engine = new SrEngine();
     private final GpuUploader uploader = new GpuUploader();
+    private volatile boolean guiActive;
     private final SrWorker worker = new SrWorker(50);
     private String lastPackName;
     private Object lastLevel;
@@ -123,16 +124,18 @@ public final class SoftracedClient implements ClientModInitializer {
             return;
         }
         ensureConfig();
-        worker.start(() -> uploader.publish(uploader.prepare(engine)));
+        worker.start(() -> { engine.scene.enabled = !guiActive; uploader.publish(uploader.prepare(engine)); });
         // Menus still render the 3D world behind their UI. Stop Softraced's compute passes
         // explicitly; skipping scans/uploads alone leaves the previous scene SSBO active.
         if (mc.screen != null) {
+            guiActive = true;
             if (worker.tryLock()) {
                 try { engine.scene.enabled = false; } finally { worker.unlock(); }
             }
             uploader.tick(engine); // publish the inactive flag in the scene SSBO
             return;
         }
+        guiActive = false;
         texturesOn = engine.config.textureColors();
         Vec3 look = player.getViewVector(1.0f);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
