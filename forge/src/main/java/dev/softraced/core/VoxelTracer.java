@@ -33,9 +33,16 @@ public final class VoxelTracer {
         double t = tEnter;
         for (int i = 0; i < 64; i++) {
             if (st.bit(shape, cx, cy, cz)) return t;
-            if (tx <= ty && tx <= tz) { t = tx; tx += tdx; cx += sx; n[0] = -sx; n[1] = 0; n[2] = 0; }
-            else if (ty <= tz)        { t = ty; ty += tdy; cy += sy; n[0] = 0; n[1] = -sy; n[2] = 0; }
-            else                      { t = tz; tz += tdz; cz += sz; n[0] = 0; n[1] = 0; n[2] = -sz; }
+            double nextT = Math.min(tx, Math.min(ty, tz));
+            double tieEpsilon = 1e-6 * Math.max(1.0, Math.abs(nextT));
+            boolean crossX = tx <= nextT + tieEpsilon;
+            boolean crossY = ty <= nextT + tieEpsilon;
+            boolean crossZ = tz <= nextT + tieEpsilon;
+            t = nextT;
+            n[0] = n[1] = n[2] = 0;
+            if (crossX) { tx += tdx; cx += sx; n[0] = -sx; }
+            if (crossY) { ty += tdy; cy += sy; n[1] = -sy; }
+            if (crossZ) { tz += tdz; cz += sz; n[2] = -sz; }
             if (t > tExit || cx < 0 || cy < 0 || cz < 0 || cx >= 16 || cy >= 16 || cz >= 16) return -1;
         }
         return -1;
@@ -154,9 +161,15 @@ public final class VoxelTracer {
                     }
                 }
             }
-            if (tmx <= tmy && tmx <= tmz) { t = tmx; tmx += tdx; x += sx; }
-            else if (tmy <= tmz)          { t = tmy; tmy += tdy; y += sy; }
-            else                          { t = tmz; tmz += tdz; z += sz; }
+            double nextT = Math.min(tmx, Math.min(tmy, tmz));
+            double tieEpsilon = 1e-6 * Math.max(1.0, Math.abs(nextT));
+            boolean crossX = tmx <= nextT + tieEpsilon;
+            boolean crossY = tmy <= nextT + tieEpsilon;
+            boolean crossZ = tmz <= nextT + tieEpsilon;
+            t = nextT;
+            if (crossX) { tmx += tdx; x += sx; }
+            if (crossY) { tmy += tdy; y += sy; }
+            if (crossZ) { tmz += tdz; z += sz; }
         }
     }
 }

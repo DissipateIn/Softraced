@@ -45,9 +45,12 @@ public final class PackedTracerMirror {
         float t = tEnter;
         for (int i = 0; i < 64; i++) {
             if (shapeBit(shape, c[0], c[1], c[2])) return t;
-            int ax = tm[0] <= tm[1] ? (tm[0] <= tm[2] ? 0 : 2) : (tm[1] <= tm[2] ? 1 : 2);
-            t = tm[ax]; tm[ax] += td[ax]; c[ax] += stp[ax];
-            n[0] = n[1] = n[2] = 0; n[ax] = -stp[ax];
+            float nextT = Math.min(tm[0], Math.min(tm[1], tm[2]));
+            float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
+            boolean[] crossed = {tm[0] <= nextT + tieEpsilon, tm[1] <= nextT + tieEpsilon, tm[2] <= nextT + tieEpsilon};
+            t = nextT;
+            n[0] = n[1] = n[2] = 0;
+            for (int ax = 0; ax < 3; ax++) if (crossed[ax]) { tm[ax] += td[ax]; c[ax] += stp[ax]; n[ax] = -stp[ax]; }
             if (t > tExit || c[0] < 0 || c[1] < 0 || c[2] < 0 || c[0] >= 16 || c[1] >= 16 || c[2] >= 16) return -1f;
         }
         return -1f;
@@ -138,8 +141,12 @@ public final class PackedTracerMirror {
                     }
                 }
             }
-            int axStep = tMax[0] <= tMax[1] ? (tMax[0] <= tMax[2] ? 0 : 2) : (tMax[1] <= tMax[2] ? 1 : 2);
-            t = tMax[axStep]; tMax[axStep] += tDelta[axStep]; v[axStep] += stp[axStep];
+            float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
+            float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
+            for (int axis = 0; axis < 3; axis++) {
+                if (tMax[axis] <= nextT + tieEpsilon) { tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; }
+            }
+            t = nextT;
         }
     }
 }
