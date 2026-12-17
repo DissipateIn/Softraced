@@ -1,38 +1,45 @@
 # Softraced CPU multithreading
 
-## Scope of the first implementation
+## Snapshot-based scan pipeline
 
-Softraced uses a two-stage CPU preparation pipeline:
+The client thread is the only thread that reads live Minecraft world state. For each scheduled 8×8 column it captures a bounded immutable snapshot containing:
+- primitive position/state-index data and opaque local state tokens (no BlockState, ClientLevel, block entity, or other Minecraft object is passed to workers);
+- deep-copied BlockData descriptions, including collision boxes, face colours, and material values;
+- a one-block west/north halo used by multi-block-model spill checks;
+- the world-window generation used to reject stale work after dimension changes, window shifts, or resets.
 
-1. The client/game thread scans the live Minecraft world and updates the mutable engine state. This stays on the owning Minecraft thread; no `ClientLevel`, block entity, resource manager, texture, or other live game object is passed to worker tasks.
-2. A low-priority coordinator worker takes the engine lock and prepares upload data. Independent SSBO byte-buffer packing operations (faces, shapes, brick index, occupancy, block IDs, and palette) are dispatched to a bounded CPU task pool.
-3. The render thread polls and uploads completed buffers. Iris/Oculus/Vitrail bridge calls and all GL/Vulkan-facing operations remain on the render thread.
+The low-priority coordinator drains these snapshots while holding the shared engine lock. It performs block classification, shape registration, voxel-grid updates, light collection, and then packs the six independent SSBO payloads through the bounded CPU pool. The render thread continues to own Iris/Oculus/Vitrail lifecycle calls and all graphics API uploads.
 
-This is deliberately narrower than parallelizing world scanning or shader execution. The first milestone moves expensive independent CPU serialization off the render thread while preserving Minecraft and graphics API thread ownership. Parallel world scanning requires a separate immutable world-snapshot design and is not enabled by this change. The legacy `multiThread` JSON field remains forced off because it represented unsafe live-world scanning; it is not the switch for this safe CPU packing pool.
+This moves the expensive pure engine work after world capture off the client/render thread without ever reading the live world from a worker. Snapshots are bounded (16 queued columns) so a slow device cannot accumulate unbounded memory or stale scan work. When the queue is full, new scan columns are deferred and revisited by the rolling cursor.
 
 ## Worker policy
 
-- The coordinator is a daemon thread at below-normal priority and runs at a 50 ms cadence.
-- CPU packing uses a fixed-size pool sized to `max(1, min(4, availableProcessors - 1))`.
-- The pool has a bounded queue (32 tasks). If saturated, work executes on the background coordinator as backpressure; it never falls back to the render thread.
-- Tasks return results in submission order, and a failed task fails the packing operation rather than publishing a partial buffer set.
-- Packed results carry a pipeline/world generation. Results from before a holder change, world change, or explicit invalidation are discarded.
-- The worker uses the engine lock already shared with client-thread engine updates. The lock is held until all packing subtasks complete, so their input arrays remain stable during serialization; the tasks do not require a separate immutable world snapshot.
+- Coordinator thread: daemon, below-normal priority, paced at 50 ms.
+- CPU packing pool: max(1, min(4, availableProcessors - 1)) workers by default, with an explicit cap of 8.
+- Packing queue: bounded at 32 tasks. Saturation uses caller-runs backpressure only from the coordinator, never from the render thread.
+- Snapshot queue: bounded at 16 columns.
+- Snapshot descriptions are copied and deduplicated on the client thread. Worker jobs only receive Softraced-owned immutable values and opaque local tokens.
+- A shared engine lock serializes snapshot capture, engine mutation, worker processing, and packing.
+- Results from a previous window/world generation are discarded.
+- Task result order is deterministic; failed packing tasks fail the batch rather than publishing partial SSBO data.
 
 ## Thread ownership invariants
 
 | Operation | Thread |
 | --- | --- |
-| Minecraft world reads and voxel-grid mutation | Client/game thread |
-| Engine-data serialization under the engine lock | Softraced coordinator + CPU pool |
+| Minecraft world reads and BlockState-to-BlockData description | Client/game thread |
+| Snapshot voxel classification, shape rasterization/registration, voxel-grid mutation, light collection | Softraced coordinator worker under engine lock |
+| SSBO byte-buffer packing | Softraced CPU worker pool under engine lock |
 | Iris/Oculus/Vitrail holder discovery and lifecycle | Render thread |
 | SSBO / GPU buffer writes | Render thread |
 | GPU compute execution | GPU / shader pipeline |
 
-No worker task may call Minecraft world APIs, OpenGL, Vulkan, RenderSystem, Iris, Oculus, or Vitrail APIs.
+No worker task may call Minecraft world APIs, resource managers, OpenGL, Vulkan, RenderSystem, Iris, Oculus, or Vitrail APIs.
 
 ## Validation and remaining work
 
-The self-test harness checks bounded pool construction, task execution, and deterministic result ordering on Fabric, Forge, NeoForge, and Vitrail. Loader CI must pass before merging.
+Core self-tests validate snapshot token isolation, deep copies of mutable geometry/material arrays, halo dimensions, generation tags, bounded task-pool construction, concurrent worker execution, deterministic result order, and packed-buffer layouts across Fabric, Forge, NeoForge, and Vitrail.
 
-This does not yet prove a frame-time improvement. Measure CPU packing p50/p95/p99, render-thread frame time, queue depth, and upload submission time on identical scenes before and after the change. The next stage can move selected pure CPU stages onto immutable snapshots only after their data ownership and invalidation semantics are covered by tests. MobileGL and MobileGlues still require in-game testing; the graphics upload path remains on the render thread to preserve their constraints.
+The snapshot pipeline's actual performance benefit still needs measurement. Capture time remains on the client thread; classification, shape rasterization, grid mutation, and packing move to workers. Benchmark client-thread capture p50/p95/p99, worker processing p50/p95/p99, queue depth, frame-time p50/p95/p99, and end-to-end scan-to-upload latency on identical scenes.
+
+MobileGL/MobileGlues and Vulkan still require in-game testing. The renderer upload path remains on the render thread to preserve compatibility constraints.
