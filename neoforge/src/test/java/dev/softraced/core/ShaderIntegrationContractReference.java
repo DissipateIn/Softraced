@@ -33,6 +33,8 @@ public final class ShaderIntegrationContractReference {
                 "rejects malformed semantic contract version");
         check(!ShaderIntegrationContract.parse(valid.replace("0x53520001", "0x00000000")).compatible(),
                 "rejects incompatible ABI magic");
+        check(!ShaderIntegrationContract.parse(valid.replace(",\"ssboBindings\":{\"faces\":2,\"shapes\":3,\"brickIndex\":4,\"occupancy\":5,\"blockIds\":6,\"scene\":7,\"palette\":8}", "")).compatible(),
+                "rejects missing SSBO binding map");
         check(!ShaderIntegrationContract.parse(valid.replace("scene\":7", "scene\":9")).compatible(),
                 "rejects incompatible SSBO binding map");
         check(!ShaderIntegrationContract.parse(valid.replace(",\"render_thread_gpu_upload\"", "")).compatible(),
