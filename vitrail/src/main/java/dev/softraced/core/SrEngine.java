@@ -227,16 +227,13 @@ public final class SrEngine {
         long scanStarted = System.nanoTime();
         while (scanned < scanBudget && visited < cols
                 && (scanned == 0 || System.nanoTime() - scanStarted < config.scanBudgetNanos())) {                    // out-of-area columns do not use up the scan budget
-            // Preserve the rolling cursor under backpressure. Synchronous callers drain bounded
-            // batches immediately; asynchronous callers stop here and resume after the worker drains.
-            if (pendingSnapshots.size() >= MAX_PENDING_SNAPSHOTS) {
-                if (asyncSnapshotProcessing) break;
-                processPendingSnapshots();
-            }
-            visited++;
-            int col = scanCursor++ % cols;
+            // Inspect the next column without consuming it. Out-of-area columns can still be
+            // retired under backpressure; in-area columns are deferred without cursor loss.
+            int col = scanCursor % cols;
             int cx = ox + (col % wcols) * 8, cz = oz + (col / wcols) * 8;
             if (limited && Math.max(Math.abs(cx + 4 - px), Math.abs(cz + 4 - pz)) > rad) {
+                visited++;
+                scanCursor++;
                 if (colActive[col]) {
                     pendingSnapshots.removeIf(snapshot -> snapshot.blockX() == cx && snapshot.blockZ() == cz);
                     clearColumn(cx, cz);
@@ -244,6 +241,12 @@ public final class SrEngine {
                 }
                 continue;
             }
+            if (pendingSnapshots.size() >= MAX_PENDING_SNAPSHOTS) {
+                if (asyncSnapshotProcessing) break;
+                processPendingSnapshots();
+            }
+            visited++;
+            scanCursor++;
             int top = Math.min(grid.originY() + SrLayout.WINDOW_Y, world.maxYExclusive());
             ColumnSnapshot snapshot = ColumnSnapshot.capture(world, cx, cz, grid.originY(), top,
                     snapshotDescriptions, snapshotGeneration);
@@ -399,6 +402,9 @@ public final class SrEngine {
         return new float[]{fr / m, fg / m, fb / m};
     }
 
+    /** Any positive vanilla/Forge/Fabric light-emission value is a valid source, including weak modded emitters. */
+    static boolean shouldCreateAutomaticEmitter(int emission) { return emission > 0; }
+
     private Info classify(BlockData d) {
         if (d.air()) return new Info(0, VoxelGrid.AIR, null);
         String path = d.key().substring(d.key().indexOf(':') + 1);
@@ -417,7 +423,7 @@ public final class SrEngine {
         }
         // Emitters without a definition (modded lights, unlisted blocks): coloured from the block's own texture colours instead of
         // staying dark (the pack replaces the lightmap block light by the traced one) or turning orange.
-        if (light == null && d.emission() >= (lightDefs == null ? 4 : 1)) {
+        if (light == null && shouldCreateAutomaticEmitter(d.emission())) {
             float[] ec = emitterColour(d);
             light = new SceneState.LightRec(0, 0, 0, 0, 1.0f, ec[0], ec[1], ec[2], d.emission() * d.emission() * 0.87f, false, true);
         }
