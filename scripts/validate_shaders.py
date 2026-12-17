@@ -165,6 +165,8 @@ def main() -> None:
             raise SystemExit(f"{module} packkit is missing per-hand ReSTIR/direct shadow policy")
         if "float age;" not in module_restir or "o.age > float(SR_RESTIR_MAX_AGE)" not in module_restir:
             raise SystemExit(f"{module} packkit is missing direct reservoir age expiry")
+        if "fract(v.z) * 64.0" not in module_restir or "clamp(r.age, 0.0, 63.0) / 64.0" not in module_restir:
+            raise SystemExit(f"{module} packkit direct reservoir age encoding differs from ABI v1")
         if "float age;" not in module_gi or "floatBitsToUint(b.w)" not in module_gi or "0x40000000u" not in module_gi:
             raise SystemExit(f"{module} packkit is missing lossless GI reservoir age metadata")
     if "defined SR_ATROUS_FINAL_SECOND" not in atrous_source:
@@ -199,6 +201,8 @@ def main() -> None:
         raise SystemExit("Direct ReSTIR temporal reuse must age reservoirs and reject expired history")
     if "bool srResMerge(" not in restir_direct or "o.age > float(SR_RESTIR_MAX_AGE)" not in restir_direct:
         raise SystemExit("Direct ReSTIR spatial reuse must reject expired reservoirs")
+    if "fract(v.z) * 64.0" not in restir_direct or "clamp(r.age, 0.0, 63.0) / 64.0" not in restir_direct:
+        raise SystemExit("Canonical direct reservoir age encoding differs from ABI v1")
     spatial_pass = (SHADERS / "program" / "Softraced_restir_b.comp").read_text(encoding="utf-8")
     if "sameSurface" not in direct_pass or "history.a > 0.0" not in direct_pass or "abs(history.a - expectedDepth) <= max(0.1, 0.02 * expectedDepth)" not in direct_pass or "dot(prev.surfaceNormal, N) >= 0.85" not in direct_pass or "srMaterialMatches(pq, even, px)" not in direct_pass:
         raise SystemExit("Direct ReSTIR temporal history must validate depth, normal, material, and valid reprojection")
