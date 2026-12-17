@@ -68,7 +68,7 @@ float srGiJacobian(SrGiRes r, vec3 sourceWorld, vec3 targetWorld) {
 	if (oldD2 < 1e-6 || newD2 < 1e-6) return 0.0;
 	float oldCos = dot(r.hitNormal, oldV * inversesqrt(oldD2));
 	float newCos = dot(r.hitNormal, newV * inversesqrt(newD2));
-	if (oldCos <= 1e-4 || newCos <= 1e-4) return 0.0;
+	if (oldCos <= 0.0 || newCos <= 0.0) return 0.0;
 	// Exact area-measure conversion. Clamping this ratio changes the target
 	// distribution and biases the reused GI estimator (especially near grazing hits).
 	return (newCos / newD2) / (oldCos / oldD2);
