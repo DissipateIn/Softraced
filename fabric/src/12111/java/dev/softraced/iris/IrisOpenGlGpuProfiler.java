@@ -5,12 +5,13 @@ import net.irisshaders.iris.gl.program.ComputeProgram;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL33C;
-import org.lwjgl.opengl.GL43C;
 import org.lwjgl.opengl.GLCapabilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Iris 1.10.8 / Minecraft 1.21.11 OpenGL dispatch timer.
@@ -24,6 +25,7 @@ public final class IrisOpenGlGpuProfiler {
     private static final int RING_SIZE = 96;
     private static final Entry[] RING = new Entry[RING_SIZE];
     private static final GpuPassProfiler PROFILER = new GpuPassProfiler();
+    private static final ConcurrentMap<Integer, GpuPassProfiler.Pass> PROGRAM_PASSES = new ConcurrentHashMap<>();
 
     private static boolean initialized;
     private static boolean disabled;
@@ -96,24 +98,37 @@ public final class IrisOpenGlGpuProfiler {
         }
     }
 
+    /** Called when Iris links a shader program; unlike GL object labels this works with Iris debug options disabled. */
+    public static void registerProgram(int programId, String programName) {
+        GpuPassProfiler.Pass pass = classifyName(programName);
+        if (pass != null) PROGRAM_PASSES.put(programId, pass);
+    }
+
+    /** Called when Iris destroys a compute program, preventing stale GL-id reuse. */
+    public static void unregisterProgram(int programId) {
+        PROGRAM_PASSES.remove(programId);
+    }
+
     private static GpuPassProfiler.Pass classify(ComputeProgram program) {
         try {
             @SuppressWarnings("deprecation")
             int id = program.getProgramId();
-            String label = GL43C.glGetObjectLabel(GL43C.GL_PROGRAM, id, 256);
-            if (label == null || label.isBlank()) return null;
-            String name = label.toLowerCase(Locale.ROOT);
-
-            if (name.contains("softraced_trace")) return GpuPassProfiler.Pass.VOXEL_TRACE;
-            if (name.contains("softraced_restir_a")) return GpuPassProfiler.Pass.RESTIR_DIRECT;
-            if (name.contains("softraced_restir_b")) return GpuPassProfiler.Pass.RESTIR_SPATIAL;
-            if (name.contains("softraced_restir_gi")) return GpuPassProfiler.Pass.RESTIR_GI;
-            if (name.contains("softraced_atrous")) return GpuPassProfiler.Pass.SVGF_ATROUS;
-            return null;
+            return PROGRAM_PASSES.get(id);
         } catch (Throwable failure) {
             disable(failure);
             return null;
         }
+    }
+
+    private static GpuPassProfiler.Pass classifyName(String programName) {
+        if (programName == null || programName.isBlank()) return null;
+        String name = programName.toLowerCase(Locale.ROOT);
+        if (name.contains("softraced_trace")) return GpuPassProfiler.Pass.VOXEL_TRACE;
+        if (name.contains("softraced_restir_a")) return GpuPassProfiler.Pass.RESTIR_DIRECT;
+        if (name.contains("softraced_restir_b")) return GpuPassProfiler.Pass.RESTIR_SPATIAL;
+        if (name.contains("softraced_restir_gi")) return GpuPassProfiler.Pass.RESTIR_GI;
+        if (name.contains("softraced_atrous")) return GpuPassProfiler.Pass.SVGF_ATROUS;
+        return null;
     }
 
     private static Entry acquire() {
