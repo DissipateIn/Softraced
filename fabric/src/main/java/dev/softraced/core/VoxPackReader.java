@@ -86,10 +86,43 @@ public final class VoxPackReader {
     }
 
     private static boolean validVoxHeader(byte[] bytes) {
-        if (bytes.length < 8 || bytes[0] != 'V' || bytes[1] != 'O'
+        if (bytes.length < 20 || bytes[0] != 'V' || bytes[1] != 'O'
                 || bytes[2] != 'X' || bytes[3] != ' ') return false;
-        int version = (bytes[4] & 255) | ((bytes[5] & 255) << 8)
-                | ((bytes[6] & 255) << 16) | ((bytes[7] & 255) << 24);
-        return version > 0;
+        if (readInt(bytes, 4) <= 0 || readInt(bytes, 8) != 0x4E49414D || readInt(bytes, 12) != 0)
+            return false; // positive version, MAIN id, zero MAIN content bytes
+        int mainChildren = readInt(bytes, 16);
+        long mainEnd = 20L + mainChildren;
+        if (mainChildren < 0 || mainEnd > bytes.length) return false;
+        int position = 20;
+        boolean gotSize = false, gotVoxels = false;
+        while (position + 12L <= mainEnd) {
+            int id = readInt(bytes, position);
+            int content = readInt(bytes, position + 4);
+            int children = readInt(bytes, position + 8);
+            long contentStart = position + 12L;
+            long chunkEnd = contentStart + content + children;
+            if (content < 0 || children < 0 || chunkEnd > mainEnd) return false;
+            if (id == 0x455A4953 && !gotSize) { // SIZE
+                if (content < 12) return false;
+                int x = readInt(bytes, (int)contentStart);
+                int y = readInt(bytes, (int)contentStart + 4);
+                int z = readInt(bytes, (int)contentStart + 8);
+                if (x < 1 || y < 1 || z < 1 || x > VoxModel.MAX_SIZE
+                        || y > VoxModel.MAX_SIZE || z > VoxModel.MAX_SIZE) return false;
+                gotSize = true;
+            } else if (id == 0x495A5958 && !gotVoxels) { // XYZI
+                if (content < 4) return false;
+                int count = readInt(bytes, (int)contentStart);
+                if (count < 0 || 4L + 4L * count > content) return false;
+                gotVoxels = true;
+            }
+            position = (int)chunkEnd;
+        }
+        return gotSize && gotVoxels && position == mainEnd;
+    }
+
+    private static int readInt(byte[] bytes, int offset) {
+        return (bytes[offset] & 255) | ((bytes[offset + 1] & 255) << 8)
+                | ((bytes[offset + 2] & 255) << 16) | ((bytes[offset + 3] & 255) << 24);
     }
 }
