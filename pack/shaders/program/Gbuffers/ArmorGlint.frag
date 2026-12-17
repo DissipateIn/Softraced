@@ -24,7 +24,7 @@ void main() {
             vec3 localPos = worldPos - vec3(srOrigin.xyz);
             srSeed(uvec2(gl_FragCoord.xy), srHeader.z);
             vec3 dynamicLight = srDirect(localPos, worldNormal, max(SR_DIRECT_SAMPLES, 1), SR_LIGHT_SCALE, 1.0);
-            float illumination = clamp(dot(dynamicLight, vec3(0.2126, 0.7152, 0.0722)) * 4.0, 0.0, 3.0);
+            vec3 illumination = clamp(dynamicLight * SR_MOD_GLINT_STRENGTH, vec3(0.0), vec3(3.0));
             glint *= 1.0 + illumination;
         }
     #endif
