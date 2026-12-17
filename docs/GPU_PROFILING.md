@@ -120,3 +120,28 @@ to identify expensive first-seen block descriptions.
 These are CPU timings, not GPU execution or frame-presentation measurements.
 The metrics are emitted in rolling 120-tick windows and do not alter scan
 budgets or scheduling.
+
+
+## ReSTIR GI selected-sample visibility
+
+The initial cosine GI sample is traced from the current receiver in the trace
+pass, so that sample already has receiver visibility. The GI reuse pass now
+skips a second voxel traversal when that fresh sample remains selected. It
+still traces visibility for a temporally or spatially reused sample, and if
+that reused sample is fully occluded it falls back to the already-traced fresh
+sample without tracing it again. This removes redundant traversal work without
+weakening visibility validation for reused reservoirs. GLSL compilation and
+in-game GPU profiling are still required; no frame-time improvement is claimed
+until measured on target hardware.
+
+
+## GUI rendering pause
+
+Minecraft keeps rendering the 3D world behind inventory and other in-game
+screens. Skipping world scans and buffer uploads alone leaves the last active
+scene SSBO in place and does not stop the shader's compute passes. The client
+now clears an enabled flag in the existing scene-eye vec4 while a GUI screen
+is open; `srActive()` checks that flag so Softraced trace, ReSTIR, GI, and
+denoising passes take their inactive fast paths. The flag is restored when
+gameplay resumes. This does not pause Derivative's unrelated shader passes.
+Confirm the behavior with an in-game GUI open/close capture.

@@ -110,14 +110,21 @@ final class SoftracedClient {
         LocalPlayer player = mc.player;
         if (level == null || player == null || !IrisBridge.available()) return;
         ensureConfig();
-        // Menus must not compete with gameplay for world scans or GPU uploads.
-        if (mc.screen != null) return;
+        // Menus still render the 3D world behind their UI. Stop Softraced's compute passes
+        // explicitly; skipping scans/uploads alone leaves the previous scene SSBO active.
+        if (mc.screen != null) {
+            worker.lock();
+            try { engine.scene.enabled = false; } finally { worker.unlock(); }
+            uploader.tick(engine); // publish the inactive flag in the scene SSBO
+            return;
+        }
         texturesOn = engine.config.textureColors();
         Vec3 look = player.getViewVector(1.0F);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
                 heldBlock(player.getMainHandItem()), heldBlock(player.getOffhandItem()));
         worker.lock();
         try {
+            engine.scene.enabled = true;
             if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
             String pack = IrisBridge.currentPackName();
             if (!Objects.equals(pack, lastPackName)) {

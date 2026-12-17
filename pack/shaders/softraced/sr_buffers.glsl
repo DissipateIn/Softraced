@@ -26,13 +26,13 @@ struct SrLight { vec4 posRadius; vec4 colorIntensity; vec4 flags; };            
 layout(std430, binding = 7) readonly buffer SrScene {
     uvec4 srHeader;                                                                    // magic, lightCount, frame, light identity epoch
     ivec4 srOrigin;                                                                    // world position of the window corner
-    vec4  srEye;                                                                       // player eye, grid-local
+    vec4  srEye;                                                                       // player eye, grid-local; w = Softraced compute enabled
     SrLight srLights[];
 };
 
 struct SrPalEntry { vec4 colorOpacity; vec4 emission; };
 layout(std430, binding = 8) readonly buffer SrPalette { SrPalEntry srPalette[]; };
 
-bool srActive() { return srHeader.x == SR_MAGIC; }   // false when the Softraced mod is not installed / not uploading
+bool srActive() { return srHeader.x == SR_MAGIC && srEye.w > 0.5; }   // also false while a GUI screen is open
 
 #endif

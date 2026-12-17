@@ -178,16 +178,18 @@ void main() {
 	vec3 selectedHitLocal = acc.y.hit - vec3(srOrigin.xyz);
 	bool selectedIsFresh = dot(acc.y.hit - own.hit, acc.y.hit - own.hit) < 1e-4;
 	vec3 selectedVisibility = vec3(1.0);
-	if (length(selectedHitLocal - local) <= 5000.0) {
+	// The initial cosine sample was traced from this exact receiver in pass A,
+	// so it is already visibility-tested. Re-tracing it here performs a second
+	// full voxel traversal for no change in the result. Only reused samples need
+	// receiver-specific visibility validation.
+	if (!selectedIsFresh && length(selectedHitLocal - local) <= 5000.0) {
 		selectedVisibility = srTransmittance(local + N * 0.02, selectedHitLocal);
-		if (!selectedIsFresh && dot(selectedVisibility, vec3(1.0)) <= 0.0) {
-			// The fresh cosine sample was traced from this receiver and is the safe fallback.
+		if (dot(selectedVisibility, vec3(1.0)) <= 0.0) {
+			// Fall back to the fresh cosine sample; pass A already traced it.
 			acc.y = own;
 			acc.M = 1.0;
 			acc.wSum = srGiTarget(own, local, N) * own.W;
-			selectedHitLocal = own.hit - vec3(srOrigin.xyz);
-			selectedVisibility = length(selectedHitLocal - local) <= 5000.0
-				? srTransmittance(local + N * 0.02, selectedHitLocal) : vec3(1.0);
+			selectedVisibility = vec3(1.0);
 		}
 	}
 
