@@ -18,6 +18,12 @@ public final class SrEngine {
 
     private LightDefinitions lightDefs;
     private final Map<Object, Info> cache = new IdentityHashMap<>();
+    // Main-thread-only cache of copied descriptions; workers never retain or inspect Minecraft state objects.
+    private final IdentityHashMap<Object, BlockData> snapshotDescriptions = new IdentityHashMap<>();
+    private final IdentityHashMap<BlockData, Info> snapshotInfoCache = new IdentityHashMap<>();
+    private final ArrayDeque<ColumnSnapshot> pendingSnapshots = new ArrayDeque<>();
+    private long snapshotGeneration;
+    private static final int MAX_PENDING_SNAPSHOTS = 16;
     private final Map<String, Integer> paletteIds = new HashMap<>();
     private final Map<String, VoxModel> models = new HashMap<>();
     private final Map<Long, SceneState.LightRec> worldLights = new HashMap<>();
@@ -151,7 +157,8 @@ public final class SrEngine {
         if (SrLayout.wide() != config.wideWindow || grid.sizeX() != SrLayout.WINDOW_X) {
             SrLayout.setWide(config.wideWindow);
             grid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
-            cache.clear(); worldLights.clear(); scanCursor = 0; colActive = new boolean[0];
+            cache.clear(); snapshotDescriptions.clear(); snapshotInfoCache.clear(); pendingSnapshots.clear(); snapshotGeneration++;
+            worldLights.clear(); scanCursor = 0; colActive = new boolean[0];
         }
     }
 
@@ -186,7 +193,8 @@ public final class SrEngine {
     public void onWorldChanged() { resetWorld(); originInit = false; }
 
     public void resetWorld() {
-        cache.clear(); worldLights.clear(); grid.clear(); grid.shapes.clear(); scanCursor = 0; colActive = new boolean[0];
+        cache.clear(); snapshotDescriptions.clear(); snapshotInfoCache.clear(); pendingSnapshots.clear(); snapshotGeneration++;
+        worldLights.clear(); grid.clear(); grid.shapes.clear(); scanCursor = 0; colActive = new boolean[0];
         scene.clearLights();
     }
 
@@ -201,20 +209,11 @@ public final class SrEngine {
         int oz = Math.floorDiv((int) Math.floor(p.z()) - SrLayout.WINDOW_Z / 2, 8) * 8;
         int oy = chooseOriginY(world, p.eyeY());
         if (ox != grid.originX() || oy != grid.originY() || oz != grid.originZ()) {
-            int oldOx = grid.originX(), oldOz = grid.originZ();
-            boolean[] previousActive = colActive;
             grid.shiftOrigin(ox, oy, oz);
             worldLights.values().removeIf(l -> !grid.contains((int) Math.floor(l.x()), (int) Math.floor(l.y()), (int) Math.floor(l.z())));
-            int wcols = SrLayout.WINDOW_X / 8, wrows = SrLayout.WINDOW_Z / 8;
-            colActive = new boolean[wcols * wrows];
-            int shiftX = (ox - oldOx) / 8, shiftZ = (oz - oldOz) / 8;
-            if (previousActive.length == colActive.length) {
-                for (int bz = 0; bz < wrows; bz++) for (int bx = 0; bx < wcols; bx++) {
-                    int oldX = bx + shiftX, oldZ = bz + shiftZ;
-                    if (oldX >= 0 && oldZ >= 0 && oldX < wcols && oldZ < wrows)
-                        colActive[bz * wcols + bx] = previousActive[oldZ * wcols + oldX];
-                }
-            }
+            // Snapshots captured for the previous window cannot be committed into the shifted grid.
+            pendingSnapshots.clear(); snapshotGeneration++;
+            colActive = new boolean[columns()];
             scene.assign(List.of()); scanCursor = 0; tickCounter = 0;
         }
         int scanBudget = config.effScanColumns(SrLayout.wide());
@@ -233,7 +232,13 @@ public final class SrEngine {
                 if (colActive[col]) { clearColumn(cx, cz); colActive[col] = false; }
                 continue;
             }
-            scanColumn(world, cx, cz); colActive[col] = true; scanned++;
+            if (pendingSnapshots.size() >= MAX_PENDING_SNAPSHOTS) continue;
+            int top = Math.min(grid.originY() + SrLayout.WINDOW_Y, world.maxYExclusive());
+            ColumnSnapshot snapshot = ColumnSnapshot.capture(world, cx, cz, grid.originY(), top,
+                    snapshotDescriptions, snapshotGeneration);
+            pendingSnapshots.addLast(snapshot);
+            colActive[col] = true;
+            scanned++;
         }
         recordScanMetrics(System.nanoTime() - scanStarted, scanned, visited);
         scene.eyeX = (float) p.x(); scene.eyeY = (float) p.eyeY(); scene.eyeZ = (float) p.z();
@@ -308,10 +313,40 @@ public final class SrEngine {
     }
 
     private Info info(WorldView world, Object state) {
+        if (world instanceof ColumnSnapshot snapshot) {
+            BlockData data = snapshot.describe(state);
+            Info prepared = snapshotInfoCache.get(data);
+            if (prepared == null) {
+                scanCacheMissesThisTick++;
+                prepared = classify(data);
+                snapshotInfoCache.put(data, prepared);
+            }
+            return prepared;
+        }
         Info i = cache.get(state);
         if (i == null) { scanCacheMissesThisTick++; i = classify(world.describe(state)); cache.put(state, i); }
         return i;
     }
+
+    /**
+     * Consumes immutable snapshots on the coordinator worker. The caller must hold the shared engine lock.
+     * No Minecraft object or world API is reachable from these jobs.
+     */
+    public int processPendingSnapshots() {
+        int processed = 0;
+        while (!pendingSnapshots.isEmpty()) {
+            ColumnSnapshot snapshot = pendingSnapshots.removeFirst();
+            if (snapshot.generation() != snapshotGeneration
+                    || snapshot.originY() != grid.originY()
+                    || !grid.contains(snapshot.blockX(), grid.originY(), snapshot.blockZ())) continue;
+            scanColumn(snapshot, snapshot.blockX(), snapshot.blockZ());
+            processed++;
+        }
+        return processed;
+    }
+
+    public int pendingSnapshotCount() { return pendingSnapshots.size(); }
+
 
     private SceneState.LightRec templateFor(BlockData d) { return classify(d).lightTemplate(); }
 
