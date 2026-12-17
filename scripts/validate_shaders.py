@@ -6,6 +6,7 @@ from __future__ import annotations
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 
@@ -23,7 +24,21 @@ PASSES = (
 SOURCE_SUFFIXES = {".glsl", ".inc", ".comp", ".vert", ".frag"}
 
 
+
+
+def validate_gi_metadata_storage() -> None:
+    """Mirror the shader's uintBitsToFloat/floatBitsToUint metadata channel."""
+    for age in (0, 1, 31, 32, 48, 63):
+        for samples in (0, 1, 20, 31):
+            payload = (1 << 23) | (samples << 18) | (341 << 9) | 173
+            bits = 0x40000000 | (age << 24) | payload
+            stored = struct.unpack("!f", struct.pack("!I", bits))[0]
+            recovered = struct.unpack("!I", struct.pack("!f", stored))[0]
+            if recovered != bits:
+                raise SystemExit(f"GI reservoir metadata lost bits for age={age}, M={samples}")
+
 def main() -> None:
+    validate_gi_metadata_storage()
     compiler = shutil.which("glslangValidator")
     if compiler is None:
         raise SystemExit("glslangValidator is required; install the glslang-tools package")
