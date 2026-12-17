@@ -98,7 +98,7 @@ Improve the existing voxel representation with:
 - [x] State-aware tall and double-plant halves.
 - Per-voxel material properties.
 - [x] Colored glass transmission: use each block state's Minecraft map colour as a linear-RGB attenuation tint, so modded/custom glass variants retain their hue; retain the vanilla dye table only when a map colour is unavailable. CPU transmittance regression tests cover modded map-coloured glass and the dye fallback across all loaders.
-- [x] Advance every axis tied at the same voxel boundary in the main opaque ray tracer, colored-glass transmittance, and 16³ partial-block traversal. CPU, packed-buffer mirror, and all shader-pack copies share the same tie tolerance; block-level and sub-voxel edge/corner grazing regressions cover opaque side voxels, glass, diagonal hits, and multi-axis normals in all loader profiles.
+- [x] Advance every axis tied at the same voxel boundary in the main opaque ray tracer, colored-glass transmittance, and 16³ partial-block traversal. Edge-only side cells are treated as zero-measure contacts, not traversed voxels. CPU, packed-buffer mirror, and all shader-pack copies share the same tie tolerance; block-level and sub-voxel edge/corner grazing regressions cover opaque side voxels, glass, diagonal hits, and multi-axis normals in all loader profiles.
 - Water transmission and reflection.
 - Foliage and cutout handling.
 - [x] State-aware vine face masks and lower/upper tall-seagrass masks.
