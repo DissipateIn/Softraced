@@ -156,13 +156,16 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
   per-pass percentile windows (p50/p95/p99, mean, min, max), with reference
   tests in every loader module. This is the aggregation foundation only; it
   does not emit GPU timings until a renderer query adapter is connected.
-- [ ] Add GPU timer-query instrumentation at actual ReSTIR candidate, spatial
-  reuse, visibility/shading, GI, and SVGF dispatch boundaries. Poll query
-  availability asynchronously; never block the render thread.
-- [ ] Implement and validate renderer adapters separately: Iris OpenGL,
-  Iris/Vulkan where supported, Vitrail Vulkan, and Oculus/Forge. A backend
-  without a safe dispatch hook must report profiling unavailable rather than
-  substitute CPU submission durations.
+- [x] Add an Iris OpenGL GPU timer-query adapter for the Fabric 1.21.11
+  profile. It wraps actual Iris compute dispatches, classifies Softraced shader
+  program labels (voxel trace, ReSTIR direct/spatial/GI, and SVGF à-trous),
+  uses asynchronous timestamp-query polling, and drops samples rather than
+  waiting when the bounded query ring is full. CI validates compilation; the
+  adapter still requires in-game GPU validation.
+- [ ] Extend and validate Iris profiling for the 26.3 OpenGL backend, and add
+  separate Vulkan timestamp-query adapters for Iris/Vitrail. Validate Oculus/
+  Forge independently. A backend without a safe dispatch hook must report
+  profiling unavailable rather than substitute CPU submission durations.
 - [x] Document a repeatable external GPU-capture protocol with warm-up, fixed
   camera/scene conditions, frame-time percentiles (p50/p95/p99), pass timing,
   active-light count, resolution, and hardware/driver metadata.
