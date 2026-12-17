@@ -84,23 +84,30 @@ The Fabric 26.3 / Iris 1.12.3 adapter uses Minecraft RenderPearl's
 backend-native `GpuQueryPool` and `CommandEncoder.writeTimestamp` API. It
 places timestamp writes immediately before and after the actual Iris
 `ComputeProgram.dispatch` call, then polls `GpuQueryPool.getValues` on later
-dispatches. The same adapter therefore delegates timestamp implementation to
-the active RenderPearl backend (OpenGL or Vulkan), rather than issuing
-OpenGL-specific calls on Vulkan. It uses a fixed 96-dispatch ring and drops
-samples when full. The pass name is read from Iris' logical compute-program
-name, not inferred from driver debug labels.
+dispatches. The same adapter delegates query implementation to the active
+RenderPearl backend (OpenGL or Vulkan). It uses a fixed 96-dispatch ring and
+drops samples when full. The pass name comes from Iris' logical compute
+program name, not driver debug labels.
 
-These query intervals cover the dispatch call and any backend barriers it
-issues; they should not be interpreted as isolated shader-kernel time when
-commands overlap or the backend schedules concurrent compute. They are still
-GPU timestamp intervals, not CPU wall-clock submission measurements.
+The Vitrail 26.2 adapter hooks Vitrail's private compute-pass dispatch method
+at the actual `vkCmdDispatch` instruction. It writes timestamps on Vitrail's
+existing command encoder immediately before and after the Vulkan dispatch,
+classifies the pass by its shader path, and polls a separate 96-dispatch query
+ring without waiting. Both Vulkan adapters convert device timestamp ticks to
+nanoseconds using the device's reported timestamp period.
 
-This is an initial integration—not yet an end-to-end validated feature. CI
-compilation does not prove the mixin fires or that timestamps correspond to
+The Iris 26.3 interval covers the dispatch method and backend barriers it
+issues; it should not be interpreted as isolated shader-kernel time when
+commands overlap or the backend schedules concurrent compute. The Vitrail
+hook brackets the native dispatch instruction itself. Neither path reports
+CPU wall-clock submission time as GPU execution.
+
+These are initial integrations—not yet end-to-end validated features. CI
+compilation does not prove the mixins fire or that timestamps correspond to
 the expected GPU work on a running client. In-game validation remains
-required. The Vitrail 26.2 and Oculus/Forge adapters remain separate work.
-A renderer without a safe dispatch hook must report profiling unavailable
-rather than silently falling back to CPU timings.
+required. Oculus/Forge remains separate adapter work. A renderer without a
+safe dispatch hook must report profiling unavailable rather than silently
+falling back to CPU timings.
 
 ## CPU-side profiling
 
@@ -112,9 +119,9 @@ packing, and upload submission. A suitable launch option is:
 ```
 
 Inspect the recording with JDK Mission Control or `jfr` tooling. CPU timings
-must remain separate from GPU pass timings. The project still needs an Iris
-render-pass timing integration before it can publish automatic in-game GPU
-pass percentiles.
+must remain separate from GPU pass timings. The dispatch adapters now provide automatic GPU pass percentiles when their
+runtime hooks and query pools are available; external GPU captures remain the
+independent validation reference.
 
 ## In-game CPU upload metrics
 
