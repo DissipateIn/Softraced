@@ -64,27 +64,33 @@
   "optionalCapabilities": {
     "translucent_transmittance": {
       "shaderMacro": "SR_CAP_TRANSLUCENT_TRANSMITTANCE",
-      "fallback": "opaque shadow visibility"
+      "fallback": "opaque shadow visibility",
+      "enabled": true
     },
     "restir_direct": {
       "shaderMacro": "SR_CAP_RESTIR_DIRECT",
-      "fallback": "SIMPLE direct-light sampling"
+      "fallback": "SIMPLE direct-light sampling",
+      "enabled": true
     },
     "restir_gi": {
       "shaderMacro": "SR_CAP_RESTIR_GI",
-      "fallback": "direct lighting without ReSTIR indirect bounce"
+      "fallback": "direct lighting without ReSTIR indirect bounce",
+      "enabled": true
     },
     "svgf": {
       "shaderMacro": "SR_CAP_SVGF",
-      "fallback": "unfiltered lighting output"
+      "fallback": "unfiltered lighting output",
+      "enabled": true
     },
     "handheld_shadow_controls": {
       "shaderMacro": "SR_CAP_HANDHELD_SHADOW_CONTROLS",
-      "fallback": "handheld lights remain unshadowed"
+      "fallback": "handheld lights remain unshadowed",
+      "enabled": true
     },
     "enchantment_glint_lighting": {
       "shaderMacro": "SR_CAP_ENCHANTMENT_GLINT_LIGHTING",
-      "fallback": "vanilla enchantment glint"
+      "fallback": "vanilla enchantment glint",
+      "enabled": true
     }
   },
   "temporal": {
