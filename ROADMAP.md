@@ -163,13 +163,12 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
   à-trous. It uses asynchronous timestamp-query polling and drops samples
   rather than waiting when the bounded query ring is full. CI validates
   compilation; the adapter still requires in-game GPU validation.
-- [x] Implement a separate Iris 1.12.3 / Minecraft 26.3 GPU pass-timing
-  adapter using RenderPearl's backend-native timestamp query pool and command
-  encoder API. It wraps actual Iris compute dispatches, reads the logical
-  program name, and asynchronously polls completed timestamp pairs through a
-  fixed 96-dispatch ring. This supports the active RenderPearl OpenGL and
-  Vulkan backends without issuing API-specific query calls. CI and in-game
-  runtime validation are still required.
+- [x] Implement separate Iris 1.12.3 / Minecraft 26.3 GPU pass-timing
+  paths: OpenGL timestamp queries around Iris compute calls, plus native
+  Vulkan timestamp writes inside Iris' actual direct/indirect dispatch
+  command buffer. Both classify passes by logical program name, use bounded
+  asynchronous query rings, and convert Vulkan ticks with the device period.
+  CI and in-game runtime validation are still required.
 - [x] Implement a Vitrail 26.2 native-Vulkan timestamp-query adapter. It
   brackets the actual `vkCmdDispatch` instruction in Vitrail's compute pass,
   classifies the shader by its logical path, and asynchronously polls a bounded
