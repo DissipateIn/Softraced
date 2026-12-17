@@ -73,7 +73,7 @@ These changes address identified estimator errors, but they do not make Softrace
 - [x] Expose a structured `SrEngine.capacityDiagnostics()` snapshot for light candidates/selection, per-chunk and global drops, invalid/range-culled lights, reserved light-slot usage, palette occupancy/overflow, shape-table occupancy/overflow, and voxel-brick occupancy/drop count.
 - [x] Emit the same capacity snapshot alongside the existing 120-tick world-scan performance summary; diagnostics are cumulative where overflow counters are concerned and do not change selection or allocation policy.
 - [x] Add deterministic selection accounting tests for per-chunk/global caps and bounded-capacity exhaustion tests for the light selector, palette, shape table, and voxel-brick pool.
-- [ ] Add large end-to-end dense-scene stress runs and validate diagnostics under real GPU/runtime load.
+- [ ] Add runtime/GPU dense-scene stress runs and validate diagnostics under real GPU/runtime load; CPU regression tests now exercise a 600-light selection set and a 512-brick window against a 32-brick pool.
 
 ### Shader-pack integration
 - Publish a versioned shader integration contract for SSBO layout, buffer lifecycle, compute dispatch, temporal history, and feature capability flags.
