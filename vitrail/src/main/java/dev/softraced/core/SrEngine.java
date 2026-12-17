@@ -438,20 +438,22 @@ public final class SrEngine {
     /** Any positive vanilla/Forge/Fabric light-emission value is a valid source, including weak modded emitters. */
     static boolean shouldCreateAutomaticEmitter(int emission) { return emission > 0; }
 
+    int paletteIdFor(String key) {
+        Integer known = paletteIds.get(key);
+        if (known != null) return known;
+        int id = paletteIds.size() + 1;
+        if (id >= SrLayout.MAX_PALETTE) {
+            id = SrLayout.MAX_PALETTE - 1;
+            paletteOverflowCount++;
+        }
+        paletteIds.put(key, id);
+        return id;
+    }
+
     private Info classify(BlockData d) {
         if (d.air()) return new Info(0, VoxelGrid.AIR, null);
         String path = d.key().substring(d.key().indexOf(':') + 1);
-        Integer knownPaletteId = paletteIds.get(d.key());
-        int id;
-        if (knownPaletteId != null) id = knownPaletteId;
-        else {
-            id = paletteIds.size() + 1;
-            if (id >= SrLayout.MAX_PALETTE) {
-                id = SrLayout.MAX_PALETTE - 1;
-                paletteOverflowCount++;
-            }
-            paletteIds.put(d.key(), id);
-        }
+        int id = paletteIdFor(d.key());
 
         boolean lava = path.equals("lava");
         boolean water = !lava && d.fluid();
