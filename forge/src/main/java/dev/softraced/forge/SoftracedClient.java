@@ -118,6 +118,7 @@ final class SoftracedClient {
             return;
         }
         ensureConfig();
+        engine.setAsyncSnapshotProcessing(true);
         worker.start(() -> { engine.scene.enabled = !guiActive; engine.processPendingSnapshots(); uploader.publish(uploader.prepare(engine)); });
         // Menus still render the 3D world behind their UI. Stop Softraced's compute passes
         // explicitly; skipping scans/uploads alone leaves the previous scene SSBO active.
