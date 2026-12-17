@@ -80,12 +80,12 @@ public final class ProposalSamplingReference {
 
         java.nio.ByteBuffer packed = GpuPacker.scene(scene);
         int flagsOffset = 3 * 16 + 32;
-        check(Math.abs(packed.getFloat(flagsOffset + 40) - d.cdf()[0]) < 1e-7
-                && Math.abs(packed.getFloat(flagsOffset + 44) - d.pdf()[0]) < 1e-7,
+        check(Math.abs(packed.getFloat(flagsOffset + 8) - d.cdf()[0]) < 1e-7
+                && Math.abs(packed.getFloat(flagsOffset + 12) - d.pdf()[0]) < 1e-7,
                 "scene SSBO stores proposal CDF and PDF in unused light flag components");
-        int holeOffset = 3 * 16 + 2 * 48 + 40;
-        check(Math.abs(packed.getFloat(holeOffset) - d.cdf()[2]) < 1e-7
-                && packed.getFloat(holeOffset + 4) == 0.0f,
+        int holeFlagsOffset = 3 * 16 + 1 * 48 + 32;
+        check(Math.abs(packed.getFloat(holeFlagsOffset + 8) - d.cdf()[1]) < 1e-7
+                && packed.getFloat(holeFlagsOffset + 12) == 0.0f,
                 "scene SSBO preserves CDF across an unused stable slot");
     }
 
