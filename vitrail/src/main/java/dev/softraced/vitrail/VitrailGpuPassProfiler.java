@@ -2,7 +2,7 @@ package dev.softraced.vitrail;
 
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.profiling.TimestampQueryPool;
+import com.mojang.blaze3d.systems.GpuQueryPool;
 import com.mojang.blaze3d.vulkan.VulkanQueryPool;
 import dev.softraced.core.GpuPassProfiler;
 import dev.softraced.mixin.VulkanQueryPoolInvoker;
@@ -23,7 +23,7 @@ public final class VitrailGpuPassProfiler {
     private static final Entry[] RING = new Entry[RING_SIZE];
 
     private static GpuDevice owner;
-    private static TimestampQueryPool queryPool;
+    private static GpuQueryPool queryPool;
     private static long nativeQueryPool;
     private static float nanosPerTick;
     private static Entry active;
@@ -77,7 +77,7 @@ public final class VitrailGpuPassProfiler {
             if (queryPool != null && owner == device) return true;
             closeQueryPool();
             owner = device;
-            TimestampQueryPool created = device.createTimestampQueryPool(RING_SIZE * QUERIES_PER_ENTRY);
+            GpuQueryPool created = device.createTimestampQueryPool(RING_SIZE * QUERIES_PER_ENTRY);
             if (!(created instanceof VulkanQueryPool vulkanPool)) {
                 if (created != null) created.close();
                 disableUnavailable("active device did not create a Vulkan timestamp query pool");
