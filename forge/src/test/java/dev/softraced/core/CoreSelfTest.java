@@ -97,14 +97,37 @@ public final class CoreSelfTest {
         PackedTracerMirror transMirror = new PackedTracerMirror(tg);
         var packedPalette = GpuPacker.palette(pal);
         float[] packedTr = new float[3];
+        tg.setKind(12, 5, 5, 0, VoxelGrid.AIR);
         VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
         transMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 15.5f, 5.5f, 5.5f, packedTr);
         check(Math.abs(tr[0] - packedTr[0]) < 1e-5 && Math.abs(tr[1] - packedTr[1]) < 1e-5
-                && Math.abs(tr[2] - packedTr[2]) < 1e-5, "packed transmittance preserves RGB glass tint");
+                && Math.abs(tr[2] - packedTr[2]) < 1e-5 && Math.abs(packedTr[1] - 0.2f) < 1e-5,
+                "packed transmittance preserves RGB glass tint");
+        tg.setKind(12, 5, 5, 1, VoxelGrid.OPAQUE);
         VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
+        transMirror = new PackedTracerMirror(tg);
         transMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 15.5f, 5.5f, 5.5f, packedTr);
         check(tr[0] == 0f && packedTr[0] == 0f && packedTr[1] == 0f && packedTr[2] == 0f,
                 "packed transmittance blocks on opaque voxel");
+
+        // Axis-aligned Y/Z rays and a corner-crossing diagonal exercise all DDA axes.
+        VoxelGrid axisGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        axisGrid.setKind(5, 10, 5, 5, VoxelGrid.TRANSLUCENT);
+        axisGrid.setKind(5, 5, 10, 5, VoxelGrid.TRANSLUCENT);
+        axisGrid.setKind(10, 10, 10, 5, VoxelGrid.TRANSLUCENT);
+        PackedTracerMirror axisMirror = new PackedTracerMirror(axisGrid);
+        VoxelTracer.transmittance(axisGrid, pal.colorOpacity, 5.5, 5.5, 5.5, 5.5, 15.5, 5.5, tr);
+        axisMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 5.5f, 15.5f, 5.5f, packedTr);
+        check(Math.abs(tr[1] - packedTr[1]) < 1e-5 && Math.abs(packedTr[1] - 0.2f) < 1e-5,
+                "packed transmittance matches CPU on +Y ray");
+        VoxelTracer.transmittance(axisGrid, pal.colorOpacity, 5.5, 5.5, 15.5, 5.5, 5.5, 5.5, tr);
+        axisMirror.transmittance(packedPalette, 5.5f, 5.5f, 15.5f, 5.5f, 5.5f, 5.5f, packedTr);
+        check(Math.abs(tr[1] - packedTr[1]) < 1e-5 && Math.abs(packedTr[1] - 0.2f) < 1e-5,
+                "packed transmittance matches CPU on -Z ray");
+        VoxelTracer.transmittance(axisGrid, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 15.5, 15.5, tr);
+        axisMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 15.5f, 15.5f, 15.5f, packedTr);
+        check(Math.abs(tr[1] - packedTr[1]) < 1e-5 && Math.abs(packedTr[1] - 0.2f) < 1e-5,
+                "packed transmittance matches CPU on diagonal corner crossings");
 
         // Partial geometry: a lower-half slab blocks a ray through its occupied sub-voxels but not above it.
         VoxelGrid partialGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
@@ -136,7 +159,6 @@ public final class CoreSelfTest {
         VoxelTracer.transmittance(endpointGrid, pal.colorOpacity, -2.5, 5.5, 5.5, 5.5, 5.5, 5.5, tr);
         outsideMirror.transmittance(packedPalette, -2.5f, 5.5f, 5.5f, 5.5f, 5.5f, 5.5f, packedTr);
         check(tr[0] == 0f && packedTr[0] == 0f, "packed transmittance detects blockers after entering the voxel window");
-
         tg.setKind(12, 5, 5, 0, VoxelGrid.AIR); tg.setKind(10, 5, 5, 0, VoxelGrid.AIR);
         check(tg.usedBricks() == 0, "bricks freed when emptied");
 
