@@ -92,7 +92,9 @@
     "directReservoirFormat": "rgba32f",
     "directReservoirAgeEncoding": "fractional_M_div_64",
     "giReservoirMetadata": "gres1.w",
-    "cameraCutInvalidatesPreviousFrame": true
+    "cameraCutInvalidatesPreviousFrame": true,
+    "directReservoirMaxRepresentedSamples": 160,
+    "directReservoirAgeExactness": "M remains below 256; rgba32f spacing preserves all 1/64 age steps"
   },
   "dispatch": {
     "entrypointFiles": [
