@@ -71,7 +71,8 @@ float srGiJacobian(SrGiRes r, vec3 sourceWorld, vec3 targetWorld) {
 	if (oldCos <= 0.0 || newCos <= 0.0) return 0.0;
 	// Exact area-measure conversion. Clamping this ratio changes the target
 	// distribution and biases the reused GI estimator (especially near grazing hits).
-	return (newCos / newD2) / (oldCos / oldD2);
+	float J = (newCos / newD2) / (oldCos / oldD2);
+	return (isnan(J) || isinf(J)) ? 0.0 : J;
 }
 
 struct SrGiAcc { SrGiRes y; float wSum; float M; };
