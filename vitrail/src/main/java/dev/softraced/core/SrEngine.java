@@ -164,6 +164,15 @@ public final class SrEngine {
         }
     }
 
+    /** Clears resource-pack and user models before rebuilding the active model set. */
+    public void clearModels() {
+        models.clear();
+        bigModels = 0;
+        cache.clear();
+        snapshotInfoCache.clear();
+        resetWorld();
+    }
+
     /** Registers a custom 3D model for a block id (e.g. "minecraft:lantern"). Throws if larger than 16^3. */
     public void setModel(String blockKey, VoxModel m) {
         m.cellCounts();                                   // throws if larger than 2x2x2 blocks (32^3 voxels)
