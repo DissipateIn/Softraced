@@ -9,10 +9,12 @@ queries. Do not report CPU submission duration as GPU execution time.
 
 ## A/B variants
 
-- **A — scene-wide baseline:** define `SR_RESTIR_RECEIVER_CANDIDATE 0` before
-  `/softraced/sr_restir.glsl` is included.
-- **B — receiver-aware:** leave the default
-  `SR_RESTIR_RECEIVER_CANDIDATE 1`.
+- **A — scene-wide baseline:** leave the default
+  `SR_RESTIR_RECEIVER_CANDIDATE 0`.
+- **B — receiver-aware:** define `SR_RESTIR_RECEIVER_CANDIDATE 1` before
+  `/softraced/sr_restir.glsl` is included. The experimental path is disabled by
+  default because it scans active light slots once per shaded receiver; enable
+  it only for controlled captures until the measured cost is acceptable.
 
 Both variants use the same scene-wide PDF-corrected proposal for all remaining
 initial candidates. Variant B changes only the first candidate per receiver.
