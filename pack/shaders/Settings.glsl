@@ -7,6 +7,10 @@
 
 //--// GI & AO //-------------------------------------------------------------//
 
+// Spatial reconstruction used when the shader renderer's global Render Quality is below 1.0.
+#define UPSCALE_FILTER 1 // [0 1] 0 = Catmull-Rom, 1 = anti-ringing edge-aware Catmull-Rom
+#define UPSCALE_SHARPNESS 0.20 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.8 1.0]
+
 #define GI_ENABLED // Indirect lighting from sunlight.
 //#define GI_RENDER_RESOLUTION 0.5 // [0.1 0.2 0.3 0.4 0.5]
 #define GI_SAMPLES 16 // [4 8 12 16 20 24 32 48 64 96 128 256]
