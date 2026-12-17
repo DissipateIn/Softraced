@@ -126,7 +126,7 @@ packing, and upload submission. A suitable launch option is:
 ```
 
 Inspect the recording with JDK Mission Control or `jfr` tooling. CPU timings
-must remain separate from GPU pass timings. The dispatch adapters now provide automatic GPU pass percentiles when their
+must remain separate from GPU pass timings. The dispatch adapters can provide automatic GPU pass percentiles when their
 runtime hooks and query pools are available; external GPU captures remain the
 independent validation reference.
 
