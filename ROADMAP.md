@@ -101,7 +101,8 @@ Improve the existing voxel representation with:
 - [x] Advance every axis tied at the same voxel boundary in colored-glass transmittance, including the 16³ partial-block traversal. CPU, packed-buffer mirror, and all shader-pack copies share the same tie tolerance; block-level edge/corner and sub-voxel grazing regression cases run in all loader profiles.
 - Water transmission and reflection.
   - [x] Add map-colour-derived Beer-Lambert absorption coefficients for water-like fluids and integrate them over the actual in-water ray segment, including partial source/destination voxels. Keep the existing palette/SSBO ABI unchanged; CPU, packed-buffer mirror, and all shader-pack copies use the same negative-alpha water marker.
-  - [ ] Add a Fresnel-weighted reflected-radiance contribution at water interfaces and validate surface geometry/normal handling.
+  - [x] Apply angle-dependent Schlick Fresnel transmission at water entry/exit boundaries (water IOR 1.333), preserving energy removed from the transmitted path; test normal and oblique incidence plus packed-mirror parity.
+  - [ ] Trace and accumulate the reflected-radiance portion at water interfaces, including a robust water-surface normal and a bounded reflected ray.
 - Foliage and cutout handling.
 - [x] State-aware vine face masks and lower/upper tall-seagrass masks.
 - Emissive blocks and custom light sources.
