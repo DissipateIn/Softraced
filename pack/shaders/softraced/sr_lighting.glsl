@@ -51,6 +51,12 @@ vec3 srLightIrradiance(SrLight l, vec3 pos, out vec3 dir, out float dist) {
 int srSampleLight(out float pdf) {
     int n = min(int(srHeader.y), SR_MAX_LIGHTS);
     if (n <= 0) { pdf = 0.0; return -1; }
+    // Older uploaders leave flags.zw at zero; retain the unbiased uniform sampler for that layout.
+    if (srLights[n - 1].flags.z < 0.999999 || srLights[n - 1].flags.w <= 0.0) {
+        int legacySlot = min(int(srRand() * float(n)), n - 1);
+        pdf = 1.0 / float(n);
+        return legacySlot;
+    }
     float u = min(srRand(), 0.99999994);
     int lo = 0, hi = n;
     for (int step = 0; step < 10; step++) {

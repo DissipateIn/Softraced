@@ -77,6 +77,13 @@ public final class ProposalSamplingReference {
         double pdfSum = 0.0;
         for (float q : d.pdf()) pdfSum += q;
         check(Math.abs(pdfSum - 1.0) < 1e-6, "packed proposal PDF intervals sum to one");
+        SceneState.LightRec[] darkLights = {
+                new SceneState.LightRec(10L, 0, 0, 0, 0.5f, 0, 0, 0, 0, false, true),
+                new SceneState.LightRec(11L, 1, 0, 0, 0.5f, 0, 0, 0, 0, false, true)
+        };
+        GpuPacker.LightProposal dark = GpuPacker.lightProposal(darkLights);
+        check(Math.abs(dark.pdf()[0] - 0.5f) < 1e-6 && Math.abs(dark.pdf()[1] - 0.5f) < 1e-6,
+                "all-zero proxy power falls back to a uniform proposal");
 
         java.nio.ByteBuffer packed = GpuPacker.scene(scene);
         int flagsOffset = 3 * 16 + 32;
