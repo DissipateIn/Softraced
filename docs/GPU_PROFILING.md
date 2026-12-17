@@ -77,14 +77,17 @@ independent per-pass windows, and reset after a complete reporting window.
 
 **Iris OpenGL adapter status:** the Fabric Minecraft 1.21.11 profile now has
 an adapter for Iris 1.10.8. It wraps Iris' actual `ComputeProgram.dispatch`
-call, reads the Iris OpenGL program label to identify Softraced shaders, and
-records timestamp-query pairs around each identified dispatch. Results are
-polled through `GL_QUERY_RESULT_AVAILABLE` on later dispatches; the render
-thread never waits for a query result. A bounded 96-entry query ring drops new
-samples when full. Recognized programs map to voxel trace, ReSTIR direct,
-ReSTIR spatial, ReSTIR GI, and SVGF à-trous. Other shader-pack dispatches are
-not timed. The adapter requires OpenGL 3.3 timer-query support and disables
-itself safely if the capability or hook is unavailable.
+call. A separate hook captures the logical program name and OpenGL id when
+Iris links each program, so classification does not depend on optional Iris
+GL-debug settings or object labels. The mapping is removed when Iris destroys
+the compute program. The adapter records timestamp-query pairs around each
+identified dispatch. Results are polled through `GL_QUERY_RESULT_AVAILABLE`
+on later dispatches; the render thread never waits for a query result. A
+bounded 96-entry query ring drops new samples when full. Recognized programs
+map to voxel trace, ReSTIR direct, ReSTIR spatial, ReSTIR GI, and SVGF
+à-trous. Other shader-pack dispatches are not timed. The adapter requires
+OpenGL 3.3 timer-query support and disables itself safely if the capability or
+hook is unavailable.
 
 This is an initial, profile-specific integration—not yet an end-to-end
 validated feature. CI compilation does not prove the mixin fires or that the
