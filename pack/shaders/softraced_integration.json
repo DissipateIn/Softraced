@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "contract": "org.softraced.shader-integration",
+  "version": "1.0.0",
+  "abi": {
+    "magic": "0x53520001",
+    "ssboBindings": {
+      "faces": 2,
+      "shapes": 3,
+      "brickIndex": 4,
+      "occupancy": 5,
+      "blockIds": 6,
+      "scene": 7,
+      "palette": 8
+    },
+    "sceneHeaderVec4": 3,
+    "lightStrideVec4": 3,
+    "maxLights": 512,
+    "maxShapes": 256,
+    "shapeStrideUint": 132,
+    "paletteStrideVec4": 2,
+    "profiles": {
+      "normal": {
+        "windowBlocks": [
+          256,
+          128,
+          256
+        ],
+        "maxSlots": 6144,
+        "bufferBytes": {
+          "faces": 393216,
+          "shapes": 135168,
+          "brickIndex": 65536,
+          "occupancy": 1179648,
+          "blockIds": 6291456,
+          "scene": 24624,
+          "palette": 131072
+        }
+      },
+      "wide": {
+        "windowBlocks": [
+          512,
+          128,
+          512
+        ],
+        "maxSlots": 20480,
+        "bufferBytes": {
+          "faces": 393216,
+          "shapes": 135168,
+          "brickIndex": 262144,
+          "occupancy": 3932160,
+          "blockIds": 20971520,
+          "scene": 24624,
+          "palette": 131072
+        }
+      }
+    }
+  },
+  "requiredCapabilities": [
+    "voxel_lighting",
+    "scene_header_validation",
+    "ssbo_size_validation",
+    "render_thread_gpu_upload"
+  ],
+  "optionalCapabilities": {
+    "translucent_transmittance": {
+      "shaderMacro": "SR_CAP_TRANSLUCENT_TRANSMITTANCE",
+      "fallback": "opaque shadow visibility"
+    },
+    "restir_direct": {
+      "shaderMacro": "SR_CAP_RESTIR_DIRECT",
+      "fallback": "SIMPLE direct-light sampling"
+    },
+    "restir_gi": {
+      "shaderMacro": "SR_CAP_RESTIR_GI",
+      "fallback": "direct lighting without ReSTIR indirect bounce"
+    },
+    "svgf": {
+      "shaderMacro": "SR_CAP_SVGF",
+      "fallback": "unfiltered lighting output"
+    },
+    "handheld_shadow_controls": {
+      "shaderMacro": "SR_CAP_HANDHELD_SHADOW_CONTROLS",
+      "fallback": "handheld lights remain unshadowed"
+    },
+    "enchantment_glint_lighting": {
+      "shaderMacro": "SR_CAP_ENCHANTMENT_GLINT_LIGHTING",
+      "fallback": "vanilla enchantment glint"
+    }
+  },
+  "temporal": {
+    "historyParity": "side_by_side_halves",
+    "directReservoirFormat": "rgba32f",
+    "directReservoirAgeEncoding": "fractional_M_div_64",
+    "giReservoirMetadata": "gres1.w",
+    "cameraCutInvalidatesPreviousFrame": true
+  },
+  "dispatch": {
+    "requiredPasses": [
+      "Softraced_trace.comp",
+      "Softraced_restir_a.comp",
+      "Softraced_restir_b.comp",
+      "Softraced_restir_gi.comp",
+      "Softraced_filter.comp",
+      "Softraced_atrous.comp"
+    ],
+    "ordering": "trace_then_direct_initial_temporal_then_direct_spatial_shading_then_GI_then_SVGF"
+  }
+}
