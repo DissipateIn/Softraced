@@ -75,7 +75,7 @@ The world deferred compute wrappers are scheduled in suffix order `deferred4_a` 
 
 The pack owns the actual dispatch schedule and image bindings. Keep the shared program and wrapper names synchronized. The wrappers exist in Overworld, Nether, and End profiles.
 
-Temporal images use side-by-side parity halves to avoid requiring extra image bindings on older renderers. Direct reservoirs use `rgba32f`; GI reservoir metadata uses the existing `gres1.w` channel. Camera cuts invalidate previous-frame reuse. Direct and GI reservoir age limits are independent controls. A shader-pack update that changes image format, parity mapping, or metadata encoding requires a contract compatibility review.
+Temporal images use side-by-side parity halves to avoid requiring extra image bindings on older renderers. Direct reservoirs use `rgba32f`; the canonical pack stores its packed receiver normal in `y`, while the minimal loader packkit reserves `y` for host-owned surface metadata. Both encode integer represented-sample count plus `age/64` in `z`, and keep `W` in `w`. GI reservoir metadata uses the existing `gres1.w` channel. Camera cuts invalidate previous-frame reuse. Direct and GI reservoir age limits are independent controls. A shader-pack update that changes image format, parity mapping, or metadata encoding requires a contract compatibility review.
 
 ## Capabilities and fallback behavior
 
