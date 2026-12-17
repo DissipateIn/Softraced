@@ -30,8 +30,8 @@ def validate_gi_metadata_storage() -> None:
     """Mirror the shader's uintBitsToFloat/floatBitsToUint metadata channel."""
     for age in (0, 1, 31, 32, 48, 63):
         for samples in (0, 1, 20, 31):
-            payload = (1 << 23) | (samples << 18) | (341 << 9) | 173
-            bits = 0x40000000 | (age << 24) | payload
+            payload = (1 << 23) | (samples << 18) | (42 << 12) | (17 << 6) | age
+            bits = 0x40000000 | payload
             stored = struct.unpack("!f", struct.pack("!I", bits))[0]
             recovered = struct.unpack("!I", struct.pack("!f", stored))[0]
             if recovered != bits:
@@ -93,7 +93,7 @@ def main() -> None:
         raise SystemExit("ReSTIR GI must not hard-clamp reservoir weights or area Jacobians")
     if "float storedW = W;" not in gi_source:
         raise SystemExit("ReSTIR GI M-cap must preserve the normalized reservoir weight")
-    if "float age;" not in reservoir_source or "0x40000000u" not in reservoir_source or "floatBitsToUint(b.w)" not in reservoir_source:
+    if "float age;" not in reservoir_source or "0x40000000u" not in reservoir_source or "floatBitsToUint(b.w)" not in reservoir_source or "(q.x << 12u)" not in reservoir_source or "(meta & 63u)" not in reservoir_source:
         raise SystemExit("GI reservoir age must be packed losslessly in the existing 32-bit metadata channel")
     if "t.age += 1.0;" not in gi_source or "n.age += 1.0;" not in gi_source or "SR_RESTIR_GI_MAX_AGE" not in gi_source:
         raise SystemExit("GI temporal and reprojected spatial reservoirs must age and expire")
