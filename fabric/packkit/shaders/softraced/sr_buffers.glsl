@@ -33,6 +33,6 @@ layout(std430, binding = 7) readonly buffer SrScene {
 struct SrPalEntry { vec4 colorOpacity; vec4 emission; };
 layout(std430, binding = 8) readonly buffer SrPalette { SrPalEntry srPalette[]; };
 
-bool srActive() { return srHeader.x == SR_MAGIC; }   // false when the Softraced mod is not installed / not uploading
+bool srActive() { return srHeader.x == SR_MAGIC && srEye.w > 0.5; }   // also false while a GUI screen is open
 
 #endif
