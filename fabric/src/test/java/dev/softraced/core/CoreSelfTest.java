@@ -203,6 +203,37 @@ public final class CoreSelfTest {
                   && glsl.contains("SR_MAX_LIGHTS " + SrLayout.MAX_LIGHTS) && glsl.contains("binding = " + SrLayout.BUF_BRICK_INDEX)
                   && glsl.contains("binding = " + SrLayout.BUF_PALETTE) && glsl.contains("0x53520001u"), "sr_buffers.glsl matches SrLayout");
         } catch (java.io.IOException e) { check(false, "read sr_buffers.glsl: " + e); }
+        // ---- bounded CPU task pool ----
+        try (SrTaskPool pool = new SrTaskPool(2)) {
+            var ordered = pool.invokeAll(java.util.List.of(
+                    () -> 17,
+                    () -> 23,
+                    () -> 42
+            ));
+            check(pool.workerCount() == 2 && ordered.equals(java.util.List.of(17, 23, 42)),
+                    "bounded CPU pool executes independent tasks and preserves result order");
+            check(pool.queuedTaskCount() >= 0, "CPU pool exposes bounded queue telemetry");
+            java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(2);
+            var threadNames = pool.invokeAll(java.util.List.of(
+                    () -> { barrier.await(2, java.util.concurrent.TimeUnit.SECONDS); return Thread.currentThread().getName(); },
+                    () -> { barrier.await(2, java.util.concurrent.TimeUnit.SECONDS); return Thread.currentThread().getName(); }
+            ));
+            check(!threadNames.get(0).equals(threadNames.get(1))
+                    && threadNames.get(0).startsWith("Softraced-CPU-")
+                    && threadNames.get(1).startsWith("Softraced-CPU-"),
+                    "CPU pool executes independent packing work on distinct background workers");
+        }
+
+        java.nio.ByteBuffer[] packedBuffers = GpuPacker.packVoxelBuffers(g, new BlockPalette());
+        check(packedBuffers.length == 6
+                && packedBuffers[0].remaining() == SrLayout.SIZE_FACES
+                && packedBuffers[1].remaining() == SrLayout.SIZE_SHAPES
+                && packedBuffers[2].remaining() == SrLayout.SIZE_BRICK_INDEX
+                && packedBuffers[3].remaining() == SrLayout.SIZE_OCCUPANCY
+                && packedBuffers[4].remaining() == SrLayout.SIZE_BLOCK_IDS
+                && packedBuffers[5].remaining() == SrLayout.SIZE_PALETTE,
+                "parallel voxel packing produces all six correctly sized SSBO payloads");
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }
