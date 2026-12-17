@@ -93,6 +93,16 @@ public final class NeoForgeGpuPassProfiler {
 
     private static void initialize() {
         if (initialized) return;
+
+        // Iris may run through an OpenGL ES context (for example, mobile/translation
+        // layers). GL_TIMESTAMP and the desktop query API are not portable to GLES.
+        String version = GL11C.glGetString(GL11C.GL_VERSION);
+        var capabilities = GL.getCapabilities();
+        if (!supportsDesktopTimerQueries(version, capabilities.OpenGL33, capabilities.GL_ARB_timer_query)) {
+            throw new UnsupportedOperationException(
+                    "Desktop OpenGL 3.3 or ARB_timer_query is required; active context: " + version);
+        }
+
         int created = 0;
         try {
             for (int i = 0; i < SLOTS.length; i++) {
