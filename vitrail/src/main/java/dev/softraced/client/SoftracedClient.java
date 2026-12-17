@@ -104,14 +104,22 @@ public final class SoftracedClient implements ClientModInitializer {
         var player = mc.player;
         if (level == null || player == null) return;
         ensureConfig();
-        // Menus must not compete with gameplay for world scans or GPU uploads.
-        if (mc.gui.screen() != null) return;
+        // Menus still render the 3D world behind their UI. Stop the shader's full-screen
+        // Softraced passes explicitly; skipping scans/uploads alone leaves the old active
+        // scene SSBO in place and keeps all ray-tracing compute passes running.
+        if (mc.gui.screen() != null) {
+            worker.lock();
+            try { engine.scene.enabled = false; } finally { worker.unlock(); }
+            uploader.tick(engine); // publish the inactive flag in the scene SSBO
+            return;
+        }
         texturesOn = engine.config.textureColors();
         Vec3 look = player.getViewVector(1.0f);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x(), look.y(), look.z(),
                 held(Compat.mainHand(player)), held(Compat.offHand(player)));
         worker.lock();
         try {
+            engine.scene.enabled = true;
             if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
             String pack = PackFiles.currentPackName();
             if (!Objects.equals(pack, lastPackName)) {
