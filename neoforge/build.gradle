@@ -15,7 +15,7 @@ neoForge {
     mods { "${mod_id}" { sourceSet sourceSets.main } }
 }
 
-// Iris is a runtime dependency. Optional Mixin targets use string names so Iris itself is not a compile dependency.
+// Iris is runtime-required; its compile-only artifact supplies Mixin target metadata and is never bundled.
 // Put iris-neoforge-1.8.14-beta.1_mc1.21.1.jar and sodium-neoforge-0.8.15-mc1.21.1.jar in run/mods/ to test the dev client.
 
 tasks.named('processResources', ProcessResources).configure {
@@ -29,8 +29,12 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.
 
 // Plain-main tests (no JUnit): ./gradlew selfTest (includes bundled light definitions)
 sourceSets { test { java { srcDir 'src/test/java' } } }
-repositories { mavenCentral() }
+repositories {
+    mavenCentral()
+    maven { url = 'https://api.modrinth.com/maven' }
+}
 dependencies {
+    compileOnly 'maven.modrinth:YL57xq9U:KduFYu4t' // Iris 1.8.14-beta.1 for NeoForge 1.21.1
     compileOnly 'org.spongepowered:mixin:0.8.7'
     annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
     testImplementation 'com.google.code.gson:gson:2.10.1'
