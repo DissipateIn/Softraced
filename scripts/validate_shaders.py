@@ -33,7 +33,7 @@ def main() -> None:
     reservoir_source = (SHADERS / "softraced" / "sr_restir_gi.glsl").read_text(encoding="utf-8")
     settings_source = (SHADERS / "Settings.glsl").read_text(encoding="utf-8")
     atrous_source = (SHADERS / "program" / "Softraced_atrous.comp").read_text(encoding="utf-8")
-    if "#define SR_RESTIR_GI_MCAP 20" not in settings_source or "#define SR_SVGF_PASSES 3" not in settings_source:
+    if "#define SR_RESTIR_GI_MCAP 20" not in settings_source or "#define SR_RESTIR_GI_MAX_AGE 32" not in settings_source or "#define SR_SVGF_PASSES 3" not in settings_source:
         raise SystemExit("ReSTIR GI history cap and SVGF pass count must have documented shader-pack defaults")
     for option in ("SR_MOD_MAIN_HAND_SHADOW 1", "SR_MOD_OFF_HAND_SHADOW 1", "SR_MOD_GLINT_LIGHTING 1", "SR_MOD_GLINT_STRENGTH 4.0"):
         if f"#define {option}" not in settings_source:
@@ -75,6 +75,15 @@ def main() -> None:
         raise SystemExit("ReSTIR GI must not hard-clamp reservoir weights or area Jacobians")
     if "float storedW = W;" not in gi_source:
         raise SystemExit("ReSTIR GI M-cap must preserve the normalized reservoir weight")
+    if "float age;" not in reservoir_source or "0x40000000u" not in reservoir_source or "floatBitsToUint(b.w)" not in reservoir_source:
+        raise SystemExit("GI reservoir age must be packed losslessly in the existing 32-bit metadata channel")
+    if "t.age += 1.0;" not in gi_source or "n.age += 1.0;" not in gi_source or "SR_RESTIR_GI_MAX_AGE" not in gi_source:
+        raise SystemExit("GI temporal and reprojected spatial reservoirs must age and expire")
+    if "bool cameraCut =" not in gi_source or "if (!cameraCut && prevClip.w" not in gi_source:
+        raise SystemExit("GI temporal reuse must reset after camera cuts")
+    direct_pass = (SHADERS / "program" / "Softraced_restir_a.comp").read_text(encoding="utf-8")
+    if "bool cameraCut =" not in direct_pass or "if (!cameraCut && prevClip.w" not in direct_pass:
+        raise SystemExit("Direct ReSTIR temporal reuse must reset after camera cuts")
 
     buffers_source = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     if "srEye.w > 0.5" not in buffers_source:
