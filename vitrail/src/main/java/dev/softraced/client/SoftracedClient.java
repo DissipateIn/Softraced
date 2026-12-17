@@ -137,6 +137,7 @@ public final class SoftracedClient implements ClientModInitializer {
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
                 engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null), readConfigFile("softraced_lights.json"));
+                loadAllModels();
                 uploader.invalidate();
                 refreshPackOptions(true);
             } else if (++optsTimer % 40 == 0) refreshPackOptions(false);
@@ -243,9 +244,19 @@ public final class SoftracedClient implements ClientModInitializer {
             else Files.writeString(cfg, engine.config.toJson());
         } catch (IOException | RuntimeException e) { LOG.warn("Could not read softraced.json: {}", e.toString()); }
         engine.loadMaterials(readConfigFile("softraced_materials.json"));
-        for (var e : engine.config.blockModels.entrySet()) {
-            try { engine.setModel(e.getKey(), VoxFormat.read(Files.readAllBytes(configDir.resolve("softraced_models").resolve(e.getValue())))); }
-            catch (IOException | RuntimeException ex) { LOG.warn("Custom model {} -> {} failed: {}", e.getKey(), e.getValue(), ex.toString()); }
+        loadAllModels();
+    }
+
+    private void loadAllModels() {
+        engine.clearModels();
+        for (var entry : PackFiles.readVoxModels().entrySet()) {
+            try { engine.setModel(entry.getKey(), VoxFormat.read(entry.getValue())); }
+            catch (RuntimeException ex) { LOG.warn("Shader-pack model {} failed: {}", entry.getKey(), ex.toString()); }
+        }
+        Path models = configDir.resolve("softraced_models");
+        for (var entry : engine.config.blockModels.entrySet()) {
+            try { engine.setModel(entry.getKey(), VoxFormat.read(Files.readAllBytes(models.resolve(entry.getValue())))); }
+            catch (IOException | RuntimeException ex) { LOG.warn("Custom model {} -> {} failed: {}", entry.getKey(), entry.getValue(), ex.toString()); }
         }
     }
 
