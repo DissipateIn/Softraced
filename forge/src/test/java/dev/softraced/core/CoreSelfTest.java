@@ -92,6 +92,51 @@ public final class CoreSelfTest {
         tg.setKind(12, 5, 5, 1, VoxelGrid.OPAQUE);
         VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
         check(tr[0] == 0f, "opaque behind glass blocks light");
+
+        // ---- packed-buffer transmittance mirror vs CPU reference ----
+        PackedTracerMirror transMirror = new PackedTracerMirror(tg);
+        var packedPalette = GpuPacker.palette(pal);
+        float[] packedTr = new float[3];
+        VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
+        transMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 15.5f, 5.5f, 5.5f, packedTr);
+        check(Math.abs(tr[0] - packedTr[0]) < 1e-5 && Math.abs(tr[1] - packedTr[1]) < 1e-5
+                && Math.abs(tr[2] - packedTr[2]) < 1e-5, "packed transmittance preserves RGB glass tint");
+        VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
+        transMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 15.5f, 5.5f, 5.5f, packedTr);
+        check(tr[0] == 0f && packedTr[0] == 0f && packedTr[1] == 0f && packedTr[2] == 0f,
+                "packed transmittance blocks on opaque voxel");
+
+        // Partial geometry: a lower-half slab blocks a ray through its occupied sub-voxels but not above it.
+        VoxelGrid partialGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        int[] lowerHalf = new int[ShapeTable.MASK_UINTS];
+        for (int z = 0; z < 16; z++) for (int y = 0; y < 8; y++) for (int x = 0; x < 16; x++) {
+            int bit = (z * 16 + y) * 16 + x;
+            lowerHalf[bit >> 5] |= 1 << (bit & 31);
+        }
+        int slabId = partialGrid.shapes.register(5, lowerHalf);
+        partialGrid.setKind(10, 5, 5, slabId, VoxelGrid.PARTIAL);
+        PackedTracerMirror partialMirror = new PackedTracerMirror(partialGrid);
+        VoxelTracer.transmittance(partialGrid, pal.colorOpacity, 5.5, 5.25, 5.5, 15.5, 5.25, 5.5, tr);
+        partialMirror.transmittance(packedPalette, 5.5f, 5.25f, 5.5f, 15.5f, 5.25f, 5.5f, packedTr);
+        check(tr[0] == 0f && packedTr[0] == 0f, "packed transmittance blocks on intersected partial geometry");
+        VoxelTracer.transmittance(partialGrid, pal.colorOpacity, 5.5, 5.75, 5.5, 15.5, 5.75, 5.5, tr);
+        partialMirror.transmittance(packedPalette, 5.5f, 5.75f, 5.5f, 15.5f, 5.75f, 5.5f, packedTr);
+        check(tr[0] == 1f && packedTr[0] == 1f, "packed transmittance passes above partial geometry");
+
+        // Endpoint voxels are excluded, and a ray entering the allocated window from outside still sees blockers.
+        VoxelGrid endpointGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        endpointGrid.setKind(5, 5, 5, 1, VoxelGrid.OPAQUE);
+        endpointGrid.setKind(15, 5, 5, 1, VoxelGrid.OPAQUE);
+        PackedTracerMirror endpointMirror = new PackedTracerMirror(endpointGrid);
+        VoxelTracer.transmittance(endpointGrid, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
+        endpointMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 15.5f, 5.5f, 5.5f, packedTr);
+        check(tr[0] == 1f && packedTr[0] == 1f, "packed transmittance ignores source and destination voxels");
+        endpointGrid.setKind(2, 5, 5, 1, VoxelGrid.OPAQUE);
+        PackedTracerMirror outsideMirror = new PackedTracerMirror(endpointGrid);
+        VoxelTracer.transmittance(endpointGrid, pal.colorOpacity, -2.5, 5.5, 5.5, 5.5, 5.5, 5.5, tr);
+        outsideMirror.transmittance(packedPalette, -2.5f, 5.5f, 5.5f, 5.5f, 5.5f, 5.5f, packedTr);
+        check(tr[0] == 0f && packedTr[0] == 0f, "packed transmittance detects blockers after entering the voxel window");
+
         tg.setKind(12, 5, 5, 0, VoxelGrid.AIR); tg.setKind(10, 5, 5, 0, VoxelGrid.AIR);
         check(tg.usedBricks() == 0, "bricks freed when emptied");
 
