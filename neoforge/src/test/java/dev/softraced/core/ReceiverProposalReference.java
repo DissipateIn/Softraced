@@ -108,6 +108,59 @@ public final class ReceiverProposalReference {
         return lights;
     }
 
+
+    private record ProposalSample(int slot, double pdf) {}
+
+    /** Mirrors the GPU's one-pass mixture of uniform and proxy-weighted reservoir sampling. */
+    private static ProposalSample sampleStreaming(double[] proxy, boolean[] active,
+                                                   double uniformFloor, Random random) {
+        int activeCount = 0, uniformPick = -1, proxyPick = -1;
+        double uniformProxy = 0.0, selectedProxy = 0.0, proxySum = 0.0;
+        for (int i = 0; i < proxy.length; i++) {
+            if (!active[i]) continue;
+            activeCount++;
+            double w = Math.max(0.0, Double.isFinite(proxy[i]) ? proxy[i] : 0.0);
+            proxySum += w;
+            if (random.nextDouble() * activeCount < 1.0) {
+                uniformPick = i;
+                uniformProxy = w;
+            }
+            if (random.nextDouble() * proxySum < w) {
+                proxyPick = i;
+                selectedProxy = w;
+            }
+        }
+        if (activeCount == 0 || !(proxySum > 0.0)) return new ProposalSample(-1, 0.0);
+        int selected;
+        double selectedWeight;
+        if (random.nextDouble() < uniformFloor) {
+            selected = uniformPick;
+            selectedWeight = uniformProxy;
+        } else {
+            selected = proxyPick;
+            selectedWeight = selectedProxy;
+        }
+        return new ProposalSample(selected,
+                uniformFloor / activeCount + (1.0 - uniformFloor) * selectedWeight / proxySum);
+    }
+
+    private static double[] activeProposal(double[] proxy, boolean[] active, double uniformFloor) {
+        int activeCount = 0;
+        double total = 0.0;
+        for (int i = 0; i < proxy.length; i++) if (active[i]) {
+            activeCount++;
+            total += Math.max(0.0, Double.isFinite(proxy[i]) ? proxy[i] : 0.0);
+        }
+        double[] q = new double[proxy.length];
+        if (activeCount == 0) return q;
+        for (int i = 0; i < proxy.length; i++) if (active[i]) {
+            double p = Math.max(0.0, Double.isFinite(proxy[i]) ? proxy[i] : 0.0);
+            q[i] = uniformFloor / activeCount
+                    + (1.0 - uniformFloor) * (total > 0.0 ? p / total : 1.0 / activeCount);
+        }
+        return q;
+    }
+
     public static void main(String[] args) {
         double[] near = receiverContribution(new Light(0, 0, 2, 0.5, 1, 1, 1, 64), RECEIVER, NORMAL);
         double[] far = receiverContribution(new Light(0, 0, 4, 0.5, 1, 1, 1, 64), RECEIVER, NORMAL);
@@ -166,5 +219,38 @@ public final class ReceiverProposalReference {
         check(Math.abs(zero[0] - 1.0 / LIGHTS) < 1e-12
                         && Math.abs(zero[LIGHTS - 1] - 1.0 / LIGHTS) < 1e-12,
                 "zero receiver contribution falls back to a uniform proposal");
+
+        boolean[] active = new boolean[LIGHTS];
+        int activeCount = 0;
+        for (int i = 0; i < LIGHTS; i++) {
+            active[i] = i % 5 != 0 && i % 7 != 0; // exercise sparse slots and interior gaps
+            if (active[i]) activeCount++;
+        }
+        double[] sparseProposal = activeProposal(receiverProxy, active, UNIFORM_FLOOR);
+        double sparseSum = 0.0;
+        for (int i = 0; i < LIGHTS; i++) {
+            sparseSum += sparseProposal[i];
+            check(sparseProposal[i] == 0.0 || active[i],
+                    "sparse proposal never selects an unused light slot");
+        }
+        check(Math.abs(sparseSum - 1.0) < 1e-12 && activeCount > 0,
+                "sparse receiver proposal PDF normalizes over active slots only");
+
+        Random streamingRandom = new Random(0x5A17L);
+        int[] observed = new int[LIGHTS];
+        boolean exactSelectedPdf = true;
+        for (int trial = 0; trial < 200_000; trial++) {
+            ProposalSample sample = sampleStreaming(receiverProxy, active, UNIFORM_FLOOR, streamingRandom);
+            if (sample.slot < 0 || !active[sample.slot]) throw new AssertionError("streaming sampler selected an inactive slot");
+            observed[sample.slot]++;
+            exactSelectedPdf &= Math.abs(sample.pdf - sparseProposal[sample.slot]) < 1e-12;
+        }
+        check(exactSelectedPdf, "streaming GPU-style sampler returns the exact mixture PDF for every selected slot");
+        boolean frequenciesMatch = true;
+        for (int i = 0; i < LIGHTS; i++) {
+            double observedPdf = observed[i] / 200_000.0;
+            frequenciesMatch &= Math.abs(observedPdf - sparseProposal[i]) < 0.002;
+        }
+        check(frequenciesMatch, "one-pass streaming sampler frequencies match the sparse receiver proposal");
     }
 }

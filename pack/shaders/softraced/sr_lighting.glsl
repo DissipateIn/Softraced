@@ -70,6 +70,75 @@ int srSampleLight(out float pdf) {
     return pdf > 0.0 ? lo : -1;
 }
 
+
+// Receiver-aware proposal: one streaming pass computes the proxy sum and samples
+// the normalized proxy distribution via weighted reservoir sampling. A separate
+// Bernoulli mixture preserves the exact 10% uniform floor without a per-pixel CDF.
+float srReceiverLightProxy(int slot, vec3 pos, vec3 N, float handheldScale) {
+    SrLight l = srLights[slot];
+    if (l.colorIntensity.a <= 0.0) return 0.0;
+    vec3 dir; float dist;
+    vec3 e = srLightIrradiance(l, pos, dir, dist);
+    float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
+    vec3 contribution = e * max(dot(N, dir), 0.0) * hs;
+    float target = dot(contribution, vec3(0.2126, 0.7152, 0.0722));
+    if (isnan(target) || isinf(target) || !(target > 0.0)) target = 0.0;
+    target = min(target, 1.0e20);
+    // Deliberately compressed proxy, matching ReceiverProposalReference.
+    return sqrt(target) + 0.0001;
+}
+
+int srSampleReceiverLight(vec3 pos, vec3 N, float handheldScale, out float pdf) {
+    const float uniformFloor = 0.10;
+    int n = min(int(srHeader.y), SR_MAX_LIGHTS);
+    int activeCount = 0;
+    int uniformPick = -1;
+    int proxyPick = -1;
+    float uniformPickProxy = 0.0;
+    float selectedProxy = 0.0;
+    float proxySum = 0.0;
+
+    for (int i = 0; i < n; i++) {
+        if (srLights[i].colorIntensity.a <= 0.0) continue;
+        activeCount++;
+        float proxy = srReceiverLightProxy(i, pos, N, handheldScale);
+        proxySum += proxy;
+
+        // Reservoir sampling gives a uniform pick over active slots, including gaps.
+        if (srRand() * float(activeCount) < 1.0) {
+            uniformPick = i;
+            uniformPickProxy = proxy;
+        }
+        // Weighted reservoir sampling selects proxy_i / sum(proxy) in one pass.
+        if (srRand() * proxySum < proxy) {
+            proxyPick = i;
+            selectedProxy = proxy;
+        }
+    }
+
+    if (activeCount <= 0 || !(proxySum > 0.0)) {
+        pdf = 0.0;
+        return -1;
+    }
+
+    int selected;
+    float selectedWeight;
+    if (srRand() < uniformFloor) {
+        selected = uniformPick;
+        selectedWeight = uniformPickProxy;
+    } else {
+        selected = proxyPick;
+        selectedWeight = selectedProxy;
+    }
+    if (selected < 0) {
+        pdf = 0.0;
+        return -1;
+    }
+    pdf = uniformFloor / float(activeCount)
+        + (1.0 - uniformFloor) * selectedWeight / proxySum;
+    return pdf > 0.0 ? selected : -1;
+}
+
 // Direct light at a surface: pick `samples` lights proportional to their unshadowed contribution, trace shadow rays.
 // handheldScale scales lights flagged handheld (0 disables them).
 #ifndef SR_SIMPLE_MAX
