@@ -129,6 +129,20 @@ public final class CoreSelfTest {
                 && cornerMirrorHit[3] == -1 && cornerMirrorHit[4] == -1 && cornerMirrorHit[5] == -1,
                 "3D corner crossing hits diagonal opaque voxel with three-axis normal");
 
+        // A distinct Y crossing at long range must not be collapsed into the later X crossing.
+        // The old 1e-6 * distance tolerance merged these events and skipped voxel (105,106,5).
+        VoxelGrid nearTieGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        nearTieGrid.setKind(105, 106, 5, 1, VoxelGrid.OPAQUE);
+        PackedTracerMirror nearTieMirror = new PackedTracerMirror(nearTieGrid);
+        var nearTieHit = VoxelTracer.trace(nearTieGrid, 5.5, 5.5, 5.5, 1, 1.000001, 0, 101);
+        int[] nearTieMirrorHit = nearTieMirror.trace(5.5f, 5.5f, 5.5f, 1f, 1.000001f, 0f, 101f, boundaryT);
+        check(nearTieHit.hit && nearTieMirrorHit != null
+                && nearTieHit.x == 105 && nearTieHit.y == 106 && nearTieHit.z == 5
+                && nearTieHit.nx == 0 && nearTieHit.ny == -1
+                && nearTieMirrorHit[0] == 105 && nearTieMirrorHit[1] == 106
+                && nearTieMirrorHit[3] == 0 && nearTieMirrorHit[4] == -1,
+                "long-distance near-tie preserves the earlier Y-only voxel in CPU and packed mirror");
+
         // brute-force cross-check against dense sampling
         java.util.Random r = new java.util.Random(1);
         for (int i = 0; i < 300; i++) g.set(r.nextInt(64), r.nextInt(64), r.nextInt(64), 1, true);
