@@ -42,10 +42,20 @@ public final class FeatureSelfTest {
         int[] none = ShapeRaster.rasterize(List.of());
         check(ShapeRaster.isFull(full) && !ShapeRaster.isFull(slab) && ShapeRaster.isEmpty(none), "rasterize full / slab / empty");
         check(ShapeRaster.popcount(slab) == 2048, "slab fills half of 4096 sub-voxels");
+        VoxelGrid tinyGrid = new VoxelGrid(16, 8, 8, 1);
+        tinyGrid.setOrigin(0, 0, 0);
+        check(tinyGrid.setKind(0, 0, 0, 1, VoxelGrid.OPAQUE)
+                && !tinyGrid.setKind(8, 0, 0, 2, VoxelGrid.OPAQUE)
+                && tinyGrid.droppedBricks() == 1 && tinyGrid.usedBricks() == 1,
+            "voxel-brick pool exhaustion is counted and bounded");
         ShapeTable st = new ShapeTable();
         int s1 = st.register(3, slab), s2 = st.register(3, slab.clone()), s3 = st.register(4, slab);
         check(s1 == 1 && s2 == s1 && s3 == 2, "shape dedupe");
         check(st.bit(s1, 5, 7, 5) && !st.bit(s1, 5, 8, 5), "slab top is at y=8");
+        ShapeTable fullShapes = new ShapeTable();
+        for (int i = 0; i < ShapeTable.MAX_SHAPES; i++) fullShapes.register(i, slab);
+        check(fullShapes.count() == ShapeTable.MAX_SHAPES && fullShapes.droppedRegistrations() == 1,
+            "shape-table exhaustion is counted without writing beyond its fixed buffer");
         int[] plantMask = PlantVoxelizer.mask();
         check(PlantVoxelizer.supports("minecraft:short_grass") && PlantVoxelizer.supports("minecraft:poppy")
             && !PlantVoxelizer.supports("minecraft:oak_sapling") && ShapeRaster.popcount(plantMask) == 512,
@@ -179,6 +189,13 @@ public final class FeatureSelfTest {
         var deterministic = LightSelector.select(List.of(tiedHighKey, tiedLowKey), onePerChunk, 0, 70, 0);
         check(deterministic.size() == 1 && deterministic.get(0).key() == tiedLowKey.key(),
             "equal-contribution lights have deterministic key ordering");
+        var withInvalid = new ArrayList<>(many);
+        withInvalid.add(new SceneState.LightRec(9999, 1, 70, 1, 1f, 1, 1, 1, 0f, false, true));
+        var lightStats = LightSelector.selectDetailed(withInvalid, c20, 8, 70, 8);
+        check(lightStats.candidates() == 106 && lightStats.selected().size() == 25
+                && lightStats.perChunkDropped() == 81 && lightStats.globalDropped() == 0
+                && lightStats.invalidCandidates() == 1,
+            "light capacity diagnostics distinguish per-chunk drops and invalid candidates");
 
         // ---- stable slots ----
         SceneState sc = new SceneState();
@@ -515,6 +532,14 @@ public final class FeatureSelfTest {
         boolean blueLight = false;
         for (var sl : efl.scene.slots) if (sl != null && sl.b() > sl.r() * 2) blueLight = true;
         check(blueLight, "modded emitter without definition still lights the scene in its own colour");
+        SrEngine diagnosticsEngine = new SrEngine();
+        SrEngine.CapacityDiagnostics capacity = diagnosticsEngine.capacityDiagnostics();
+        check(capacity.lightSlotCapacity() == SrLayout.MAX_LIGHTS
+                && capacity.paletteCapacity() == SrLayout.MAX_PALETTE - 1
+                && capacity.shapeCapacity() == ShapeTable.MAX_SHAPES - 1
+                && capacity.brickCapacity() == SrLayout.MAX_SLOTS
+                && capacity.lightSlotsUsed() == 0 && capacity.droppedBricks() == 0,
+            "engine exposes a consistent snapshot of GPU resource capacities");
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         if (fails > 0) System.exit(1);
     }
