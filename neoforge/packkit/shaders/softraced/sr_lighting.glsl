@@ -251,7 +251,8 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 			vec3 e = srLightIrradiance(l, P, dir, dist) * max(dot(N, dir), 0.0);
 			// RIS estimate: f(sel) * sum(pHat) / (candidateCount * pHat(sel)); pHat = target / proposalPdf.
 			float w = sumP / (float(cand) * selP);
-			vec3 blockVis = srLightCastsShadow(sel, l) ? srTransmittance(P, l.posRadius.xyz) : vec3(1.0);\n\t\t\trad += albedo * e * blockVis * w * lightScale;
+			vec3 blockVis = srLightCastsShadow(sel, l) ? srTransmittance(P, l.posRadius.xyz) : vec3(1.0);
+			rad += albedo * e * blockVis * w * lightScale;
 		}
 	}
 	#endif
