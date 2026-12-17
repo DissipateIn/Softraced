@@ -48,6 +48,16 @@ public final class FeatureSelfTest {
                 && !tinyGrid.setKind(8, 0, 0, 2, VoxelGrid.OPAQUE)
                 && tinyGrid.droppedBricks() == 1 && tinyGrid.usedBricks() == 1,
             "voxel-brick pool exhaustion is counted and bounded");
+        VoxelGrid denseGrid = new VoxelGrid(64, 64, 64, 32);
+        denseGrid.setOrigin(0, 0, 0);
+        int denseAccepted = 0, denseRejected = 0;
+        for (int bz = 0; bz < 8; bz++) for (int by = 0; by < 8; by++) for (int bx = 0; bx < 8; bx++) {
+            if (denseGrid.setKind(bx * 8, by * 8, bz * 8, 1, VoxelGrid.OPAQUE)) denseAccepted++;
+            else denseRejected++;
+        }
+        check(denseAccepted == 32 && denseRejected == 480 && denseGrid.usedBricks() == 32
+                && denseGrid.droppedBricks() == 480,
+            "dense voxel-window stress respects the fixed brick-pool capacity");
         ShapeTable st = new ShapeTable();
         int s1 = st.register(3, slab), s2 = st.register(3, slab.clone()), s3 = st.register(4, slab);
         check(s1 == 1 && s2 == s1 && s3 == 2, "shape dedupe");
@@ -202,6 +212,19 @@ public final class FeatureSelfTest {
         var globalStats = LightSelector.selectDetailed(acrossChunks, globalCap, 0, 70, 0);
         check(globalStats.selected().size() == 5 && globalStats.perChunkDropped() == 0 && globalStats.globalDropped() == 5,
             "global light cap drops are counted separately from per-chunk truncation");
+        List<SceneState.LightRec> denseLights = new ArrayList<>();
+        for (int chunk = 0; chunk < 6; chunk++) for (int i = 0; i < 100; i++) {
+            denseLights.add(new SceneState.LightRec(4000 + chunk * 100 + i,
+                    chunk * 16 + (i % 10), 70, 1 + (i / 10), 0.5f, 1, 0.9f, 0.8f, 100f, false, true));
+        }
+        SrConfig denseCap = new SrConfig(); denseCap.maxLightsPerChunk = 100; denseCap.maxLights = 510; denseCap.perfMode = SrConfig.PERF_OFF;
+        var denseSelectionA = LightSelector.selectDetailed(denseLights, denseCap, 48, 70, 5);
+        var denseSelectionB = LightSelector.selectDetailed(denseLights, denseCap, 48, 70, 5);
+        check(denseSelectionA.candidates() == 600 && denseSelectionA.selected().size() == 510
+                && denseSelectionA.perChunkDropped() == 0 && denseSelectionA.globalDropped() == 90
+                && denseSelectionA.selected().stream().map(SceneState.LightRec::key).toList()
+                    .equals(denseSelectionB.selected().stream().map(SceneState.LightRec::key).toList()),
+            "dense 600-light scene remains capped and selects deterministically");
 
         // ---- stable slots ----
         SceneState sc = new SceneState();
