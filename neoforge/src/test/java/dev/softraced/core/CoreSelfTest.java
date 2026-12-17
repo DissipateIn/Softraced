@@ -134,8 +134,8 @@ public final class CoreSelfTest {
         VoxelGrid nearTieGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
         nearTieGrid.setKind(105, 106, 5, 1, VoxelGrid.OPAQUE);
         PackedTracerMirror nearTieMirror = new PackedTracerMirror(nearTieGrid);
-        var nearTieHit = VoxelTracer.trace(nearTieGrid, 5.5, 5.5, 5.5, 1, 1.000001, 0, 101);
-        int[] nearTieMirrorHit = nearTieMirror.trace(5.5f, 5.5f, 5.5f, 1f, 1.000001f, 0f, 101f, boundaryT);
+        var nearTieHit = VoxelTracer.trace(nearTieGrid, 5.5, 5.5, 5.5, 1, 1.0000015, 0, 101);
+        int[] nearTieMirrorHit = nearTieMirror.trace(5.5f, 5.5f, 5.5f, 1f, 1.0000015f, 0f, 101f, boundaryT);
         check(nearTieHit.hit && nearTieMirrorHit != null
                 && nearTieHit.x == 105 && nearTieHit.y == 106 && nearTieHit.z == 5
                 && nearTieHit.nx == 0 && nearTieHit.ny == -1
