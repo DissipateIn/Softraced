@@ -12,7 +12,7 @@ public final class RestirReference {
         return (int) a[3] == (int) b[3] && delta <= 0.08;
     }
     static double target(double[] contrib, int s) { return s < 0 ? 0 : contrib[s]; }
-    static void update(Res r, int slot, double w, double mAdd) { r.wSum += w; r.M += mAdd; if (w > 0 && rnd.nextDouble() * r.wSum < w) r.y = slot; }
+    static boolean update(Res r, int slot, double w, double mAdd) { r.wSum += w; r.M += mAdd; if (w > 0 && rnd.nextDouble() * r.wSum < w) { r.y = slot; return true; } return false; }
     static Res initial(double[] c, int cands) {
         Res r = new Res(); int n = c.length;
         for (int i = 0; i < cands; i++) { int s = Math.min((int) (rnd.nextDouble() * n), n - 1); update(r, s, target(c, s) * n, 1); }
@@ -22,10 +22,7 @@ public final class RestirReference {
     static boolean merge(Res r, Res o, double[] c, double mCap, int maxAge) {
         if (o.y < 0 || o.M <= 0 || o.age > maxAge) return false;
         double m = Math.min(o.M, mCap);
-        int previousPick = r.y;
-        double previousWeight = r.wSum;
-        update(r, o.y, target(c, o.y) * o.W * m, m);
-        boolean selected = r.y == o.y && (previousPick != o.y || r.wSum > previousWeight);
+        boolean selected = update(r, o.y, target(c, o.y) * o.W * m, m);
         if (selected) r.age = o.age;
         return selected;
     }
@@ -80,17 +77,28 @@ public final class RestirReference {
         boolean depthDisocclusion = !historySurfaceMatches(10.0, 10.21, 0.90, true);
         boolean normalDisocclusion = !historySurfaceMatches(10.0, 10.0, 0.84, true);
         boolean materialDisocclusion = !historySurfaceMatches(10.0, 10.0, 0.95, false);
+        Res mergeTarget = new Res();
+        Res mergeSource = new Res(); mergeSource.y = 2; mergeSource.M = 1; mergeSource.W = 1.0; mergeSource.age = 31;
+        boolean selectedAgeCopied = merge(mergeTarget, mergeSource, new double[]{0.2, 0.4, 0.6}, 12, 32)
+                && mergeTarget.age == 31;
+        mergeSource.age = 33;
+        boolean expiredSpatialRejected = !merge(mergeTarget, mergeSource, new double[]{0.2, 0.4, 0.6}, 12, 32);
+        mergeSource.age = 32;
+        boolean maxAgeSpatialAccepted = merge(mergeTarget, mergeSource, new double[]{0.2, 0.4, 0.6}, 12, 32);
         boolean radiusBoundary = withinSpatialRadius(12.0, -12.0, 12.0)
                 && !withinSpatialRadius(12.01, 0.0, 12.0)
                 && withinSpatialRadius(32.0, -32.0, 32.0)
                 && !withinSpatialRadius(32.01, 0.0, 32.0);
         boolean[] temporalChecks = {age31Accepted, age32Rejected, saturatedAgeRejected,
-                cutRejected, outOfBoundsRejected, invalidSurfaceRejected, depthValid,
+                cutRejected, outOfBoundsRejected, invalidSurfaceRejected, selectedAgeCopied,
+                expiredSpatialRejected, maxAgeSpatialAccepted, depthValid,
                 depthDisocclusion, normalDisocclusion, materialDisocclusion, radiusBoundary};
         String[] temporalLabels = {"age 31 is reusable and advances to 32",
                 "age 32 is expired for temporal reuse", "saturated age 63 is rejected",
                 "camera cuts invalidate temporal history", "out-of-bounds reprojection is rejected",
-                "invalid surface history is rejected", "depth within the disocclusion tolerance is accepted",
+                "invalid surface history is rejected", "selected spatial reservoir inherits its source age",
+                "spatial reuse rejects reservoirs older than the configured maximum",
+                "spatial reuse accepts a reservoir at the inclusive maximum age", "depth within the disocclusion tolerance is accepted",
                 "depth discontinuity rejects history", "normal discontinuity rejects history",
                 "material discontinuity rejects history", "spatial and disocclusion radius boundaries are enforced"};
         for (int i = 0; i < temporalChecks.length; i++) {
