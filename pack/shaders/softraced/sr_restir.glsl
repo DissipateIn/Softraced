@@ -71,20 +71,34 @@ bool srResUpdate(inout SrReservoir r, int slot, float w, float mAdd) {
 	return false;
 }
 
-// initial candidates: uniform over the used slots (pdf = 1/n)
+// initial candidates: first candidate uses a receiver-aware PDF; remaining candidates retain the scene-wide proposal
+#ifndef SR_RESTIR_RECEIVER_CANDIDATE
+    #define SR_RESTIR_RECEIVER_CANDIDATE 1
+#endif
 SrReservoir srResInitial(vec3 pos, vec3 N, int candidates, float handheldScale) {
-	SrReservoir r = srResEmpty();
-	int n = min(int(srHeader.y), SR_MAX_LIGHTS);
-	if (n <= 0) return r;
-	for (int i = 0; i < candidates; i++) {
-		float proposalPdf;
-		int s = srSampleLight(proposalPdf);
-		if (s < 0 || proposalPdf <= 0.0) continue;
-		srResUpdate(r, s, srTarget(s, pos, N, handheldScale) / proposalPdf, 1.0);
-	}
-	float t = srTarget(int(r.y), pos, N, handheldScale);
-	r.W = t > 0.0 ? r.wSum / (max(r.M, 1.0) * t) : 0.0;
-	return r;
+    SrReservoir r = srResEmpty();
+    int n = min(int(srHeader.y), SR_MAX_LIGHTS);
+    if (n <= 0) return r;
+    for (int i = 0; i < candidates; i++) {
+        float proposalPdf;
+        int s;
+        #if SR_RESTIR_RECEIVER_CANDIDATE
+            if (i == 0) {
+                s = srSampleReceiverLight(pos, N, handheldScale, proposalPdf);
+                // Degenerate/empty receiver proposal safely falls back to the scene-wide CDF.
+                if (s < 0 || proposalPdf <= 0.0) s = srSampleLight(proposalPdf);
+            } else {
+                s = srSampleLight(proposalPdf);
+            }
+        #else
+            s = srSampleLight(proposalPdf);
+        #endif
+        if (s < 0 || proposalPdf <= 0.0) continue;
+        srResUpdate(r, s, srTarget(s, pos, N, handheldScale) / proposalPdf, 1.0);
+    }
+    float t = srTarget(int(r.y), pos, N, handheldScale);
+    r.W = t > 0.0 ? r.wSum / (max(r.M, 1.0) * t) : 0.0;
+    return r;
 }
 
 // merge reservoir `o` (built at another pixel / last frame) into `r`, re-evaluating its sample at the current pixel
