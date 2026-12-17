@@ -148,7 +148,10 @@ public final class RestirGiReference {
         for (GiCandidate candidate : candidates) {
             double m = Math.min(candidate.M, mCap);
             totalM += m;
-            double scale = candidate.W * m * candidate.J / Math.max(candidate.target, 1e-12);
+            // The selection probability contributes target / weightSum, which cancels
+            // the selected estimator's weightSum / (totalM * target) factor.
+            // The expectation therefore contains W * m * J * contribution.
+            double scale = candidate.W * m * candidate.J;
             for (int channel = 0; channel < 3; channel++) {
                 expected[channel] += scale * candidate.contribution[channel];
             }
