@@ -227,6 +227,12 @@ public final class SrEngine {
         long scanStarted = System.nanoTime();
         while (scanned < scanBudget && visited < cols
                 && (scanned == 0 || System.nanoTime() - scanStarted < config.scanBudgetNanos())) {                    // out-of-area columns do not use up the scan budget
+            // Preserve the rolling cursor under backpressure. Synchronous callers drain bounded
+            // batches immediately; asynchronous callers stop here and resume after the worker drains.
+            if (pendingSnapshots.size() >= MAX_PENDING_SNAPSHOTS) {
+                if (asyncSnapshotProcessing) break;
+                processPendingSnapshots();
+            }
             visited++;
             int col = scanCursor++ % cols;
             int cx = ox + (col % wcols) * 8, cz = oz + (col / wcols) * 8;
@@ -238,7 +244,6 @@ public final class SrEngine {
                 }
                 continue;
             }
-            if (pendingSnapshots.size() >= MAX_PENDING_SNAPSHOTS) continue;
             int top = Math.min(grid.originY() + SrLayout.WINDOW_Y, world.maxYExclusive());
             ColumnSnapshot snapshot = ColumnSnapshot.capture(world, cx, cz, grid.originY(), top,
                     snapshotDescriptions, snapshotGeneration);
