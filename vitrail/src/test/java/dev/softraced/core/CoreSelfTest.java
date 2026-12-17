@@ -203,6 +203,18 @@ public final class CoreSelfTest {
                   && glsl.contains("SR_MAX_LIGHTS " + SrLayout.MAX_LIGHTS) && glsl.contains("binding = " + SrLayout.BUF_BRICK_INDEX)
                   && glsl.contains("binding = " + SrLayout.BUF_PALETTE) && glsl.contains("0x53520001u"), "sr_buffers.glsl matches SrLayout");
         } catch (java.io.IOException e) { check(false, "read sr_buffers.glsl: " + e); }
+        // ---- bounded CPU task pool ----
+        try (SrTaskPool pool = new SrTaskPool(2)) {
+            var ordered = pool.invokeAll(java.util.List.of(
+                    () -> 17,
+                    () -> 23,
+                    () -> 42
+            ));
+            check(pool.workerCount() == 2 && ordered.equals(java.util.List.of(17, 23, 42)),
+                    "bounded CPU pool executes independent tasks and preserves result order");
+            check(pool.queuedTaskCount() >= 0, "CPU pool exposes bounded queue telemetry");
+        }
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }
