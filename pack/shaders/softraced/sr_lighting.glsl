@@ -239,12 +239,11 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 	return rad;
 }
 
-// Directions below the geometric surface (possible when sampling around a normal-mapped normal) are mirrored above it.
+// Sample the geometric hemisphere with a known cosine PDF. Mirroring directions
+// from a shading-normal hemisphere folds probability mass across the horizon and
+// invalidates the assumed pi / cos proposal weight.
 vec3 srGIDir(vec3 N, vec3 Ng) {
-	vec3 dir = srCosineHemisphere(N);
-	float d = dot(dir, Ng);
-	if (d < 0.02) dir = normalize(dir - (d - 0.02) * Ng);
-	return dir;
+	return srCosineHemisphere(Ng);
 }
 
 // GI sample for ReSTIR GI: one cosine-weighted path segment, returns the hit point and the outgoing radiance there.
