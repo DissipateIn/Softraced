@@ -11,6 +11,7 @@ import java.util.List;
  */
 public final class ColumnSnapshot implements WorldView {
     private static final int WIDTH = 9;
+    private static final BlockData AIR_DATA = BlockData.airBlock();
     private final int blockX, blockZ, originY, minY, maxYExclusive;
     private final int captureOriginY;
     private final long generation;
@@ -101,7 +102,7 @@ public final class ColumnSnapshot implements WorldView {
 
     @Override public BlockData describe(Object state) {
         if (!(state instanceof StateToken token) || token.id < 0 || token.id >= states.length)
-            return BlockData.airBlock();
+            return AIR_DATA;
         return states[token.id];
     }
 
