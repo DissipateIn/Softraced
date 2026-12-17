@@ -5,6 +5,7 @@ import dev.softraced.core.GpuPassProfiler;
 import dev.softraced.mixin.IrisProgramNameMixin263;
 import net.irisshaders.iris.pipeline.programs.ComputeProgram;
 import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL33C;
 import org.lwjgl.opengl.GLCapabilities;
@@ -78,8 +79,13 @@ public final class IrisOpenGlGpuProfiler263 {
                 return false;
             }
             GLCapabilities caps = GL.getCapabilities();
-            if (!(caps.OpenGL33 || caps.GL_ARB_timer_query)) {
-                disable(new IllegalStateException("OpenGL timer queries are unavailable"));
+            String version = GL11C.glGetString(GL11C.GL_VERSION);
+            String renderer = GL11C.glGetString(GL11C.GL_RENDERER);
+            String vendor = GL11C.glGetString(GL11C.GL_VENDOR);
+            if (!GraphicsBackendSupport.supportsDesktopTimerQueries(
+                    version, renderer, vendor, backend, caps.OpenGL33, caps.GL_ARB_timer_query)) {
+                disable(new IllegalStateException("Desktop OpenGL timestamp queries are unavailable or the renderer is GLES-backed"
+                        + GraphicsBackendSupport.describe(version, renderer, vendor, backend)));
                 return false;
             }
             return true;
@@ -120,6 +126,13 @@ public final class IrisOpenGlGpuProfiler263 {
     private static void ensureQueries(Entry entry) {
         if (entry.beginQuery == 0) entry.beginQuery = GL15C.glGenQueries();
         if (entry.endQuery == 0) entry.endQuery = GL15C.glGenQueries();
+        if (entry.beginQuery == 0 || entry.endQuery == 0) {
+            if (entry.beginQuery != 0) GL15C.glDeleteQueries(entry.beginQuery);
+            if (entry.endQuery != 0) GL15C.glDeleteQueries(entry.endQuery);
+            entry.beginQuery = 0;
+            entry.endQuery = 0;
+            throw new IllegalStateException("OpenGL timestamp query allocation returned id 0");
+        }
     }
 
     private static void pollCompleted() {

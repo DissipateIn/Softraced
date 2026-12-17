@@ -8,6 +8,12 @@ features or adding larger performance changes.
 
 **Status: in progress**
 
+- [x] Keep installation and game-directory discovery launcher-independent; do not hard-code a specific launcher's instance layout.
+- [x] Add shared GLES/translation-layer detection to the Fabric 1.21.11 and 26.3 OpenGL timestamp adapters. MobileGL/MobileGlues/ANGLE contexts disable desktop timestamp queries without interrupting shader dispatch.
+- [ ] Audit all loader integrations for graphics capability assumptions and ensure unsupported optional profiling paths fail open.
+- [ ] Validate the actual shader pipeline on MobileGL and MobileGlues; CI and string-based capability tests do not establish rendering compatibility.
+- [ ] Build a launcher/runtime test matrix covering supported Minecraft versions, loaders, Iris/Oculus/Vitrail, desktop OpenGL, MobileGL, and MobileGlues.
+
 - [x] Add and verify Minecraft 1.21.11 support. The Fabric foundation profile
   compiles to Java 21 bytecode and is verified in CI using the Java 25 Loom
   build runtime.

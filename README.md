@@ -60,6 +60,26 @@ scaling, and standalone Softraced rendering improvements.
 
 Runtime integration also depends on the matching shader pipeline. Forge uses Oculus/Iris integration where available, NeoForge requires an Iris-compatible setup, Fabric 26.3 requires Iris, and the Fabric 26.2 build requires [Vitrail Shaders](https://github.com/avpbynf/Vitrail-Shaders) 0.13+ (and Sodium 0.9.x, which Vitrail needs).
 
+## Launcher and mobile-renderer compatibility
+
+Softraced does not depend on a particular Minecraft Java launcher. Use a
+launcher that starts the supported Minecraft version and loader with the
+required shader pipeline; install the matching Softraced JAR in that instance's
+game directory. Launcher branding is not a compatibility boundary.
+
+Android launchers using MobileGL/MobileGlues are renderer-dependent and remain
+experimental. The mod detects GLES-backed translation layers independently of
+the reported desktop OpenGL version. Desktop-only GPU timestamp profiling is
+disabled on those contexts; this does not disable rendering or replace GPU
+measurements with CPU timings. Actual shader-pack support still depends on the
+renderer correctly implementing the compute-shader, shader-storage-buffer,
+image-load/store, synchronization, and GLSL features required by the active
+shader pipeline. A successful JAR build is not proof of mobile runtime support.
+
+For a useful compatibility report, include the launcher and version, Minecraft
+version, loader, shader pipeline and version, renderer name/version, GPU/driver,
+Softraced JAR and shader-pack ZIP versions, and a fresh `latest.log`.
+
 ## Installation
 
 1. Use the JAR for the loader and Minecraft version you are testing.

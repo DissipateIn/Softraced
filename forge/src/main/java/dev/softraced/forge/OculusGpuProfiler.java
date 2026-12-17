@@ -94,10 +94,12 @@ public final class OculusGpuProfiler {
         // is not part of core OpenGL ES 3.2, so do not issue desktop timer queries
         // against that context.
         String version = GL11C.glGetString(GL11C.GL_VERSION);
+        String renderer = GL11C.glGetString(GL11C.GL_RENDERER);
+        String vendor = GL11C.glGetString(GL11C.GL_VENDOR);
         var capabilities = GL.getCapabilities();
-        if (!supportsDesktopTimerQueries(version, capabilities.OpenGL33, capabilities.GL_ARB_timer_query)) {
+        if (!supportsDesktopTimerQueries(version, renderer, vendor, capabilities.OpenGL33, capabilities.GL_ARB_timer_query)) {
             throw new UnsupportedOperationException(
-                    "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query; active context: " + version);
+                    "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query; active context: version=" + version + ", renderer=" + renderer + ", vendor=" + vendor);
         }
         for (int i = 0; i < SLOTS.length; i++) {
             Slot slot = new Slot();
@@ -109,11 +111,19 @@ public final class OculusGpuProfiler {
         initialized = true;
     }
 
-    static boolean supportsDesktopTimerQueries(String version, boolean openGl33, boolean arbTimerQuery) {
-        if (version == null) return false;
-        String normalized = version.toUpperCase(Locale.ROOT);
-        boolean openGlEsContext = normalized.contains("OPENGL ES") || normalized.contains("GLES");
-        return !openGlEsContext && (openGl33 || arbTimerQuery);
+    static boolean supportsDesktopTimerQueries(String version, String renderer, String vendor,
+                                               boolean openGl33, boolean arbTimerQuery) {
+        if (version == null || version.isBlank()) return false;
+        if (isGlesTranslation(version) || isGlesTranslation(renderer) || isGlesTranslation(vendor)) return false;
+        return openGl33 || arbTimerQuery;
+    }
+
+    private static boolean isGlesTranslation(String value) {
+        if (value == null || value.isBlank()) return false;
+        String normalized = value.toUpperCase(Locale.ROOT);
+        return normalized.contains("OPENGL ES") || normalized.contains("GLES")
+                || normalized.contains("ANGLE") || normalized.contains("MOBILEGL")
+                || normalized.contains("MOBILE GL");
     }
 
     private static void pollCompleted() {
