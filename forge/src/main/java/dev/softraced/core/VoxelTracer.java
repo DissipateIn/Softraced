@@ -143,25 +143,38 @@ public final class VoxelTracer {
         int[] n = {0, 0, 0};
         boolean translucentSeen = false;
         while (t <= len) {
+            double nextT = Math.min(tmx, Math.min(tmy, tmz));
             boolean ends = (x == sx0 && y == sy0 && z == sz0) || (x == tx && y == ty && z == tz);
-            if (!ends) {
-                int k = g.kindAt(x, y, z);
+            int k = g.kindAt(x, y, z);
+            int id = g.blockId(x, y, z) & 0xFFF;
+            boolean water = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
+            if (water) {
+                // Water is a continuous participating medium: include partial source/destination
+                // cells and integrate absorption over the actual ray segment inside each voxel.
+                if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
+                double segmentLength = Math.max(0.0, Math.min(len, nextT) - t);
+                if (segmentLength > 0.0) for (int c = 0; c < 3; c++) {
+                    float sigma = palette[id * 4 + c];
+                    if (Float.isFinite(sigma) && sigma > 0f)
+                        out[c] *= (float) Math.exp(-sigma * segmentLength);
+                }
+                translucentSeen = true;
+            } else if (!ends) {
                 if (k == VoxelGrid.OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                 if (k == VoxelGrid.PARTIAL) {
-                    double th = partialHit(g.shapes, g.blockId(x, y, z), ax, ay, az, dx, dy, dz, x, y, z, t, Math.min(Math.min(tmx, tmy), tmz), n);
+                    double th = partialHit(g.shapes, g.blockId(x, y, z), ax, ay, az, dx, dy, dz, x, y, z, t, nextT, n);
                     if (th >= 0 && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
                 }
                 if (k == VoxelGrid.TRANSLUCENT) {
                     if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                     if (mode != TRANSPARENCY_PER_BLOCK || !translucentSeen) {
-                        int id = g.blockId(x, y, z) & 0xFFF;
                         float a = palette[id * 4 + 3];
-                        for (int c = 0; c < 3; c++) out[c] *= (1f - a) + palette[id * 4 + c] * a;
+                        for (int channel = 0; channel < 3; channel++)
+                            out[channel] *= (1f - a) + palette[id * 4 + channel] * a;
                         translucentSeen = true;
                     }
                 }
             }
-            double nextT = Math.min(tmx, Math.min(tmy, tmz));
             double tieEpsilon = 1e-6 * Math.max(1.0, Math.abs(nextT));
             boolean crossX = tmx <= nextT + tieEpsilon;
             boolean crossY = tmy <= nextT + tieEpsilon;
