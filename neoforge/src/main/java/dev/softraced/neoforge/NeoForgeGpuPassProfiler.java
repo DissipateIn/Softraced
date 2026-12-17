@@ -103,7 +103,7 @@ public final class NeoForgeGpuPassProfiler {
         var capabilities = GL.getCapabilities();
         if (!supportsDesktopTimerQueries(version, renderer, vendor, capabilities.OpenGL33, capabilities.GL_ARB_timer_query)) {
             throw new UnsupportedOperationException(
-                    "Desktop OpenGL 3.3 or ARB_timer_query is required; active context: " + version);
+                    "Desktop OpenGL 3.3 or ARB_timer_query is required; active context: version=" + version + ", renderer=" + renderer + ", vendor=" + vendor);
         }
 
         int created = 0;
