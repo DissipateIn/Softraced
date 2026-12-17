@@ -5,8 +5,9 @@ package dev.softraced.core;
  * The screen classes (Forge / Fabric) only create one button per entry and call {@link #cycle}/{@link #label}.
  */
 public final class SettingsModel {
-    public static final int PERF = 0, TRACE = 1, LIGHTS_PER_CHUNK = 2, HANDHELD = 3, SCAN = 4, WIDE = 5, TINT = 6, TEXTURES = 7, MULTI = 8, COUNT = 8; // Multi-thread toggle stays hidden until world snapshots are thread-safe.
+    public static final int PERF = 0, TRACE = 1, LIGHTS_PER_CHUNK = 2, HANDHELD = 3, SCAN = 4, WIDE = 5, TINT = 6, TEXTURES = 7, MAX_LIGHTS = 8, MULTI = 9, COUNT = 9; // Multi-thread toggle stays hidden until world snapshots are thread-safe.
     private static final int[] LIGHT_STEPS = {5, 10, 20, 40, 60, 100};
+    private static final int[] GLOBAL_LIGHT_STEPS = {32, 64, 128, 256, 384, 510};
     private static final int[] TRACE_STEPS = {16, 32, 48, 64, 96, 128, 192, 256};
     private static final int[] SCAN_STEPS = {6, 12, 24, 48, 96};
 
@@ -36,6 +37,7 @@ public final class SettingsModel {
             case PERF -> edited.perfMode = (edited.perfMode + 1) % 3;
             case TRACE -> { int cap = traceCap(), cur = Math.min(edited.traceRadius, cap), n = next(TRACE_STEPS, cur); edited.traceRadius = n > cap ? TRACE_STEPS[0] : n; }
             case LIGHTS_PER_CHUNK -> edited.maxLightsPerChunk = next(LIGHT_STEPS, edited.maxLightsPerChunk);
+            case MAX_LIGHTS -> edited.maxLights = next(GLOBAL_LIGHT_STEPS, edited.maxLights);
             case HANDHELD -> edited.handheldLights = !edited.handheldLights;
             case SCAN -> edited.scanColumnsPerTick = next(SCAN_STEPS, edited.scanColumnsPerTick);
             case WIDE -> edited.wideWindow = !edited.wideWindow;
@@ -57,6 +59,7 @@ public final class SettingsModel {
             case PERF -> "Performance mode: " + SrConfig.PERF_NAMES[edited.perfMode];
             case TRACE -> "Lighting trace area: " + Math.min(edited.traceRadius, traceCap()) + " blocks" + (Math.min(edited.traceRadius, traceCap()) == traceCap() ? " (max)" : "");
             case LIGHTS_PER_CHUNK -> "Lights per chunk: " + edited.maxLightsPerChunk;
+            case MAX_LIGHTS -> "Global light limit: " + edited.maxLights;
             case HANDHELD -> "Handheld lights: " + (edited.handheldLights ? "ON" : "OFF");
             case SCAN -> "Block update speed: " + edited.scanColumnsPerTick;
             case TINT -> "Grass/leaf tint: " + (edited.tintFoliage ? "ON" : "OFF");
@@ -76,6 +79,7 @@ public final class SettingsModel {
             case PERF -> "Less CPU/GPU-upload work per tick: fewer rescans, fewer lights, rarer uploads. Lower stutter and latency, changes appear later.";
             case TRACE -> "Radius around you where lighting is traced, independent of render distance. Smaller = less CPU and quicker block updates; blocks/lights beyond it are not traced. More than 128 needs Wide window.";
             case LIGHTS_PER_CHUNK -> "Traced lights kept per 16x16 chunk (higher = more light sources, slower).";
+            case MAX_LIGHTS -> "Maximum block lights uploaded per frame. Two slots remain reserved for main-hand and offhand lights; higher limits increase GPU work and buffer use.";
             case HANDHELD -> "Light from torches/lanterns held in your hands.";
             case SCAN -> "Brick columns rescanned per tick. Higher = block changes show sooner.";
             case MULTI -> "Disabled until Softraced can provide immutable world snapshots; Minecraft world and texture APIs must remain on the client thread.";
