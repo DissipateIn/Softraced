@@ -89,14 +89,14 @@ def validate_shader_integration_contract() -> None:
         "LIGHT_VEC4": 3, "MAX_PALETTE": 4096,
     }
     for name, expected in java_constants.items():
-        match = re.search(r"public static final int " + name + r"\\s*=\\s*(\\d+)", layout)
+        match = re.search(r"public static final int " + name + r"\s*=\s*(\d+)", layout)
         if match is None or int(match.group(1)) != expected:
             raise SystemExit(f"SrLayout.{name} does not match shader integration ABI value {expected}")
     if "0x5352_0001" not in layout:
         raise SystemExit("Java SrLayout scene magic does not match shader integration ABI v1")
     shader_properties = (SHADERS / "shaders.properties").read_text(encoding="utf-8")
     for buffer_name, index in abi["ssboBindings"].items():
-        declared = re.findall(r"^bufferObject\\." + str(index) + r"\\s*=\\s*(\\d+)\\s*$", shader_properties, re.MULTILINE)
+        declared = re.findall(r"^bufferObject\." + str(index) + r"\s*=\s*(\d+)\s*$", shader_properties, re.MULTILINE)
         expected_sizes = {
             profile["bufferBytes"][buffer_name]
             for profile in abi["profiles"].values()
