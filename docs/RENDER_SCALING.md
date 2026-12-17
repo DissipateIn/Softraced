@@ -26,10 +26,24 @@ On renderers that do not expose a working resolution multiplier or do not correc
 
 ## Multithreading status
 
-The merged CPU pipeline prepares the six independent voxel SSBO payloads on a bounded background pool. Live Minecraft world access and graphics API operations remain on their owning threads. The next meaningful expansion is an immutable world-snapshot stage: capture block/state data on the client thread, then parallelize pure voxel classification and conversion over the immutable snapshot. Do not parallelize live `ClientLevel` reads or mutate the shared voxel grid from multiple workers without a deterministic merge strategy.
+The project now has two CPU stages: the client thread captures immutable, Minecraft-object-free column snapshots; the coordinator processes those snapshots (classification, shape registration, voxel-grid mutation, and light collection) under the engine lock; and the bounded CPU pool packs independent SSBO payloads. Live `ClientLevel` reads and all graphics API operations remain on their owning threads. The snapshot pipeline is under review in PR #64 and is not considered merged until its loader CI passes. Do not parallelize live `ClientLevel` reads or mutate the shared voxel grid from multiple workers without deterministic ownership and merge rules.
 
 ## References
 
 - Iris uniform documentation: https://github.com/IrisShaders/ShaderDoc/blob/master/uniforms.md
 - Iris render-target and viewport directives: https://shaders.properties/current/reference/shadersproperties/rendering/
 - AMD FidelityFX Super Resolution 1 overview (spatial reconstruction and sharpening concepts): https://gpuopen.com/fidelityfx-superresolution/
+
+
+## Reconstruction improvements
+
+The edge-aware path uses a 4×4 Catmull–Rom footprint with texel-center-correct coordinate mapping based on the renderer's `MC_RENDER_QUALITY` scale. It clamps the reconstruction to the four source texels surrounding the mapped position to suppress cubic ringing. Optional contrast-gated sharpening is then applied with a narrow safety clamp to reduce halos. The native-resolution path continues to use CAS.
+
+This is an original compact spatial reconstruction filter, not an AMD FSR implementation and not a claim of FSR certification. AMD's FSR 1 documentation is used as a design reference for the general spatial-upscale-plus-sharpening pipeline. FSR 2-style temporal reconstruction is intentionally not enabled: it needs correctly generated motion vectors, depth, jitter metadata, and robust history rejection, which this shader integration does not yet provide.
+
+Recommended starting values for Iris' global Render Quality multiplier:
+- 0.75x: about 56% of native pixel shading; good first quality/performance balance.
+- 0.67x: about 45% of native pixel shading; stronger performance bias.
+- 0.50x: about 25% of native pixel shading; visibly softer and more prone to foliage/particle shimmer.
+
+These are pixel-count ratios, not promised FPS gains. CPU-bound scenes, geometry, shadow maps, voxel tracing, and fixed-resolution compute passes can limit the overall benefit.

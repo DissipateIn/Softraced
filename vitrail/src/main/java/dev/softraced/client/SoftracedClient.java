@@ -108,7 +108,8 @@ public final class SoftracedClient implements ClientModInitializer {
             return;
         }
         ensureConfig();
-        worker.start(() -> { engine.scene.enabled = !guiActive; uploader.publish(uploader.prepare(engine)); });
+        engine.setAsyncSnapshotProcessing(true);
+        worker.start(() -> { engine.scene.enabled = !guiActive; engine.processPendingSnapshots(); uploader.publish(uploader.prepare(engine)); });
         // Menus still render the 3D world behind their UI. Stop the shader's full-screen
         // Softraced passes explicitly; skipping scans/uploads alone leaves the old active
         // scene SSBO in place and keeps all ray-tracing compute passes running.

@@ -18,6 +18,13 @@ public final class SrEngine {
 
     private LightDefinitions lightDefs;
     private final Map<Object, Info> cache = new IdentityHashMap<>();
+    // Main-thread-only cache of copied descriptions; workers never retain or inspect Minecraft state objects.
+    private final IdentityHashMap<Object, BlockData> snapshotDescriptions = new IdentityHashMap<>();
+    private final IdentityHashMap<BlockData, Info> snapshotInfoCache = new IdentityHashMap<>();
+    private final ArrayDeque<ColumnSnapshot> pendingSnapshots = new ArrayDeque<>();
+    private long snapshotGeneration;
+    private volatile boolean asyncSnapshotProcessing;
+    private static final int MAX_PENDING_SNAPSHOTS = 16;
     private final Map<String, Integer> paletteIds = new HashMap<>();
     private final Map<String, VoxModel> models = new HashMap<>();
     private final Map<Long, SceneState.LightRec> worldLights = new HashMap<>();
@@ -76,11 +83,12 @@ public final class SrEngine {
             columnsAvg += columns[n]; visitedAvg += visited[n]; missesAvg += misses[n];
         }
         PERF_LOG.log(System.Logger.Level.INFO,
-                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}",
+                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}, pendingSnapshots={13}, cpuQueueDepth={14}",
                 SCAN_METRIC_WINDOW,
                 loop[59] / 1000L, loop[113] / 1000L, loop[118] / 1000L, loopAvg / SCAN_METRIC_WINDOW / 1000L,
                 column[59] / 1000L, column[113] / 1000L, column[118] / 1000L, columnAvg / SCAN_METRIC_WINDOW / 1000L,
-                columnsAvg / SCAN_METRIC_WINDOW, visitedAvg / SCAN_METRIC_WINDOW, blockAvg / SCAN_METRIC_WINDOW, missesAvg / SCAN_METRIC_WINDOW);
+                columnsAvg / SCAN_METRIC_WINDOW, visitedAvg / SCAN_METRIC_WINDOW, blockAvg / SCAN_METRIC_WINDOW, missesAvg / SCAN_METRIC_WINDOW,
+                pendingSnapshots.size(), SrTaskPool.shared().queuedTaskCount());
         scanMetricSize = 0;
     }
 
@@ -151,7 +159,8 @@ public final class SrEngine {
         if (SrLayout.wide() != config.wideWindow || grid.sizeX() != SrLayout.WINDOW_X) {
             SrLayout.setWide(config.wideWindow);
             grid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
-            cache.clear(); worldLights.clear(); scanCursor = 0; colActive = new boolean[0];
+            cache.clear(); snapshotDescriptions.clear(); snapshotInfoCache.clear(); pendingSnapshots.clear(); snapshotGeneration++;
+            worldLights.clear(); scanCursor = 0; colActive = new boolean[0];
         }
     }
 
@@ -161,7 +170,7 @@ public final class SrEngine {
         models.put(blockKey, m);
         bigModels = 0;
         for (VoxModel v : models.values()) { int[] c = v.cellCounts(); if (c[0] * c[1] * c[2] > 1) bigModels++; }
-        cache.clear();
+        cache.clear(); snapshotInfoCache.clear();
     }
 
     private boolean originInit;
@@ -186,7 +195,8 @@ public final class SrEngine {
     public void onWorldChanged() { resetWorld(); originInit = false; }
 
     public void resetWorld() {
-        cache.clear(); worldLights.clear(); grid.clear(); grid.shapes.clear(); scanCursor = 0; colActive = new boolean[0];
+        cache.clear(); snapshotDescriptions.clear(); snapshotInfoCache.clear(); pendingSnapshots.clear(); snapshotGeneration++;
+        worldLights.clear(); grid.clear(); grid.shapes.clear(); scanCursor = 0; colActive = new boolean[0];
         scene.clearLights();
     }
 
@@ -201,20 +211,11 @@ public final class SrEngine {
         int oz = Math.floorDiv((int) Math.floor(p.z()) - SrLayout.WINDOW_Z / 2, 8) * 8;
         int oy = chooseOriginY(world, p.eyeY());
         if (ox != grid.originX() || oy != grid.originY() || oz != grid.originZ()) {
-            int oldOx = grid.originX(), oldOz = grid.originZ();
-            boolean[] previousActive = colActive;
             grid.shiftOrigin(ox, oy, oz);
             worldLights.values().removeIf(l -> !grid.contains((int) Math.floor(l.x()), (int) Math.floor(l.y()), (int) Math.floor(l.z())));
-            int wcols = SrLayout.WINDOW_X / 8, wrows = SrLayout.WINDOW_Z / 8;
-            colActive = new boolean[wcols * wrows];
-            int shiftX = (ox - oldOx) / 8, shiftZ = (oz - oldOz) / 8;
-            if (previousActive.length == colActive.length) {
-                for (int bz = 0; bz < wrows; bz++) for (int bx = 0; bx < wcols; bx++) {
-                    int oldX = bx + shiftX, oldZ = bz + shiftZ;
-                    if (oldX >= 0 && oldZ >= 0 && oldX < wcols && oldZ < wrows)
-                        colActive[bz * wcols + bx] = previousActive[oldZ * wcols + oldX];
-                }
-            }
+            // Snapshots captured for the previous window cannot be committed into the shifted grid.
+            pendingSnapshots.clear(); snapshotGeneration++;
+            colActive = new boolean[columns()];
             scene.assign(List.of()); scanCursor = 0; tickCounter = 0;
         }
         int scanBudget = config.effScanColumns(SrLayout.wide());
@@ -226,15 +227,31 @@ public final class SrEngine {
         long scanStarted = System.nanoTime();
         while (scanned < scanBudget && visited < cols
                 && (scanned == 0 || System.nanoTime() - scanStarted < config.scanBudgetNanos())) {                    // out-of-area columns do not use up the scan budget
+            // Preserve the rolling cursor under backpressure. Synchronous callers drain bounded
+            // batches immediately; asynchronous callers stop here and resume after the worker drains.
+            if (pendingSnapshots.size() >= MAX_PENDING_SNAPSHOTS) {
+                if (asyncSnapshotProcessing) break;
+                processPendingSnapshots();
+            }
             visited++;
             int col = scanCursor++ % cols;
             int cx = ox + (col % wcols) * 8, cz = oz + (col / wcols) * 8;
             if (limited && Math.max(Math.abs(cx + 4 - px), Math.abs(cz + 4 - pz)) > rad) {
-                if (colActive[col]) { clearColumn(cx, cz); colActive[col] = false; }
+                if (colActive[col]) {
+                    pendingSnapshots.removeIf(snapshot -> snapshot.blockX() == cx && snapshot.blockZ() == cz);
+                    clearColumn(cx, cz);
+                    colActive[col] = false;
+                }
                 continue;
             }
-            scanColumn(world, cx, cz); colActive[col] = true; scanned++;
+            int top = Math.min(grid.originY() + SrLayout.WINDOW_Y, world.maxYExclusive());
+            ColumnSnapshot snapshot = ColumnSnapshot.capture(world, cx, cz, grid.originY(), top,
+                    snapshotDescriptions, snapshotGeneration);
+            pendingSnapshots.addLast(snapshot);
+            colActive[col] = true;
+            scanned++;
         }
+        if (!asyncSnapshotProcessing) processPendingSnapshots(); // deterministic synchronous mode for core-only callers and tests
         recordScanMetrics(System.nanoTime() - scanStarted, scanned, visited);
         scene.eyeX = (float) p.x(); scene.eyeY = (float) p.eyeY(); scene.eyeZ = (float) p.z();
 
@@ -308,10 +325,49 @@ public final class SrEngine {
     }
 
     private Info info(WorldView world, Object state) {
+        if (world instanceof ColumnSnapshot snapshot) {
+            BlockData data = snapshot.describe(state);
+            Info prepared = snapshotInfoCache.get(data);
+            if (prepared == null) {
+                scanCacheMissesThisTick++;
+                prepared = classify(data);
+                snapshotInfoCache.put(data, prepared);
+            }
+            return prepared;
+        }
         Info i = cache.get(state);
         if (i == null) { scanCacheMissesThisTick++; i = classify(world.describe(state)); cache.put(state, i); }
         return i;
     }
+
+    /**
+     * Consumes immutable snapshots on the coordinator worker. The caller must hold the shared engine lock.
+     * No Minecraft object or world API is reachable from these jobs.
+     */
+    public int processPendingSnapshots() {
+        int processed = 0;
+        while (!pendingSnapshots.isEmpty()) {
+            ColumnSnapshot snapshot = pendingSnapshots.removeFirst();
+            if (snapshot.generation() != snapshotGeneration
+                    || snapshot.originY() != grid.originY()
+                    || !grid.contains(snapshot.blockX(), grid.originY(), snapshot.blockZ())) continue;
+            try {
+                scanColumn(snapshot, snapshot.blockX(), snapshot.blockZ());
+                processed++;
+            } catch (RuntimeException failure) {
+                clearColumn(snapshot.blockX(), snapshot.blockZ());
+                PERF_LOG.log(System.Logger.Level.WARNING,
+                        "Failed to process voxel snapshot at {0},{1}; column will be retried", snapshot.blockX(), snapshot.blockZ());
+            }
+        }
+        return processed;
+    }
+
+    public int pendingSnapshotCount() { return pendingSnapshots.size(); }
+
+    /** Enables deferred snapshot processing when a coordinator worker is installed by the loader adapter. */
+    public void setAsyncSnapshotProcessing(boolean enabled) { asyncSnapshotProcessing = enabled; }
+
 
     private SceneState.LightRec templateFor(BlockData d) { return classify(d).lightTemplate(); }
 

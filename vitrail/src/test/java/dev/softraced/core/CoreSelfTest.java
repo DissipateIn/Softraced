@@ -36,6 +36,34 @@ public final class CoreSelfTest {
                 && safeDefaults.traceRadius <= 64 && !safeDefaults.textureColors && !safeDefaults.multiThread,
                 "safe defaults avoid costly texture I/O and unsafe worker access");
 
+        // Immutable world snapshots must contain no Minecraft state handles and must deep-copy mutable block metadata.
+        Object liveState = new Object();
+        double[] liveBox = {0, 0, 0, 1, 1, 1};
+        int[] liveFaces = {1, 2, 3, 4, 5, 6};
+        float[] liveMaterial = {0.4f, 0.2f};
+        BlockData liveData = new BlockData("test:shape", null, 0, false, false, false, 0,
+                java.util.List.of(liveBox), liveFaces, liveMaterial);
+        WorldView liveWorld = new WorldView() {
+            public int minY() { return 0; }
+            public int maxYExclusive() { return 8; }
+            public Object stateAt(int x, int y, int z) { return liveState; }
+            public BlockData describe(Object state) { return liveData; }
+        };
+        java.util.IdentityHashMap<Object, BlockData> descriptions = new java.util.IdentityHashMap<>();
+        ColumnSnapshot snapshot = ColumnSnapshot.capture(liveWorld, 0, 0, 0, 8, descriptions, 7L);
+        Object snapshotState = snapshot.stateAt(0, 0, 0);
+        liveBox[0] = 0.75;
+        liveFaces[0] = 99;
+        liveMaterial[0] = 0.9f;
+        BlockData frozen = snapshot.describe(snapshotState);
+        check(snapshotState != liveState && snapshot.generation() == 7L && snapshot.uniqueStateCount() == 1
+                && snapshot.capturedCellCount() == 9 * 9 * 8 && descriptions.size() == 1,
+                "column snapshot stores deduplicated opaque tokens and a bounded halo");
+        check(snapshot.describe(snapshot.stateAt(0, -1, 0)).air(), "snapshot reads outside world height as air");
+        check(frozen.boxes().get(0)[0] == 0.0 && frozen.faceColors()[0] == 1
+                && Math.abs(frozen.material()[0] - 0.4f) < 1e-6,
+                "column snapshot deep-copies mutable geometry and material metadata");
+
         LightDefinitions rgbDefs = LightDefinitions.parse(new java.io.StringReader(
                 "{\"format\":\"softraced\",\"lights\":{\"test:emitter\":{\"color\":\"#20a0ff\",\"intensity\":120,\"radius\":8,\"traced\":true}}}"));
         LightDefinitions.Light rgb = rgbDefs.lookup("test:emitter", null);
