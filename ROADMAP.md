@@ -35,10 +35,12 @@ The current ReSTIR GI implementation is one-bounce. Improve it in stages:
 3. Improve Jacobian handling. CPU reference coverage now checks analytic distance and cosine ratios, identity, degeneracy, sidedness, and sky samples. The `[0.1, 10.0]` clamp remains an explicitly biased stability approximation; scene validation is still required.
 4. Reduce light leaks and temporal ghosting.
 5. Test energy conservation.
-6. Add better importance sampling and indirect-light sampling.
-7. Add material-aware sampling.
-8. Improve emissive surface handling.
-9. Improve disocclusion recovery.
+6. [x] Add a deterministic CPU reference comparing uniform and PDF-corrected power proposals; the mixed proposal retains a uniform floor and demonstrates lower variance on a synthetic colored-light set.
+7. Implement the validated power proposal in the GPU light-sampling path, with a compact per-scene distribution and runtime profiling.
+8. Add better importance sampling and indirect-light sampling.
+9. Add material-aware sampling.
+10. Improve emissive surface handling.
+11. Improve disocclusion recovery.
 
 Multi-bounce indirect illumination should be added only after the
 single-bounce implementation is visually and numerically stable.

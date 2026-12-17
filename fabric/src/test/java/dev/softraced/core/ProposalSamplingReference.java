@@ -1,0 +1,108 @@
+package dev.softraced.core;
+
+import java.util.Random;
+
+/**
+ * Deterministic CPU reference for proposal-PDF-corrected ReSTIR candidate sampling.
+ * The power proposal is deliberately mixed with a uniform floor so every light
+ * remains sampleable even when the proxy power estimate is poor.
+ */
+public final class ProposalSamplingReference {
+    private static final int LIGHTS = 64;
+    private static final int CANDIDATES = 4;
+    private static final int TRIALS = 100_000;
+
+    private static double luminance(double[] rgb) {
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    }
+
+    private static double[] makeDistribution(double[] proxyPower, double uniformFloor) {
+        double total = 0.0;
+        for (double p : proxyPower) total += Math.max(0.0, p);
+        double[] q = new double[proxyPower.length];
+        for (int i = 0; i < q.length; i++) {
+            double powerPdf = total > 0.0 ? Math.max(0.0, proxyPower[i]) / total : 1.0 / q.length;
+            q[i] = uniformFloor / q.length + (1.0 - uniformFloor) * powerPdf;
+        }
+        return q;
+    }
+
+    private static int sample(double[] q, Random random) {
+        double u = random.nextDouble(), cumulative = 0.0;
+        for (int i = 0; i < q.length; i++) {
+            cumulative += q[i];
+            if (u < cumulative || i == q.length - 1) return i;
+        }
+        throw new AssertionError("unreachable");
+    }
+
+    private static double[] estimate(double[][] contribution, double[] target, double[] q, Random random) {
+        double weightSum = 0.0;
+        int selected = -1;
+        for (int c = 0; c < CANDIDATES; c++) {
+            int index = sample(q, random);
+            double weight = target[index] / q[index];
+            weightSum += weight;
+            if (weight > 0.0 && random.nextDouble() * weightSum < weight) selected = index;
+        }
+        double[] result = new double[3];
+        if (selected < 0 || target[selected] <= 0.0) return result;
+        double scale = weightSum / (CANDIDATES * target[selected]);
+        for (int channel = 0; channel < 3; channel++) result[channel] = contribution[selected][channel] * scale;
+        return result;
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+        System.out.println("ok: " + message);
+    }
+
+    public static void main(String[] args) {
+        double[][] rgb = new double[LIGHTS][3];
+        double[] target = new double[LIGHTS], proxy = new double[LIGHTS];
+        double[] exact = new double[3];
+        for (int i = 0; i < LIGHTS; i++) {
+            double strength = Math.pow(new Random(13L + i).nextDouble(), 4.0) * 10.0;
+            rgb[i][0] = strength * (0.5 + (i % 5) * 0.1);
+            rgb[i][1] = strength * (0.2 + (i % 7) * 0.08);
+            rgb[i][2] = strength * (0.1 + (i % 3) * 0.2);
+            target[i] = luminance(rgb[i]);
+            // A deliberately imperfect cheap proxy, not the exact receiver target.
+            proxy[i] = Math.sqrt(target[i]) + 0.05;
+            for (int channel = 0; channel < 3; channel++) exact[channel] += rgb[i][channel];
+        }
+
+        double[] uniform = new double[LIGHTS];
+        java.util.Arrays.fill(uniform, 1.0 / LIGHTS);
+        double[] power = makeDistribution(proxy, 0.10);
+        double uniformError = 0.0, powerError = 0.0;
+        double uniformVariance = 0.0, powerVariance = 0.0;
+        double[] uniformMean = new double[3], powerMean = new double[3];
+        Random uniformRandom = new Random(0x51A7L), powerRandom = new Random(0x51A7L);
+
+        for (int trial = 0; trial < TRIALS; trial++) {
+            double[] u = estimate(rgb, target, uniform, uniformRandom);
+            double[] p = estimate(rgb, target, power, powerRandom);
+            for (int channel = 0; channel < 3; channel++) {
+                uniformMean[channel] += u[channel] / TRIALS;
+                powerMean[channel] += p[channel] / TRIALS;
+                uniformVariance += (u[channel] - exact[channel]) * (u[channel] - exact[channel]) / TRIALS;
+                powerVariance += (p[channel] - exact[channel]) * (p[channel] - exact[channel]) / TRIALS;
+            }
+        }
+        for (int channel = 0; channel < 3; channel++) {
+            uniformError = Math.max(uniformError, Math.abs(uniformMean[channel] - exact[channel]) / exact[channel]);
+            powerError = Math.max(powerError, Math.abs(powerMean[channel] - exact[channel]) / exact[channel]);
+        }
+
+        check(uniformError < 0.02, "uniform proposal reproduces exact RGB sum within Monte Carlo tolerance");
+        check(powerError < 0.02, "PDF-corrected power proposal reproduces exact RGB sum within Monte Carlo tolerance");
+        check(powerVariance < uniformVariance * 0.98,
+                "power proposal reduces RGB estimator variance by at least 2% in the synthetic test ("
+                        + String.format("%.1f", uniformVariance) + " -> " + String.format("%.1f", powerVariance) + ")");
+        check(java.util.Arrays.stream(power).allMatch(q -> q >= 0.10 / LIGHTS),
+                "uniform mixture floor keeps every light sampleable");
+        double sum = java.util.Arrays.stream(power).sum();
+        check(Math.abs(sum - 1.0) < 1e-12, "power proposal probabilities normalize to one");
+    }
+}
