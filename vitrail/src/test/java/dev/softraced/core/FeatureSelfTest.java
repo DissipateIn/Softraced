@@ -52,6 +52,16 @@ public final class FeatureSelfTest {
                 "modded coloured glass derives linear RGB tint from map colour");
         check(neutralGlass == null && clearGlass == null,
                 "neutral/clear glass does not acquire a false colour tint");
+        BlockPalette moddedGlassPalette = new BlockPalette();
+        moddedGlassPalette.set(5, moddedCyanGlass[0], moddedCyanGlass[1], moddedCyanGlass[2], .7f, 0f, 0f, 0f);
+        VoxelGrid moddedGlassGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        moddedGlassGrid.setKind(10, 5, 5, 5, VoxelGrid.TRANSLUCENT);
+        float[] moddedGlassTransmission = new float[3];
+        VoxelTracer.transmittance(moddedGlassGrid, moddedGlassPalette.colorOpacity,
+                5.5, 5.5, 5.5, 15.5, 5.5, 5.5, moddedGlassTransmission);
+        check(moddedGlassTransmission[2] > moddedGlassTransmission[1]
+                        && moddedGlassTransmission[1] > moddedGlassTransmission[0],
+                "map-colour glass tint survives the voxel transmission path");
         // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
         check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
             && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
