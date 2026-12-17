@@ -25,6 +25,21 @@ The shader-pack settings now expose:
 
 The settings are connected to the actual compute shader sampling radii and exposed in the shader options menu.
 
+## ReSTIR GI estimator correctness pass
+
+The ReSTIR GI implementation was corrected to remove several sources of systematic energy bias:
+
+- Initial GI directions are sampled from a cosine hemisphere around the geometric normal. The reservoir's initial weight now uses the matching proposal PDF, `p(ω)=max(dot(Ng,ω),0)/π`. This avoids folding/mirroring directions across the geometric horizon while still pretending the proposal was an ordinary cosine distribution.
+- Reservoir reuse uses the un-clamped area-measure Jacobian `(cosNew / distanceNew²) / (cosOld / distanceOld²)`. Invalid back-facing mappings are rejected, but valid positive ratios are no longer clipped to an arbitrary range.
+- Removed the hard `W <= 64` firefly clamp. It truncated high-energy samples and biased the estimate downward.
+- Removed heuristic temporal/source motion confidence fades. Reused history is either accepted by surface validation or rejected; valid candidate energy is not silently faded.
+- The `M` history cap now preserves the normalized reservoir weight `W`. Scaling `W` upward while also reducing `M` inflated the estimator when that reservoir was reused.
+- Visibility is evaluated on the selected sample and multiplied into its contribution. An occluded selected sample is no longer replaced by the fresh sample after selection, which changed the reservoir selection probabilities.
+- Fresh GI paths now include translucent-segment transmittance; reused paths are validated from the destination receiver, including sky-direction paths over the configured GI distance.
+- Reservoir selection tracks whether the selected candidate is the fresh sample, rather than guessing from equal hit positions.
+
+These changes address identified estimator errors, but they do not make Softraced a general unbiased path tracer. The current integrand remains a one-bounce diffuse GI approximation with a finite `SR_GI_DISTANCE`, the current voxel/material representation, and receiver-compatibility filters. Runtime convergence and visual validation are still required. Avoid reintroducing hard weight clamps or arbitrary reuse confidence multipliers; reduce variance with better proposal sampling, more candidates, and denoising instead.
+
 ## Remaining parity work
 
 ### Handheld lights
