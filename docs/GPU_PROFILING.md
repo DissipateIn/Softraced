@@ -2,10 +2,11 @@
 
 This protocol compares the experimental receiver-aware ReSTIR candidate with
 the existing scene-wide PDF-corrected CDF sampler. It is deliberately explicit
-about what is measured: the current mod-side Iris bridge can observe CPU
-voxel-scanning, packing, and buffer-upload submission, but it does not expose
-the shader-pack compute-dispatch boundaries needed for in-process GPU timer
-queries. Do not report CPU submission duration as GPU execution time.
+about what is measured: CPU voxel-scanning, packing, and buffer-upload
+submission are separate from GPU execution. The Iris and Vitrail adapters now
+provide backend-native timestamps around supported compute dispatches, but
+external GPU captures remain the independent reference for validating those
+measurements. Never report CPU submission duration as GPU execution time.
 
 ## A/B variants
 
