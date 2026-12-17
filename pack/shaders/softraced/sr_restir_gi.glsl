@@ -11,6 +11,15 @@
 #ifndef SR_RESTIR_GI_MCAP
 	#define SR_RESTIR_GI_MCAP 20.0
 #endif
+#ifndef SR_RESTIR_GI_MAX_AGE
+	#define SR_RESTIR_GI_MAX_AGE 32.0
+#endif
+#ifndef SR_RESTIR_GI_CAMERA_CUT_DISTANCE
+	#define SR_RESTIR_GI_CAMERA_CUT_DISTANCE 16.0
+#endif
+#ifndef SR_RESTIR_GI_CAMERA_CUT_COS
+	#define SR_RESTIR_GI_CAMERA_CUT_COS 0.5
+#endif
 
 struct SrGiRes { vec3 hit; vec3 Lo; float W; float M; vec3 hitNormal; float age; };
 
