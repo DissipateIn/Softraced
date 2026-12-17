@@ -43,7 +43,7 @@ dependencies {
 tasks.named('jar', Jar).configure {
     manifest.attributes(['MixinConfigs': 'softraced.neoforge.mixins.json'])
 }
-['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference', 'GpuPassProfilerReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference', 'GpuPassProfilerReference', 'NeoForgeGpuPassProfilerReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
@@ -51,5 +51,5 @@ tasks.named('jar', Jar).configure {
     }
 }
 tasks.named('selfPackSelfTest') { args '../pack/shaders/softraced_lights.json' }
-tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference', 'selfGpuPassProfilerReference' }
+tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference', 'selfGpuPassProfilerReference', 'selfNeoForgeGpuPassProfilerReference' }
 tasks.named('test') { enabled = false }
