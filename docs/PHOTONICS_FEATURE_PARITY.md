@@ -40,10 +40,11 @@ The settings are connected to the actual compute shader sampling radii and expos
 - Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
 
 ### 3D model discovery
-- Add deterministic discovery of supported MagicaVoxel models from resource packs.
-- Define and document the resource-pack path and block-ID mapping convention.
-- Handle pack priority, namespace collisions, reload invalidation, malformed models, and bounded model memory.
-- Keep explicit `config/softraced.json` mappings as user overrides.
+- [x] Discover MagicaVoxel assets in the active shader pack at `shaders/softraced_models/<namespace>/<block>.vox` for both folder and ZIP packs.
+- [x] Reload discovered models when the active shader pack changes or `/softraced reload` runs.
+- [x] Apply explicit `config/softraced.json` block-model mappings after shader-pack models so user mappings override pack-provided models.
+- [ ] Add native Minecraft resource-pack discovery (separate from the active shader-pack asset convention).
+- [ ] Add dedicated tests for ZIP/folder discovery, malformed files, namespace collisions, and bounded model memory.
 
 ### Light and voxel capacity
 - Expose the global uploaded-light limit through the settings UI as well as JSON configuration.
