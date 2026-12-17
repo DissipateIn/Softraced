@@ -34,7 +34,10 @@ public final class PackSelfTest {
         java.nio.file.Path voxRoot = voxFolder.resolve("shaders/softraced_models");
         java.nio.file.Files.createDirectories(voxRoot.resolve("example/machines"));
         java.nio.file.Files.createDirectories(voxRoot.resolve("other"));
-        byte[] voxHeader = new byte[]{'V','O','X',' ',(byte)150,0,0,0};
+        var voxFixture = new dev.softraced.core.VoxModel();
+        voxFixture.sizeX = voxFixture.sizeY = voxFixture.sizeZ = 1;
+        voxFixture.voxels.add(new int[]{0,0,0,1});
+        byte[] voxHeader = dev.softraced.core.VoxFormat.write(voxFixture);
         java.nio.file.Files.write(voxRoot.resolve("example/machines/coil.vox"), voxHeader);
         java.nio.file.Files.write(voxRoot.resolve("other/coil.vox"), voxHeader);
         java.nio.file.Files.write(voxRoot.resolve("example/broken.vox"), new byte[]{1,2,3,4,5,6,7,8});
