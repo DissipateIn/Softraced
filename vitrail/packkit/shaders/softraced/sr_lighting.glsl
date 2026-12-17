@@ -255,16 +255,15 @@ void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float ligh
 	SrHit h = srTrace(o, dir, maxDist);
 	if (!h.hit) {
 		hitPos = pos + dir * 1.0e4;
-		// The miss is only guaranteed clear up to maxDist. Accumulate transparent
-		// attenuation over that same traced segment, not to the distant sky marker.
-		Lo = srSkyAt(dir, sky) * srTransmittance(o, o + dir * maxDist);
+		// Visibility and translucent throughput are evaluated at the destination
+		// after reservoir selection, not baked into a source-receiver reservoir.
 		hitNormal = vec3(0.0);
 		return;
 	}
 	hitPos = pos + dir * h.t;
 	hitNormal = vec3(h.normal);
-	// srTrace skips translucent voxels; include their transmittance in the path throughput.
-	Lo = srShadeHit(h, hitPos, sky, lightScale) * srTransmittance(o, hitPos);
+	// Keep outgoing hit radiance independent of the source receiver. The selected
+	// path's visibility/transmittance is evaluated once at the destination receiver.
 }
 void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
 	vec3 hitNormal;
