@@ -32,6 +32,10 @@ public final class FeatureSelfTest {
     }
 
     public static void main(String[] a) throws Exception {
+        // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
+        check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
+            && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
+            "automatic light detection accepts every positive modded emission level");
         // ---- ShapeRaster / ShapeTable ----
         int[] full = ShapeRaster.rasterize(List.of(new double[]{0, 0, 0, 1, 1, 1}));
         int[] slab = ShapeRaster.rasterize(List.of(new double[]{0, 0, 0, 1, .5, 1}));
@@ -302,6 +306,16 @@ public final class FeatureSelfTest {
         SrEngine fullArea = new SrEngine(); exhaustive(fullArea); fullArea.config.handheldLights = false;
         for (int i = 0; i < 6; i++) fullArea.tick(w, tp);
         check(fullArea.grid.kindAt(152, 0, 128) == VoxelGrid.OPAQUE && fullArea.scene.activeLights() > tr.scene.activeLights(), "full area traces far blocks and more lights (" + fullArea.scene.activeLights() + " vs " + tr.scene.activeLights() + ")");
+        // Async backpressure must defer the next column without advancing past it.
+        SrEngine asyncArea = new SrEngine(); exhaustive(asyncArea); asyncArea.config.handheldLights = false;
+        asyncArea.setAsyncSnapshotProcessing(true);
+        for (int i = 0; i < 20; i++) {
+            asyncArea.tick(w, tp);
+            check(asyncArea.pendingSnapshotCount() <= 16, "async snapshot queue remains bounded");
+            asyncArea.processPendingSnapshots();
+        }
+        check(asyncArea.grid.kindAt(152, 0, 128) == VoxelGrid.OPAQUE,
+            "async backpressure resumes the rolling scan and reaches far columns");
         tp = new PlayerView(150.5, 3.6, 130.5, 0, 0, 1, null, null);
         for (int i = 0; i < 12; i++) tr.tick(w, tp);
         check(tr.grid.kindAt(152, 0, 128) == VoxelGrid.OPAQUE && tr.grid.kindAt(108, 0, 128) == VoxelGrid.AIR, "trace area follows the player: new columns scanned, left columns cleared");
