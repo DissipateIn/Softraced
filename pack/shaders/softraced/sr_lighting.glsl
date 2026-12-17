@@ -42,12 +42,13 @@ float srLightRange(float intensity) { return clamp(sqrt(intensity), 4.0, 48.0); 
 // Handheld lights occupy stable scene slots 0 (main hand) and 1 (offhand).
 // Keep the legacy per-light traced flag, then apply each hand's independent option.
 bool srLightCastsShadow(int slot, SrLight l) {
-    if (l.flags.y <= 0.5) return false;
+    // Handheld records are intentionally marked untraced by the CPU; their explicit
+    // per-hand options override that legacy flag. World lights still use flags.y.
     if (l.flags.x > 0.5) {
         if (slot == 0) return SR_MOD_MAIN_HAND_SHADOW != 0;
         if (slot == 1) return SR_MOD_OFF_HAND_SHADOW != 0;
     }
-    return true;
+    return l.flags.y > 0.5;
 }
 
 // Unshadowed radiance reaching `pos` from light `l` (without the N.L term). 0 outside the light's range.
