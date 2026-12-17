@@ -56,7 +56,7 @@ These changes address identified estimator errors, but they do not make Softrace
 - [x] Detect camera cuts from translation (16-block threshold) or view-direction discontinuity (cosine below 0.5); direct and GI temporal reuse is disabled for that frame, while current-frame spatial recovery remains available.
 - [x] Add an independent direct-light reservoir age limit (`SR_RESTIR_MAX_AGE`, default 32 frames); age is stored losslessly in the fractional part of the existing `M` channel, stale temporal and spatial samples are rejected, and selected temporal history increments age. Camera cuts continue to disable previous-frame reuse.
 - [x] Add validator round-trip tests for direct-light `M`/age packing and the GI metadata age/normal/sample bit layout.
-- [ ] Add runtime/reference tests for age expiry, radius limits, and temporal reset after camera cuts/disocclusion.
+- [x] Add CPU reference tests for direct-reservoir age boundaries (31 reusable → 32, 32 expired), selected-sample age propagation, spatial expiry, camera cuts, invalid reprojection, depth/normal/material disocclusion, and spatial/disocclusion radius boundaries; shader validation asserts that the GLSL passes retain the corresponding guards. Live GPU/runtime behavior remains unverified.
 - [ ] Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
 
 ### 3D model discovery
