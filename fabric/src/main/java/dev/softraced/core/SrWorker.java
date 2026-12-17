@@ -3,9 +3,10 @@ package dev.softraced.core;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Optional worker for snapshot-only jobs. Never pass Minecraft ClientLevel, resource-manager, texture, or other
- * client-thread-owned objects to a worker job. The current loader adapters use this class only as an engine lock
- * until a safe immutable world-snapshot pipeline is implemented.
+ * Low-priority coordinator for CPU-only engine preparation jobs. The shared lock serializes
+ * background preparation with client-thread engine mutations. Jobs may inspect engine-owned
+ * data while holding this lock, but must never access Minecraft world objects, resource
+ * managers, textures, or graphics APIs.
  */
 public final class SrWorker {
     private final ReentrantLock lock = new ReentrantLock();
@@ -47,14 +48,12 @@ public final class SrWorker {
 
     private void loop() {
         while (running) {
-            long t0 = System.nanoTime();
             Runnable j = job;
             if (j != null) {
                 lock.lock();
                 try { j.run(); } catch (Throwable t) { /* the job reports its own failures */ } finally { lock.unlock(); }
             }
-            long spent = (System.nanoTime() - t0) / 1_000_000L;
-            try { Thread.sleep(Math.max(5L, periodMs - spent)); } catch (InterruptedException e) { if (!running) return; }
+            try { Thread.sleep(Math.max(5L, periodMs)); } catch (InterruptedException e) { if (!running) return; }
         }
     }
 }
