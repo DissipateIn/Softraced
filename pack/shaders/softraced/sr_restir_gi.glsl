@@ -51,6 +51,8 @@ uint srGiPackMeta(float M, vec3 hitNormal, float age) {
 
 SrGiRes srGiResLoad(vec4 a, vec4 b) {
 	uint packed = floatBitsToUint(b.w);
+	uint exponent = (packed >> 23u) & 255u;
+	bool validMetadata = exponent == 128u || exponent == 129u;
 	uint meta = packed & 0x00FFFFFFu;
 	uint qx = (meta >> 12u) & 63u, qy = (meta >> 6u) & 63u;
 	vec3 n = vec3(0.0);
@@ -60,7 +62,7 @@ SrGiRes srGiResLoad(vec4 a, vec4 b) {
 		if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
 		n = normalize(n);
 	}
-	return SrGiRes(a.xyz, b.xyz, a.w, float((meta >> 18u) & 31u), n, float(meta & 63u));
+	return SrGiRes(a.xyz, b.xyz, a.w, float((meta >> 18u) & 31u), n, validMetadata ? float(meta & 63u) : 63.0);
 }
 float srLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
