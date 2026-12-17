@@ -58,11 +58,6 @@ vec3 loadPrevReceiverNormal(ivec2 q, bool even, out bool valid) {
 	#endif
 }
 
-// Soft-clamp extreme weights to reduce fireflies while preserving unbiased behaviour for typical samples.
-float srGiSoftClampW(float W) {
-	return min(W, 64.0);
-}
-
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = ivec2(screenSize);
@@ -78,6 +73,7 @@ void main() {
 	acc.y = own;
 	acc.M = 1.0;
 	acc.wSum = srGiTarget(own, local, N) * own.W;                       // == lum(Lo) for the fresh sample
+	bool selectedIsFresh = true;
 
 	// ------------------------------------------------------------------ temporal reuse
 	vec3 worldPos = local + vec3(srOrigin.xyz);
@@ -102,9 +98,9 @@ void main() {
 			if (t.M > 0.0 && t.W > 0.0) {
 				// Reduce stale temporal influence during rapid camera motion. Apply the
 				// same confidence to candidate weight and represented M.
-				float temporalMotionPixels = length((prevUv - (vec2(px) + 0.5) / screenSize) * screenSize);
-				float temporalConfidence = exp(-0.02 * temporalMotionPixels);
-				float m = min(t.M, SR_RESTIR_GI_MCAP) * temporalConfidence;
+				// Do not age-weight valid reservoirs: confidence attenuation without
+				// a matching proposal correction systematically discards energy.
+				float m = min(t.M, SR_RESTIR_GI_MCAP);
 				// Reconstruct the previous-frame receiver by undoing the previous model-view
 				// transform. history.a is the stored receiver distance.
 				vec3 prevReceiverView = normalize(prevView) * history.a;
@@ -113,7 +109,8 @@ void main() {
 					+ previousCameraPosition;
 				float J = srGiJacobian(t, prevReceiverWorld, worldPos);
 				if (J > 0.0) {
-					srGiAccAdd(acc, t, srGiTarget(t, local, N) * t.W * m * J, m);
+					if (srGiAccAdd(acc, t, srGiTarget(t, local, N) * t.W * m * J, m))
+						selectedIsFresh = false;
 					hasTemporal = true;
 				}
 			}
@@ -151,11 +148,12 @@ void main() {
 		if (n.M <= 0.0 || n.W <= 0.0) continue;
 		// The source receiver also moved between frames; attenuate its reused
 		// history by its own reprojection distance, not the destination's motion.
-		float sourceMotionPixels = length((sourcePrevUv - (vec2(q) + 0.5) / screenSize) * screenSize);
-		float sourceConfidence = exp(-0.02 * sourceMotionPixels);
-		float m = min(n.M, SR_RESTIR_GI_MCAP) * sourceConfidence;
+		// Keep the source reservoir's represented sample count intact. Motion
+		// rejection belongs in the surface validation above, not an energy fade.
+		float m = min(n.M, SR_RESTIR_GI_MCAP);
 		float J = srGiJacobian(n, sourceWorld, worldPos);
-		if (J > 0.0) srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m);
+		if (J > 0.0 && srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m))
+			selectedIsFresh = false;
 	}
 
 	// ------------------------------------------------------------------ disocclusion repair (wide search when history is weak)
@@ -175,7 +173,8 @@ void main() {
 			if (n.M <= 0.0 || n.W <= 0.0) continue;
 			float m = min(n.M, SR_RESTIR_GI_MCAP);
 			float J = srGiJacobian(n, sourceWorld, worldPos);
-			if (J > 0.0) srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m);
+			if (J > 0.0 && srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m))
+				selectedIsFresh = false;
 		}
 	}
 	#endif
@@ -184,27 +183,26 @@ void main() {
 	// Reused reservoirs may be valid at their source receiver but occluded from this one.
 	// Validate only the selected sample (at most one voxel traversal per pixel), not every candidate.
 	vec3 selectedHitLocal = acc.y.hit - vec3(srOrigin.xyz);
-	bool selectedIsFresh = dot(acc.y.hit - own.hit, acc.y.hit - own.hit) < 1e-4;
 	vec3 selectedVisibility = vec3(1.0);
-	// The initial cosine sample was traced from this exact receiver in pass A,
-	// so it is already visibility-tested. Re-tracing it here performs a second
-	// full voxel traversal for no change in the result. Only reused samples need
-	// receiver-specific visibility validation.
-	if (!selectedIsFresh && length(selectedHitLocal - local) <= 5000.0) {
-		selectedVisibility = srTransmittance(local + N * 0.02, selectedHitLocal);
-		if (dot(selectedVisibility, vec3(1.0)) <= 0.0) {
-			// Fall back to the fresh cosine sample; pass A already traced it.
-			acc.y = own;
-			acc.M = 1.0;
-			acc.wSum = srGiTarget(own, local, N) * own.W;
-			selectedVisibility = vec3(1.0);
+	// Pass A already traced the fresh sample and includes its segment transmittance.
+	// Reused samples need target-receiver visibility. Evaluate visibility after
+	// reservoir selection, then multiply the selected contribution; do not replace
+	// a blocked selection with the fresh sample, which biases the reservoir result.
+	if (!selectedIsFresh) {
+		vec3 visibilityEnd = selectedHitLocal;
+		if (dot(acc.y.hitNormal, acc.y.hitNormal) < 0.5) {
+			// Sky reservoirs represent a direction (their stored endpoint is distant),
+			// so validate only the configured GI ray range from this receiver.
+			visibilityEnd = local + normalize(selectedHitLocal - local) * float(SR_GI_DISTANCE);
 		}
+		selectedVisibility = srTransmittance(local + N * 0.02, visibilityEnd);
 	}
 
 	// ------------------------------------------------------------------ final weight & store
 	float tgt = srGiTarget(acc.y, local, N);
 	float W = tgt > 0.0 ? acc.wSum / (max(acc.M, 1.0) * tgt) : 0.0;
-	W = srGiSoftClampW(W);
+	// Keep the full RIS weight. Hard truncation biases the GI estimate low; reduce
+	// variance through better sampling/denoising rather than clipping the estimator.
 	// Translucent voxels are skipped by the opaque GI intersection tracer; apply their
 	// accumulated tint here so indirect light is attenuated through glass and similar blocks.
 	vec3 gi = srGiContribution(acc.y, local, N) * W * selectedVisibility;
