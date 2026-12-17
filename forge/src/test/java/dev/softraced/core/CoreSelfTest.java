@@ -175,6 +175,48 @@ public final class CoreSelfTest {
         axisMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 15.5f, 15.5f, 15.5f, packedTr);
         check(Math.abs(tr[1] - packedTr[1]) < 1e-5 && Math.abs(packedTr[1] - 0.2f) < 1e-5,
                 "packed transmittance matches CPU on diagonal corner crossings");
+        
+        // A 2D edge crossing enters the diagonal cell directly; side-only voxels have zero ray length.
+        VoxelGrid edgeGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        edgeGrid.setKind(6, 5, 5, 5, VoxelGrid.TRANSLUCENT);
+        PackedTracerMirror edgeMirror = new PackedTracerMirror(edgeGrid);
+        VoxelTracer.transmittance(edgeGrid, pal.colorOpacity, 5.5, 5.5, 5.5, 10.5, 10.5, 5.5, tr);
+        edgeMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 10.5f, 10.5f, 5.5f, packedTr);
+        check(tr[0] == 1f && tr[1] == 1f && tr[2] == 1f
+                && packedTr[0] == 1f && packedTr[1] == 1f && packedTr[2] == 1f,
+                "2D edge crossing ignores a translucent side voxel touched only at the boundary");
+        edgeGrid.setKind(6, 5, 5, 1, VoxelGrid.OPAQUE);
+        edgeMirror = new PackedTracerMirror(edgeGrid);
+        VoxelTracer.transmittance(edgeGrid, pal.colorOpacity, 5.5, 5.5, 5.5, 10.5, 10.5, 5.5, tr);
+        edgeMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 10.5f, 10.5f, 5.5f, packedTr);
+        check(tr[0] == 1f && packedTr[0] == 1f,
+                "2D edge crossing ignores an opaque side voxel touched only at the boundary");
+        edgeGrid.setKind(6, 5, 5, 0, VoxelGrid.AIR);
+        edgeGrid.setKind(6, 6, 5, 5, VoxelGrid.TRANSLUCENT);
+        edgeMirror = new PackedTracerMirror(edgeGrid);
+        VoxelTracer.transmittance(edgeGrid, pal.colorOpacity, 5.5, 5.5, 5.5, 10.5, 10.5, 5.5, tr);
+        edgeMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 10.5f, 10.5f, 5.5f, packedTr);
+        check(Math.abs(tr[1] - .2f) < 1e-5 && Math.abs(packedTr[1] - .2f) < 1e-5,
+                "2D edge crossing still transmits through the diagonal glass voxel");
+        
+        // A 3D corner crossing must skip both intermediate side voxels and visit the 3-axis diagonal voxel.
+        VoxelGrid cornerGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        cornerGrid.setKind(6, 5, 5, 5, VoxelGrid.TRANSLUCENT);
+        cornerGrid.setKind(6, 6, 5, 5, VoxelGrid.TRANSLUCENT);
+        PackedTracerMirror cornerMirror = new PackedTracerMirror(cornerGrid);
+        VoxelTracer.transmittance(cornerGrid, pal.colorOpacity, 5.5, 5.5, 5.5, 10.5, 10.5, 10.5, tr);
+        cornerMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 10.5f, 10.5f, 10.5f, packedTr);
+        check(tr[0] == 1f && tr[1] == 1f && tr[2] == 1f
+                && packedTr[0] == 1f && packedTr[1] == 1f && packedTr[2] == 1f,
+                "3D corner crossing ignores two side voxels touched only at the boundary");
+        cornerGrid.setKind(6, 5, 5, 0, VoxelGrid.AIR);
+        cornerGrid.setKind(6, 6, 5, 0, VoxelGrid.AIR);
+        cornerGrid.setKind(6, 6, 6, 5, VoxelGrid.TRANSLUCENT);
+        cornerMirror = new PackedTracerMirror(cornerGrid);
+        VoxelTracer.transmittance(cornerGrid, pal.colorOpacity, 5.5, 5.5, 5.5, 10.5, 10.5, 10.5, tr);
+        cornerMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 10.5f, 10.5f, 10.5f, packedTr);
+        check(Math.abs(tr[1] - .2f) < 1e-5 && Math.abs(packedTr[1] - .2f) < 1e-5,
+                "3D corner crossing still transmits through the diagonal glass voxel");
 
         // Partial geometry: a lower-half slab blocks a ray through its occupied sub-voxels but not above it.
         VoxelGrid partialGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
