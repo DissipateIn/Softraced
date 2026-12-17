@@ -100,6 +100,8 @@ Improve the existing voxel representation with:
 - [x] Colored glass transmission: use each block state's Minecraft map colour as a linear-RGB attenuation tint, so modded/custom glass variants retain their hue; retain the vanilla dye table only when a map colour is unavailable. CPU transmittance regression tests cover modded map-coloured glass and the dye fallback across all loaders.
 - [x] Advance every axis tied at the same voxel boundary in colored-glass transmittance, including the 16³ partial-block traversal. CPU, packed-buffer mirror, and all shader-pack copies share the same tie tolerance; block-level edge/corner and sub-voxel grazing regression cases run in all loader profiles.
 - Water transmission and reflection.
+  - [x] Add map-colour-derived Beer-Lambert absorption coefficients for water-like fluids and integrate them over the actual in-water ray segment, including partial source/destination voxels. Keep the existing palette/SSBO ABI unchanged; CPU, packed-buffer mirror, and all shader-pack copies use the same negative-alpha water marker.
+  - [ ] Add a Fresnel-weighted reflected-radiance contribution at water interfaces and validate surface geometry/normal handling.
 - Foliage and cutout handling.
 - [x] State-aware vine face masks and lower/upper tall-seagrass masks.
 - Emissive blocks and custom light sources.
