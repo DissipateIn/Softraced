@@ -127,6 +127,13 @@ def main() -> None:
         raise SystemExit("Direct ReSTIR temporal reuse must age reservoirs and reject expired history")
     if "bool srResMerge(" not in restir_direct or "o.age > float(SR_RESTIR_MAX_AGE)" not in restir_direct:
         raise SystemExit("Direct ReSTIR spatial reuse must reject expired reservoirs")
+    spatial_pass = (SHADERS / "program" / "Softraced_restir_b.comp").read_text(encoding="utf-8")
+    if "sameSurface" not in direct_pass or "history.a > 0.0" not in direct_pass or "abs(history.a - expectedDepth) <= max(0.1, 0.02 * expectedDepth)" not in direct_pass or "dot(prev.surfaceNormal, N) >= 0.85" not in direct_pass or "srMaterialMatches(pq, even, px)" not in direct_pass:
+        raise SystemExit("Direct ReSTIR temporal history must validate depth, normal, material, and valid reprojection")
+    if "float(SR_RESTIR_SPATIAL_RADIUS)" not in spatial_pass or "float(SR_RESTIR_DISOCC_RADIUS)" not in spatial_pass or "if (own.M < 3.0)" not in spatial_pass:
+        raise SystemExit("Direct ReSTIR spatial and disocclusion searches must honor their configured radii and low-history gate")
+    if "srResMerge(r, nb" not in spatial_pass or "srResMerge(r, srResLoad" not in spatial_pass:
+        raise SystemExit("Direct ReSTIR spatial and disocclusion candidates must pass through the age-aware reservoir merge")
 
     buffers_source = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     if "srEye.w > 0.5" not in buffers_source:
