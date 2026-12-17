@@ -216,3 +216,20 @@ Confirm the behavior with an in-game GUI open/close capture.
 ## Oculus / Forge 1.20.1 adapter
 
 The Forge adapter targets Oculus 1.8.0 (Iris fork) through optional Mixin hooks. It captures logical compute-program names at program link, then brackets the actual `ComputeProgram.dispatch(float,float)` method with OpenGL timestamp queries. A bounded 96-pair query ring is polled on later dispatches; samples are submitted only when both timestamp results are available. If query creation or polling fails, the adapter disables itself and does not substitute CPU submission timings. Oculus remains a runtime dependency and is compile-only for this adapter. CI can validate source and linkage, but an in-game Forge/Oculus session is still required to prove the hooks fire and timestamps are valid.
+
+
+## Android / OpenGL ES limitation
+
+The Forge/Oculus timestamp adapter requires desktop OpenGL 3.3 or
+`ARB_timer_query`. It now checks the active context's version string and
+capabilities before allocating queries. OpenGL ES contexts (including Android
+translation layers that advertise a desktop compatibility version) disable
+GPU timestamp profiling with a diagnostic warning; rendering continues
+without query calls or CPU-time substitution. Android GPU profiling requires a
+separate adapter based on a supported `EXT_disjoint_timer_query` implementation
+and must account for disjoint timer events before its samples can be trusted.
+
+When diagnosing shader-pack behavior, record the exact shader-pack ZIP version
+as well as the mod JAR version. The mod and shader pack must be from matching
+Softraced releases; a stale pack can expose missing settings and unrelated
+shader preprocessing errors.
