@@ -82,9 +82,16 @@ public final class VoxelTracer {
                     }
                 }
             }
-            if (tx <= ty && tx <= tz) { t = tx; tx += tdx; x += sx; n[0] = -sx; n[1] = 0; n[2] = 0; }
-            else if (ty <= tz)        { t = ty; ty += tdy; y += sy; n[0] = 0; n[1] = -sy; n[2] = 0; }
-            else                      { t = tz; tz += tdz; z += sz; n[0] = 0; n[1] = 0; n[2] = -sz; }
+            double nextT = Math.min(tx, Math.min(ty, tz));
+            double tieEpsilon = 1e-6 * Math.max(1.0, Math.abs(nextT));
+            boolean crossX = tx <= nextT + tieEpsilon;
+            boolean crossY = ty <= nextT + tieEpsilon;
+            boolean crossZ = tz <= nextT + tieEpsilon;
+            t = nextT;
+            n[0] = n[1] = n[2] = 0;
+            if (crossX) { tx += tdx; x += sx; n[0] = -sx; }
+            if (crossY) { ty += tdy; y += sy; n[1] = -sy; }
+            if (crossZ) { tz += tdz; z += sz; n[2] = -sz; }
         }
         return h;
     }
