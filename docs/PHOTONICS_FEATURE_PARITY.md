@@ -47,9 +47,9 @@ The settings are connected to the actual compute shader sampling radii and expos
 - [ ] Add dedicated tests for ZIP/folder discovery, malformed files, namespace collisions, and bounded model memory.
 
 ### Light and voxel capacity
-- Expose the global uploaded-light limit through the settings UI as well as JSON configuration.
-- Report per-chunk and global light truncation, palette exhaustion, shape-table exhaustion, and voxel-window capacity in diagnostics.
-- Add dense-scene stress tests and deterministic light-selection tests at capacity.
+- [x] Expose the global uploaded-light limit through the in-game settings UI and JSON configuration (32–510, two slots reserved for handheld lights).
+- [ ] Report per-chunk and global light truncation, palette exhaustion, shape-table exhaustion, and voxel-window capacity in diagnostics.
+- [ ] Add dense-scene stress tests and deterministic light-selection tests at capacity.
 
 ### Shader-pack integration
 - Publish a versioned shader integration contract for SSBO layout, buffer lifecycle, compute dispatch, temporal history, and feature capability flags.
