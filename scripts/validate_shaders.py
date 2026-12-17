@@ -103,6 +103,21 @@ def validate_shader_integration_contract() -> None:
         }
         if {int(value) for value in declared} != expected_sizes:
             raise SystemExit(f"Shader pack bufferObject.{index} sizes do not match the versioned manifest")
+    settings_for_contract = (SHADERS / "Settings.glsl").read_text(encoding="utf-8")
+    restir_for_contract = (SHADERS / "softraced" / "sr_restir.glsl").read_text(encoding="utf-8")
+    def option_max(name: str) -> int:
+        match = re.search(r"^#define " + name + r" [^\\n]*\\[([^]]+)\\]", settings_for_contract, re.MULTILINE)
+        if match is None:
+            raise SystemExit(f"Missing bounded shader option {name}")
+        return max(int(value) for value in match.group(1).split())
+    mcap_match = re.search(r"#define SR_RESTIR_MCAP (\\d+)", restir_for_contract)
+    if mcap_match is None:
+        raise SystemExit("Direct ReSTIR represented-sample cap has no explicit default")
+    max_represented = option_max("SR_RESTIR_CANDIDATES") + (
+        option_max("SR_RESTIR_SPATIAL") + option_max("SR_RESTIR_DISOCC")
+    ) * int(mcap_match.group(1))
+    if max_represented != 160 or manifest.get("temporal", {}).get("directReservoirMaxRepresentedSamples") != max_represented or max_represented >= 256:
+        raise SystemExit("Direct reservoir M bound must preserve exact float32 age/64 metadata encoding")
     canonical_buffers = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     required_macros = ["SR_CONTRACT_VERSION 1"] + [macro + " 1" for macro in expected_capabilities.values()]
     for macro in required_macros:
