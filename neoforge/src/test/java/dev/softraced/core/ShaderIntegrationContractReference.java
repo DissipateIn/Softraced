@@ -18,7 +18,7 @@ public final class ShaderIntegrationContractReference {
              }}
             """;
         var current = ShaderIntegrationContract.parse(valid);
-        check(current.compatible() && !current.legacy(), "accepts supported contract major with newer minor/patch");
+        check(current.compatible() && !current.legacy(), "accepts supported contract major with newer minor/patch; parser reason: " + current.reason());
         check(current.enabledOptionalCapabilities().contains("restir_direct"), "recognizes enabled optional capability");
         check(!current.enabledOptionalCapabilities().contains("svgf"), "does not advertise explicitly disabled capability");
         check("unfiltered".equals(current.missingOptionalCapabilities().get("svgf")), "retains declared fallback text");
