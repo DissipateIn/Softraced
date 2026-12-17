@@ -91,3 +91,32 @@ the worker can prepare data separately from the render thread submitting it.
 Use these logs alongside Java Flight Recorder to diagnose CPU-side stalls.
 They do not measure world scanning, shader dispatch duration, GPU execution,
 or frame presentation latency. For those, use the GPU capture procedure above.
+
+## In-game world-scan metrics
+
+The engine emits a rolling summary every 120 active engine ticks:
+
+- **Scan-loop p50/p95/p99 and mean**: total CPU time spent in the incremental
+  scan loop, including cursor traversal and clearing columns outside the trace
+  area.
+- **Column-work p50/p95/p99 and mean**: summed time spent inside scanned
+  8-by-8 columns, including block-state lookup, cache misses, voxel writes,
+  multi-block spill checks, and light discovery.
+- **Average scanned columns**: columns actually processed within the scan
+  budget.
+- **Average visited columns**: cursor positions examined, including positions
+  outside the configured trace radius.
+- **Average blocks**: voxel cells traversed in scanned columns.
+- **Average classification cache misses**: block states requiring
+  `WorldView.describe` and first-time classification instead of an identity
+  cache hit.
+
+The scan-loop and column-work timings overlap by design: column-work is a
+subset of scan-loop time. Compare their difference to identify cursor/area
+management overhead. Classification cache misses are a count, not a separate
+duration; correlate them with column-work percentiles and Java Flight Recorder
+to identify expensive first-seen block descriptions.
+
+These are CPU timings, not GPU execution or frame-presentation measurements.
+The metrics are emitted in rolling 120-tick windows and do not alter scan
+budgets or scheduling.
