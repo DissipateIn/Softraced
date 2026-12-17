@@ -33,6 +33,25 @@ public final class FeatureSelfTest {
 
     public static void main(String[] a) throws Exception {
         ShaderIntegrationContractReference.run();
+        // Vanilla stained glass uses the tuned dye tint; modded coloured glass derives hue from map colour.
+        float[] vanillaRedGlass = SrEngine.resolveGlassTint(
+                new BlockData("minecraft:red_stained_glass", null, 0, false, false, false, 0xff0000, null),
+                "red_stained_glass");
+        float[] moddedCyanGlass = SrEngine.resolveGlassTint(
+                new BlockData("mod:cyan_glass", null, 0, false, false, false, 0x2080ff, null),
+                "cyan_glass");
+        float[] neutralGlass = SrEngine.resolveGlassTint(
+                new BlockData("mod:clear_glass", null, 0, false, false, false, 0x808080, null),
+                "clear_glass");
+        float[] clearGlass = SrEngine.resolveGlassTint(
+                new BlockData("minecraft:glass", null, 0, false, false, false, 0x808080, null),
+                "glass");
+        check(vanillaRedGlass != null && vanillaRedGlass[0] > vanillaRedGlass[1] * 4f,
+                "vanilla stained glass retains its dye-specific transmission tint");
+        check(moddedCyanGlass != null && moddedCyanGlass[2] > moddedCyanGlass[1] && moddedCyanGlass[1] > moddedCyanGlass[0],
+                "modded coloured glass derives linear RGB tint from map colour");
+        check(neutralGlass == null && clearGlass == null,
+                "neutral/clear glass does not acquire a false colour tint");
         // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
         check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
             && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
