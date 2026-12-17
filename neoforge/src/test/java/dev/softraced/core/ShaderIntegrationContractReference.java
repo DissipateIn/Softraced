@@ -29,6 +29,8 @@ public final class ShaderIntegrationContractReference {
         check(!ShaderIntegrationContract.parse("{broken").compatible(), "malformed manifest fails closed");
         check(!ShaderIntegrationContract.parse(valid.replace("1.4.2", "2.0.0")).compatible(),
                 "rejects unsupported contract major");
+        check(!ShaderIntegrationContract.parse(valid.replace("1.4.2", "1.beta.2")).compatible(),
+                "rejects malformed semantic contract version");
         check(!ShaderIntegrationContract.parse(valid.replace("0x53520001", "0x00000000")).compatible(),
                 "rejects incompatible ABI magic");
         check(!ShaderIntegrationContract.parse(valid.replace("scene\":7", "scene\":9")).compatible(),
