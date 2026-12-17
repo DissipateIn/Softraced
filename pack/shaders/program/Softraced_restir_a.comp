@@ -63,10 +63,10 @@ void main() {
 			bool sameSurface = srMaterialMatches(pq, even, px) && history.a > 0.0
 					&& abs(history.a - expectedDepth) <= max(0.1, 0.02 * expectedDepth)
 					&& dot(prev.surfaceNormal, N) >= 0.85;
-			if (sameSurface && prev.M > 0.0 && prev.W > 0.0) {
+			if (sameSurface && prev.M > 0.0 && prev.W > 0.0 && prev.age < float(SR_RESTIR_MAX_AGE)) {
 				SrReservoir m = srResEmpty();
 				srResUpdate(m, int(r.y), srTarget(int(r.y), local, N, hs) * r.W * r.M, r.M);
-				srResMerge(m, prev, local, N, hs, SR_RESTIR_MCAP);
+				if (srResMerge(m, prev, local, N, hs, SR_RESTIR_MCAP)) m.age = min(prev.age + 1.0, 63.0);
 				srResFinish(m, local, N, hs);
 				if (m.y >= 0.0) r = m;
 			}
