@@ -16,9 +16,11 @@ public final class ShapeTable {
     private final Map<String, Integer> dedupe = new HashMap<>();
     private int count = 1;
     private long version;
+    private long droppedRegistrations;
 
     public int count() { return count; }
     public long version() { return version; }
+    public long droppedRegistrations() { return droppedRegistrations; }
     public int[] raw() { return data; }
 
     /** @return shape id (1..255), or 0 if the table is full. Identical (palette, mask) pairs share one id. */
@@ -27,7 +29,7 @@ public final class ShapeTable {
         String key = paletteId + "/" + Arrays.hashCode(mask) + "/" + Arrays.toString(mask);
         Integer have = dedupe.get(key);
         if (have != null) return have;
-        if (count >= MAX_SHAPES) return 0;
+        if (count >= MAX_SHAPES) { droppedRegistrations++; return 0; }
         int id = count++;
         data[id * STRIDE] = paletteId;
         System.arraycopy(mask, 0, data, id * STRIDE + 4, MASK_UINTS);
