@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.softraced.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "GpuDispatchMixin263",
+    "IrisProgramNameMixin263",
+    "IrisComputeProgramDestroyMixin263",
+    "FrontendGpuDeviceAccessorMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
