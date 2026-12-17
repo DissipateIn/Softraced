@@ -3,7 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.softraced.forge.mixin",
   "compatibilityLevel": "JAVA_17",
-  "refmap": "softraced.oculus.refmap.json",
   "mixins": [
     "OculusProgramNameMixin",
     "OculusComputeDispatchMixin"
