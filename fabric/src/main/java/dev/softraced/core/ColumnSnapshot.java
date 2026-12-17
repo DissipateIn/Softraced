@@ -18,6 +18,8 @@ public final class ColumnSnapshot implements WorldView {
     private final BlockData[] states;
     private final int[] stateIds;
 
+    private static final StateToken AIR_TOKEN = new StateToken(-1);
+
     private static final class StateToken {
         final int id;
         StateToken(int id) { this.id = id; }
@@ -93,7 +95,7 @@ public final class ColumnSnapshot implements WorldView {
         int y0 = captureOriginY;
         int ix = x - (blockX - 1), iz = z - (blockZ - 1), iy = y - y0;
         if (ix < 0 || ix >= WIDTH || iz < 0 || iz >= WIDTH || iy < 0
-                || iy >= stateIds.length / (WIDTH * WIDTH)) return tokens.length == 0 ? null : tokens[0];
+                || iy >= stateIds.length / (WIDTH * WIDTH)) return AIR_TOKEN;
         return tokens[stateIds[(iy * WIDTH + iz) * WIDTH + ix]];
     }
 
