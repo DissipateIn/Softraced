@@ -134,10 +134,10 @@ def main() -> None:
         for stage, source in (("vert", "ArmorGlint.vert"), ("frag", "ArmorGlint.frag")):
             wrapper = include_root / "program" / ("__ci_armor_glint." + stage)
             wrapper.write_text(
-                "#version 450 compatibility\\n"
-                "#extension GL_GOOGLE_include_directive : require\\n"
-                "#define IS_OVERWORLD\\n"
-                + "#include \"program/Gbuffers/" + source + "\"\\n",
+                "#version 450 compatibility\n"
+                "#extension GL_GOOGLE_include_directive : require\n"
+                "#define IS_OVERWORLD\n"
+                + "#include \"program/Gbuffers/" + source + "\"\n",
                 encoding="utf-8",
             )
             print("Compiling armor glint " + stage, flush=True)
