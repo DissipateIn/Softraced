@@ -8,6 +8,38 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class GpuUploader {
     public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; }
 
+    private static final TimingWindow PACK_TIMING = new TimingWindow("CPU buffer packing");
+    private static final TimingWindow UPLOAD_TIMING = new TimingWindow("GPU buffer upload submission");
+
+    /** Fixed-size rolling sample window; reports CPU-side durations only, never GPU execution time. */
+    private static final class TimingWindow {
+        private static final int WINDOW = 120;
+        private final String label;
+        private final long[] samples = new long[WINDOW];
+        private int size;
+        private long totalBytes;
+        private long totalBuffers;
+
+        TimingWindow(String label) { this.label = label; }
+
+        synchronized void record(long nanos, long bytes, int buffers, org.slf4j.Logger logger) {
+            samples[size++] = Math.max(0L, nanos);
+            totalBytes += bytes;
+            totalBuffers += buffers;
+            if (size < WINDOW) return;
+            long[] sorted = java.util.Arrays.copyOf(samples, size);
+            java.util.Arrays.sort(sorted);
+            logger.info("{} over {} samples: p50={} us, p95={} us, p99={} us, avg={} us, avgBytes={}, avgBuffers={}",
+                    label, WINDOW, sorted[59] / 1000L, sorted[113] / 1000L, sorted[118] / 1000L,
+                    (java.util.Arrays.stream(sorted).sum() / WINDOW) / 1000L,
+                    totalBytes / WINDOW, totalBuffers / WINDOW);
+            size = 0;
+            totalBytes = 0L;
+            totalBuffers = 0L;
+        }
+    }
+
+
     private Object lastHolder;
     private final AtomicReference<Packed> pending = new AtomicReference<>();
     private volatile boolean ready, disabled, everUploaded;
@@ -41,6 +73,9 @@ public final class GpuUploader {
 
     public Packed prepare(SrEngine engine) {
         if (!ready || disabled) return null;
+        long startedNanos = System.nanoTime();
+        long packedBytes = 0L;
+        int packedBuffers = 0;
         VoxelGrid grid = engine.grid;
         BlockPalette palette = engine.palette;
         SceneState scene = engine.scene;
@@ -63,6 +98,11 @@ public final class GpuUploader {
             scene.originX = originX; scene.originY = originY; scene.originZ = originZ; scene.frame = frame++;
             packed.data[SrLayout.BUF_SCENE] = GpuPacker.scene(scene);
         }
+        if (packed != null) for (ByteBuffer buffer : packed.data) if (buffer != null) {
+            packedBuffers++;
+            packedBytes += buffer.remaining();
+        }
+        PACK_TIMING.record(System.nanoTime() - startedNanos, packedBytes, packedBuffers, SoftracedClient.LOG);
         return packed;
     }
 
@@ -83,13 +123,21 @@ public final class GpuUploader {
 
     private void upload(Packed packed) {
         if (packed == null) return;
+        long startedNanos = System.nanoTime();
+        long bytes = 0L;
+        int buffers = 0;
         try {
-            for (int i = 0; i < packed.data.length; i++)
-                if (packed.data[i] != null) IrisBridge.write(lastHolder, i, packed.data[i]);
+            for (int i = 0; i < packed.data.length; i++) if (packed.data[i] != null) {
+                bytes += packed.data[i].remaining();
+                buffers++;
+                IrisBridge.write(lastHolder, i, packed.data[i]);
+            }
             everUploaded = true;
         } catch (Throwable t) {
             if (!disabled) SoftracedClient.LOG.error("Softraced upload failed", t);
             disabled = true;
+        } finally {
+            UPLOAD_TIMING.record(System.nanoTime() - startedNanos, bytes, buffers, SoftracedClient.LOG);
         }
     }
 
