@@ -89,9 +89,9 @@ public final class VoxelTracer {
             boolean crossZ = tz <= nextT + tieEpsilon;
             t = nextT;
             n[0] = n[1] = n[2] = 0;
-            if (crossX) { tx += tdx; x += sx; n[0] = -sx; }
-            if (crossY) { ty += tdy; y += sy; n[1] = -sy; }
-            if (crossZ) { tz += tdz; z += sz; n[2] = -sz; }
+            if (crossX) { x += sx; tx = ((dx > 0 ? x + 1 - ox : ox - x)) * tdx; n[0] = -sx; }
+            if (crossY) { y += sy; ty = ((dy > 0 ? y + 1 - oy : oy - y)) * tdy; n[1] = -sy; }
+            if (crossZ) { z += sz; tz = ((dz > 0 ? z + 1 - oz : oz - z)) * tdz; n[2] = -sz; }
         }
         return h;
     }
