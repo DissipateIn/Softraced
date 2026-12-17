@@ -34,7 +34,7 @@ public final class VoxelTracer {
         for (int i = 0; i < 64; i++) {
             if (st.bit(shape, cx, cy, cz)) return t;
             double nextT = Math.min(tx, Math.min(ty, tz));
-            double tieEpsilon = 4.0 * Math.ulp((float) Math.abs(nextT));
+            double tieEpsilon = Math.ulp((float) Math.abs(nextT));
             boolean crossX = tx <= nextT + tieEpsilon;
             boolean crossY = ty <= nextT + tieEpsilon;
             boolean crossZ = tz <= nextT + tieEpsilon;
@@ -83,7 +83,7 @@ public final class VoxelTracer {
                 }
             }
             double nextT = Math.min(tx, Math.min(ty, tz));
-            double tieEpsilon = 4.0 * Math.ulp((float) Math.abs(nextT));
+            double tieEpsilon = Math.ulp((float) Math.abs(nextT));
             boolean crossX = tx <= nextT + tieEpsilon;
             boolean crossY = ty <= nextT + tieEpsilon;
             boolean crossZ = tz <= nextT + tieEpsilon;
@@ -169,7 +169,7 @@ public final class VoxelTracer {
                 }
             }
             double nextT = Math.min(tmx, Math.min(tmy, tmz));
-            double tieEpsilon = 4.0 * Math.ulp((float) Math.abs(nextT));
+            double tieEpsilon = Math.ulp((float) Math.abs(nextT));
             boolean crossX = tmx <= nextT + tieEpsilon;
             boolean crossY = tmy <= nextT + tieEpsilon;
             boolean crossZ = tmz <= nextT + tieEpsilon;
