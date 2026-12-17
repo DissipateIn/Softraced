@@ -20,7 +20,7 @@ import java.util.Map;
  * to associate the GL program id with the logical name. Dispatch timestamps are
  * polled on later render-thread calls and never synchronously waited on.
  */
-final class OculusOpenGlGpuProfiler {
+public final class OculusOpenGlGpuProfiler {
     private static final int RING_SIZE = 96;
     private static final int[] START = new int[RING_SIZE];
     private static final int[] END = new int[RING_SIZE];
@@ -35,7 +35,7 @@ final class OculusOpenGlGpuProfiler {
 
     private OculusOpenGlGpuProfiler() {}
 
-    static synchronized void registerComputeProgram(Object builder) {
+    public static synchronized void registerComputeProgram(Object builder) {
         try {
             int id = readIntField(builder, "program");
             String name = readStringField(builder, "name");
@@ -45,11 +45,11 @@ final class OculusOpenGlGpuProfiler {
         }
     }
 
-    static synchronized void unregisterComputeProgram(Object program) {
+    public static synchronized void unregisterComputeProgram(Object program) {
         try { PROGRAM_NAMES.remove(readProgramId(program)); } catch (Throwable ignored) { }
     }
 
-    static void begin(Object program) {
+    public static void begin(Object program) {
         if (disabled || ACTIVE_SLOT.get() != null) return;
         try {
             RenderSystem.assertOnRenderThread();
@@ -62,19 +62,19 @@ final class OculusOpenGlGpuProfiler {
             GpuPassProfiler.Pass pass = classify(name);
             if (pass == null) return; // Do not sample unrelated shader-pack programs.
 
-            int slot = reserveSlot();
+            int slot = reserveSlot(pass);
             if (slot < 0) return; // Bounded ring: drop rather than wait or allocate.
             GL33C.glQueryCounter(START[slot], GL33C.GL_TIMESTAMP);
             ACTIVE_SLOT.set(slot);
-            ACTIVE_PASS.set(pass);
+            
         } catch (Throwable failure) {
             disable(failure);
         }
     }
 
-    private static final ThreadLocal<GpuPassProfiler.Pass> ACTIVE_PASS = new ThreadLocal<>();
+    
 
-    static void end() {
+    public static void end() {
         Integer slot = ACTIVE_SLOT.get();
         if (slot == null) return;
         try {
@@ -88,7 +88,7 @@ final class OculusOpenGlGpuProfiler {
             disable(failure);
         } finally {
             ACTIVE_SLOT.remove();
-            ACTIVE_PASS.remove();
+            
         }
     }
 
@@ -130,12 +130,12 @@ final class OculusOpenGlGpuProfiler {
 
     private static final GpuPassProfiler.Pass[] SLOT_PASS = new GpuPassProfiler.Pass[RING_SIZE];
 
-    private static synchronized int reserveSlot() {
+    private static synchronized int reserveSlot(GpuPassProfiler.Pass pass) {
         for (int n = 0; n < RING_SIZE; n++) {
             int slot = (cursor + n) % RING_SIZE;
             if (!PENDING[slot] && !RESERVED[slot]) {
                 RESERVED[slot] = true;
-                SLOT_PASS[slot] = ACTIVE_PASS.get();
+                SLOT_PASS[slot] = pass;
                 cursor = (slot + 1) % RING_SIZE;
                 return slot;
             }
