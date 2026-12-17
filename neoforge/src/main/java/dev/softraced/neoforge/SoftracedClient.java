@@ -120,8 +120,9 @@ final class SoftracedClient {
         // Menus still render the 3D world behind their UI. Stop Softraced's compute passes
         // explicitly; skipping scans/uploads alone leaves the previous scene SSBO active.
         if (mc.screen != null) {
-            worker.lock();
-            try { engine.scene.enabled = false; } finally { worker.unlock(); }
+            if (worker.tryLock()) {
+                try { engine.scene.enabled = false; } finally { worker.unlock(); }
+            }
             uploader.tick(engine); // publish the inactive flag in the scene SSBO
             return;
         }
@@ -129,7 +130,10 @@ final class SoftracedClient {
         Vec3 look = player.getViewVector(1.0F);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
                 heldBlock(player.getMainHandItem()), heldBlock(player.getOffhandItem()));
-        worker.lock();
+        if (!worker.tryLock()) {
+            uploader.tick(engine); // keep render-thread uploads flowing; skip this scan tick instead of blocking the frame
+            return;
+        }
         try {
             engine.scene.enabled = true;
             if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); uploader.invalidate(); }
