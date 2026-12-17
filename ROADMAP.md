@@ -152,13 +152,31 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - Better acceleration structures.
 - [x] Skip redundant receiver-visibility traversal when the selected ReSTIR GI sample is the fresh cosine sample already traced from the current receiver; reused samples remain visibility-validated, and occlusion fallback reuses the already-traced sample. GPU timing and in-game validation remain pending.
 - [x] Disable Softraced compute passes while Minecraft renders an in-game GUI over the world, using a flag in the existing scene SSBO eye vector; resume on screen close without reallocating buffers. In-game validation remains pending.
-- [ ] Add GPU timing instrumentation for the ReSTIR candidate, spatial reuse,
-  visibility/shading, GI, and SVGF passes. Use asynchronous timer-query
-  retrieval where the active rendering backend supports it; do not stall the
-  render thread waiting for query results.
-- [ ] Add pass-level GPU timer-query instrumentation for ReSTIR, visibility,
-  GI, and SVGF. The current Iris bridge exposes buffer upload, not shader-pass
-  dispatch boundaries; do not label CPU submission time as GPU execution time.
+- [x] Add the backend-neutral GPU pass timing collector and 120-sample
+  per-pass percentile windows (p50/p95/p99, mean, min, max), with reference
+  tests in every loader module. This is the aggregation foundation only; it
+  does not emit GPU timings until a renderer query adapter is connected.
+- [x] Add an Iris OpenGL GPU timer-query adapter for the Fabric 1.21.11
+  profile. It wraps actual Iris compute dispatches, captures logical program
+  names at Iris link time (independent of optional GL debug labels), and maps
+  Softraced programs to voxel trace, ReSTIR direct/spatial/GI, and SVGF
+  à-trous. It uses asynchronous timestamp-query polling and drops samples
+  rather than waiting when the bounded query ring is full. CI validates
+  compilation; the adapter still requires in-game GPU validation.
+- [x] Implement separate Iris 1.12.3 / Minecraft 26.3 GPU pass-timing
+  paths: OpenGL timestamp queries around Iris compute calls, plus native
+  Vulkan timestamp writes inside Iris' actual direct/indirect dispatch
+  command buffer. Both classify passes by logical program name, use bounded
+  asynchronous query rings, and convert Vulkan ticks with the device period.
+  CI and in-game runtime validation are still required.
+- [x] Implement a Vitrail 26.2 native-Vulkan timestamp-query adapter. It
+  brackets the actual `vkCmdDispatch` instruction in Vitrail's compute pass,
+  classifies the shader by its logical path, and asynchronously polls a bounded
+  RenderPearl query pool. Device timestamp ticks are converted using the GPU's
+  reported timestamp period. CI and in-game hook/query validation remain pending.
+- [ ] Validate Oculus/Forge independently. A backend without a safe dispatch
+  hook must report profiling unavailable rather than substitute CPU submission
+  durations.
 - [x] Document a repeatable external GPU-capture protocol with warm-up, fixed
   camera/scene conditions, frame-time percentiles (p50/p95/p99), pass timing,
   active-light count, resolution, and hardware/driver metadata.

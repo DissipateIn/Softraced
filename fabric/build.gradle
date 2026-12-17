@@ -33,7 +33,10 @@ version = project.mod_version
 group = project.maven_group
 base { archivesName = "softraced-fabric-${mcVersion}" }
 
-repositories { mavenCentral() }
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
 
 dependencies {
     minecraft "com.mojang:minecraft:${mcVersion}"
@@ -49,6 +52,8 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
     // Compile-time only: Softraced uses Iris' public classes (no mixins), Iris provides them at runtime.
     compileOnly files(irisJar)
+    // Fabric Loader supplies Mixin at runtime; compile-only annotations are needed by both Iris profiling adapters.
+    compileOnly 'net.fabricmc:sponge-mixin:0.17.5+mixin.0.8.7'
     // Mod Menu API (optional at runtime: the "modmenu" entrypoint is only loaded when Mod Menu is installed)
     compileOnly files(modMenuJar)
 }
@@ -91,10 +96,15 @@ if (target12111) {
     )
 }
 
+if (!target12111) {
+    sourceSets.main.java.srcDir 'src/263/java'
+    sourceSets.main.resources.srcDir 'src/263/resources'
+}
+
 // Plain-main tests (no JUnit): ./gradlew selfTest (includes bundled light definitions)
 sourceSets { test { java { srcDir 'src/test/java' } } }
 dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
-['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference', 'GpuPassProfilerReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
@@ -102,7 +112,7 @@ dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
     }
 }
 tasks.named('selfPackSelfTest') { args '../pack/shaders/softraced_lights.json' }
-tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference' }
+tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference', 'selfGpuPassProfilerReference' }
 
 // The tests are plain main() programs run by 'selfTest' above, not JUnit tests, so Gradle's own 'test' task has nothing to run.
 tasks.named('test') { enabled = false }

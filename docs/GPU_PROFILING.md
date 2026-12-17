@@ -2,10 +2,11 @@
 
 This protocol compares the experimental receiver-aware ReSTIR candidate with
 the existing scene-wide PDF-corrected CDF sampler. It is deliberately explicit
-about what is measured: the current mod-side Iris bridge can observe CPU
-voxel-scanning, packing, and buffer-upload submission, but it does not expose
-the shader-pack compute-dispatch boundaries needed for in-process GPU timer
-queries. Do not report CPU submission duration as GPU execution time.
+about what is measured: CPU voxel-scanning, packing, and buffer-upload
+submission are separate from GPU execution. The Iris and Vitrail adapters now
+provide backend-native timestamps around supported compute dispatches, but
+external GPU captures remain the independent reference for validating those
+measurements. Never report CPU submission duration as GPU execution time.
 
 ## A/B variants
 
@@ -60,6 +61,62 @@ settings, or light-selection limits between captures.
   variance reduction is not outweighed by increased p95/p99 GPU frame time.
 - Keep A available as the fallback and diagnostic baseline.
 
+## GPU pass timing collector foundation
+
+The first implementation milestone adds `GpuPassProfiler` to each loader module.
+It accepts completed GPU-query durations in nanoseconds, maintains independent
+120-sample windows for voxel tracing, ReSTIR direct, ReSTIR spatial reuse,
+ReSTIR GI, SVGF à-trous, and other passes, and reports p50/p95/p99, mean,
+minimum, and maximum in microseconds. Its input API is deliberately named
+`recordGpuTimeNanos`: callers must supply GPU execution durations, not CPU
+submission time, frame time, or wall-clock time around a dispatch call.
+
+The collector performs no graphics API calls and never waits for the GPU.
+A renderer adapter must poll query availability and submit a sample only after
+the result is ready. The reference test verifies invalid-sample rejection,
+independent per-pass windows, and reset after a complete reporting window.
+
+**Iris adapter status:** the Fabric Minecraft 1.21.11 profile has an
+Iris 1.10.8 OpenGL timer-query adapter. It wraps Iris' actual compute dispatch,
+captures logical program names, and polls timestamp-query availability
+asynchronously using a bounded 96-entry ring. It never waits for query results.
+
+The Fabric 26.3 / Iris 1.12.3 profile has separate backend adapters.
+For OpenGL, a bounded OpenGL timestamp-query ring brackets Iris' compute call
+and asynchronously polls query availability. It only activates when
+`GpuDeviceInfo.backendName()` reports OpenGL. For Vulkan, a mixin wraps the
+actual `VK10.vkCmdDispatch` and `vkCmdDispatchIndirect` calls inside Iris'
+`VulkanComputePipeline`, writing timestamps into the exact
+`VkCommandBuffer` that contains the dispatch. It uses a RenderPearl
+`VulkanQueryPool`, reads results through the public query-pool API, and
+converts device ticks to nanoseconds using the reported timestamp period.
+Each query pair is reset in the same command buffer before reuse. Both paths
+use bounded 96-dispatch rings and drop samples when full. Pass
+classification uses Iris' logical compute-program name, not driver labels.
+
+The Vitrail 26.2 adapter hooks Vitrail's private compute-pass dispatch method
+at the actual `vkCmdDispatch` instruction. It writes native Vulkan timestamps
+into the same `VkCommandBuffer` immediately before and after the dispatch,
+using the RenderPearl `VulkanQueryPool` created by the active device. The query
+pool handle is accessed through a narrowly scoped Mixin invoker; each query
+pair is reset before reuse, and results are polled through the public
+`TimestampQueryPool` API in a separate 96-dispatch ring without waiting. Both Vulkan adapters convert device timestamp ticks to
+nanoseconds using the device's reported timestamp period.
+
+The Iris 26.3 OpenGL interval includes the compute call's queued GL work and
+barriers; the Vulkan interval brackets the native dispatch command. These
+should not be interpreted as isolated shader-kernel time when commands overlap
+or the backend schedules concurrent compute. The Vitrail hook also brackets
+the native dispatch instruction itself. None of these paths reports CPU
+wall-clock submission time as GPU execution.
+
+These are initial integrations—not yet end-to-end validated features. CI
+compilation does not prove the mixins fire or that timestamps correspond to
+the expected GPU work on a running client. In-game validation remains
+required. Oculus/Forge remains separate adapter work. A renderer without a
+safe dispatch hook must report profiling unavailable rather than silently
+falling back to CPU timings.
+
 ## CPU-side profiling
 
 Use Java Flight Recorder separately for world scanning, voxel updates, CPU
@@ -70,9 +127,9 @@ packing, and upload submission. A suitable launch option is:
 ```
 
 Inspect the recording with JDK Mission Control or `jfr` tooling. CPU timings
-must remain separate from GPU pass timings. The project still needs an Iris
-render-pass timing integration before it can publish automatic in-game GPU
-pass percentiles.
+must remain separate from GPU pass timings. The dispatch adapters can provide automatic GPU pass percentiles when their
+runtime hooks and query pools are available; external GPU captures remain the
+independent validation reference.
 
 ## In-game CPU upload metrics
 

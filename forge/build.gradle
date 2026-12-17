@@ -45,7 +45,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.
 
 // Plain-main tests (no JUnit): ./gradlew selfTest (includes bundled light definitions)
 sourceSets { test { java { srcDir 'src/test/java' } } }
-['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference', 'GpuPassProfilerReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
@@ -53,6 +53,6 @@ sourceSets { test { java { srcDir 'src/test/java' } } }
     }
 }
 tasks.register('selfTest') {
-    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference'
+    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference', 'selfGpuPassProfilerReference'
 }
 tasks.named('selfPackSelfTest') { args '../pack/shaders/softraced_lights.json' }

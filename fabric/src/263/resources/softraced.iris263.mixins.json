@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.softraced.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "GpuDispatchMixin263",
+    "IrisVulkanComputeDispatchMixin263",
+    "VulkanQueryPoolInvoker263",
+    "IrisProgramNameMixin263"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
