@@ -146,6 +146,7 @@ final class SoftracedClient {
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
                 engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null), readConfigFile("softraced_lights.json"));
+                loadAllModels();
                 uploader.invalidate();
                 refreshPackOptions(true);
             } else if (++optsTimer % 40 == 0) refreshPackOptions(false);
@@ -229,10 +230,19 @@ final class SoftracedClient {
             else Files.writeString(cfg, engine.config.toJson());          // first start: write the defaults so users can edit them
         } catch (IOException | RuntimeException e) { SoftracedForge.LOGGER.warn("Could not read softraced.json: {}", e.toString()); }
         engine.loadMaterials(readConfigFile("softraced_materials.json"));
+        loadAllModels();
+    }
+
+    private void loadAllModels() {
+        engine.clearModels();
+        for (var entry : PackFiles.readVoxModels().entrySet()) {
+            try { engine.setModel(entry.getKey(), VoxFormat.read(entry.getValue())); }
+            catch (RuntimeException ex) { SoftracedForge.LOGGER.warn("Shader-pack model {} failed: {}", entry.getKey(), ex.toString()); }
+        }
         Path models = configDir.resolve("softraced_models");
-        for (var e : engine.config.blockModels.entrySet()) {
-            try { engine.setModel(e.getKey(), VoxFormat.read(Files.readAllBytes(models.resolve(e.getValue())))); }
-            catch (IOException | RuntimeException ex) { SoftracedForge.LOGGER.warn("Custom model {} -> {} failed: {}", e.getKey(), e.getValue(), ex.toString()); }
+        for (var entry : engine.config.blockModels.entrySet()) {
+            try { engine.setModel(entry.getKey(), VoxFormat.read(Files.readAllBytes(models.resolve(entry.getValue())))); }
+            catch (IOException | RuntimeException ex) { SoftracedForge.LOGGER.warn("Custom model {} -> {} failed: {}", entry.getKey(), entry.getValue(), ex.toString()); }
         }
     }
 
