@@ -234,6 +234,37 @@ public final class CoreSelfTest {
         VoxelTracer.transmittance(partialGrid, pal.colorOpacity, 5.5, 5.75, 5.5, 15.5, 5.75, 5.5, tr);
         partialMirror.transmittance(packedPalette, 5.5f, 5.75f, 5.5f, 15.5f, 5.75f, 5.5f, packedTr);
         check(tr[0] == 1f && packedTr[0] == 1f, "packed transmittance passes above partial geometry");
+        
+        // The 16^3 sub-voxel DDA must also cross tied X/Y boundaries atomically.
+        int[] sideOnlyMask = new int[ShapeTable.MASK_UINTS];
+        int sideOnlyBit = (8 * 16 + 0) * 16 + 1; // (1,0,8): touched only at the (1/16,1/16) corner
+        sideOnlyMask[sideOnlyBit >> 5] |= 1 << (sideOnlyBit & 31);
+        int sideOnlyShape = partialGrid.shapes.register(8, sideOnlyMask);
+        PackedTracerMirror subvoxelMirror = new PackedTracerMirror(partialGrid);
+        int[] sideNormal = {0, 0, 0}, sideMirrorNormal = {0, 0, 0};
+        double sideOnlyHit = VoxelTracer.partialHit(partialGrid.shapes, sideOnlyShape,
+                .03125, .03125, .53125, 1, 1, 0, 0, 0, 0, 0, .8, sideNormal);
+        float sideOnlyMirrorHit = subvoxelMirror.partialHit(sideOnlyShape,
+                new float[]{.03125f, .03125f, .53125f}, new float[]{1, 1, 0},
+                new int[]{0, 0, 0}, 0, .8f, sideMirrorNormal);
+        check(sideOnlyHit < 0 && sideOnlyMirrorHit < 0,
+                "sub-voxel edge crossing ignores a partial-shape cell touched only at the boundary");
+        int[] diagonalMask = new int[ShapeTable.MASK_UINTS];
+        int diagonalBit = (8 * 16 + 1) * 16 + 1; // (1,1,8): the actual diagonal path cell
+        diagonalMask[diagonalBit >> 5] |= 1 << (diagonalBit & 31);
+        int diagonalShape = partialGrid.shapes.register(9, diagonalMask);
+        subvoxelMirror = new PackedTracerMirror(partialGrid);
+        int[] diagonalNormal = {0, 0, 0}, diagonalMirrorNormal = {0, 0, 0};
+        double diagonalHit = VoxelTracer.partialHit(partialGrid.shapes, diagonalShape,
+                .03125, .03125, .53125, 1, 1, 0, 0, 0, 0, 0, .8, diagonalNormal);
+        float diagonalMirrorHit = subvoxelMirror.partialHit(diagonalShape,
+                new float[]{.03125f, .03125f, .53125f}, new float[]{1, 1, 0},
+                new int[]{0, 0, 0}, 0, .8f, diagonalMirrorNormal);
+        check(diagonalHit >= 0 && diagonalMirrorHit >= 0
+                && Math.abs(diagonalHit - diagonalMirrorHit) < 1e-5
+                && diagonalNormal[0] == -1 && diagonalNormal[1] == -1
+                && diagonalMirrorNormal[0] == -1 && diagonalMirrorNormal[1] == -1,
+                "sub-voxel diagonal hit preserves the simultaneous two-face entry normal");
 
         // Endpoint voxels are excluded, and a ray entering the allocated window from outside still sees blockers.
         VoxelGrid endpointGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
