@@ -136,12 +136,15 @@ public final class CoreSelfTest {
         PackedTracerMirror nearTieMirror = new PackedTracerMirror(nearTieGrid);
         var nearTieHit = VoxelTracer.trace(nearTieGrid, 5.5, 5.5, 5.5, 1, 1.0000005, 0, 101);
         int[] nearTieMirrorHit = nearTieMirror.trace(5.5f, 5.5f, 5.5f, 1f, 1.0000005f, 0f, 101f, boundaryT);
-        check(nearTieHit.hit && nearTieMirrorHit != null
-                && nearTieHit.x == 105 && nearTieHit.y == 106 && nearTieHit.z == 5
-                && nearTieHit.nx == 0 && nearTieHit.ny == -1
-                && nearTieMirrorHit[0] == 105 && nearTieMirrorHit[1] == 106
+        check(nearTieHit.hit && nearTieHit.x == 105 && nearTieHit.y == 106 && nearTieHit.z == 5
+                && nearTieHit.nx == 0 && nearTieHit.ny == -1,
+                "CPU long-distance near-tie expected (105,106,5)/Y normal; got hit=" + nearTieHit.hit
+                        + " voxel=(" + nearTieHit.x + "," + nearTieHit.y + "," + nearTieHit.z + ") normal=("
+                        + nearTieHit.nx + "," + nearTieHit.ny + "," + nearTieHit.nz + ")");
+        check(nearTieMirrorHit != null && nearTieMirrorHit[0] == 105 && nearTieMirrorHit[1] == 106
                 && nearTieMirrorHit[3] == 0 && nearTieMirrorHit[4] == -1,
-                "long-distance near-tie preserves the earlier Y-only voxel in CPU and packed mirror");
+                "packed long-distance near-tie expected (105,106,5)/Y normal; got "
+                        + java.util.Arrays.toString(nearTieMirrorHit));
 
         // brute-force cross-check against dense sampling
         java.util.Random r = new java.util.Random(1);
