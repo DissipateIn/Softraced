@@ -94,7 +94,7 @@ public final class PackFiles {
     /** Loads MagicaVoxel models from shaders/softraced_models/<namespace>/<block>.vox in the active pack. */
     public static java.util.Map<String, byte[]> readVoxModels() {
         String name = currentPackName();
-        Path directory = Iris.getShaderpacksDirectory();
+        Path directory = packsDir();
         if (name == null || directory == null) return new java.util.LinkedHashMap<>();
         return dev.softraced.core.VoxPackReader.read(directory.resolve(name));
     }
