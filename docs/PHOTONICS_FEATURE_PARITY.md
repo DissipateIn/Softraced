@@ -58,13 +58,14 @@ These changes address identified estimator errors, but they do not make Softrace
 - [x] Add a validator round-trip test for the GI metadata age/normal/sample bit layout.
 - [ ] Add runtime/reference tests for age expiry, radius limits, and temporal reset after camera cuts/disocclusion.
 - [ ] Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
-- Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
 
 ### 3D model discovery
 - [x] Discover MagicaVoxel assets in the active shader pack at `shaders/softraced_models/<namespace>/<block>.vox` for both folder and ZIP packs.
 - [x] Reload discovered models when the active shader pack changes or `/softraced reload` runs.
-- [x] Apply explicit `config/softraced.json` block-model mappings after shader-pack models so user mappings override pack-provided models.
-- [ ] Add native Minecraft resource-pack discovery (separate from the active shader-pack asset convention).
+- [x] Discover native Minecraft resource-pack models at `assets/<namespace>/softraced_models/<block path>.vox`; the resource manager applies enabled-pack priority.
+- [x] Resolve model precedence as native resource pack < active shader pack < explicit `config/softraced.json` mappings.
+- [x] Detect native model content changes on a two-second polling interval and rebuild the model set / voxel window; `/softraced reload` also rebuilds it.
+- [x] Apply explicit `config/softraced.json` block-model mappings after pack-provided models so user mappings override them.
 - [ ] Add dedicated tests for ZIP/folder discovery, malformed files, namespace collisions, and bounded model memory.
 
 ### Light and voxel capacity
