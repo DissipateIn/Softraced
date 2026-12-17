@@ -94,10 +94,10 @@ public final class CoreSelfTest {
         check(tr[0] == 0f, "opaque behind glass blocks light");
 
         // ---- packed-buffer transmittance mirror vs CPU reference ----
-        PackedTracerMirror transMirror = new PackedTracerMirror(tg);
         var packedPalette = GpuPacker.palette(pal);
         float[] packedTr = new float[3];
         tg.setKind(12, 5, 5, 0, VoxelGrid.AIR);
+        PackedTracerMirror transMirror = new PackedTracerMirror(tg);
         VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
         transMirror.transmittance(packedPalette, 5.5f, 5.5f, 5.5f, 15.5f, 5.5f, 5.5f, packedTr);
         check(Math.abs(tr[0] - packedTr[0]) < 1e-5 && Math.abs(tr[1] - packedTr[1]) < 1e-5
