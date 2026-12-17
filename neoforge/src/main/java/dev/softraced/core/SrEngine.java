@@ -32,6 +32,54 @@ public final class SrEngine {
     /** Multi-block models: spills = {dx, dy, dz, shapeId, ...} for the cells of the model beyond the placed block (offsets 0..1 towards +X/+Y/+Z). */
     private int bigModels;
 
+    // Rolling scan telemetry is deliberately allocation-free on the hot path.
+    private static final System.Logger PERF_LOG = System.getLogger("Softraced/perf");
+    private static final int SCAN_METRIC_WINDOW = 120;
+    private final long[] scanLoopSamples = new long[SCAN_METRIC_WINDOW];
+    private final long[] scanColumnSamples = new long[SCAN_METRIC_WINDOW];
+    private final int[] scanColumnCounts = new int[SCAN_METRIC_WINDOW];
+    private final long[] scanBlockCounts = new long[SCAN_METRIC_WINDOW];
+    private final int[] scanCacheMissCounts = new int[SCAN_METRIC_WINDOW];
+    private int scanMetricSize;
+    private long scanColumnNanosThisTick, scanBlocksThisTick;
+    private int scanCacheMissesThisTick;
+
+    private void recordScanMetrics(long loopNanos, int columnsScanned) {
+        int i = scanMetricSize++;
+        scanLoopSamples[i] = Math.max(0L, loopNanos);
+        scanColumnSamples[i] = Math.max(0L, scanColumnNanosThisTick);
+        scanColumnCounts[i] = columnsScanned;
+        scanBlockCounts[i] = scanBlocksThisTick;
+        scanCacheMissCounts[i] = scanCacheMissesThisTick;
+        scanColumnNanosThisTick = 0L;
+        scanBlocksThisTick = 0L;
+        scanCacheMissesThisTick = 0;
+        if (scanMetricSize < SCAN_METRIC_WINDOW) return;
+        long[] loop = scanLoopSamples.clone();
+        long[] column = scanColumnSamples.clone();
+        long[] blocks = scanBlockCounts.clone();
+        int[] columns = scanColumnCounts.clone();
+        int[] misses = scanCacheMissCounts.clone();
+        Arrays.sort(loop);
+        Arrays.sort(column);
+        Arrays.sort(blocks);
+        Arrays.sort(columns);
+        Arrays.sort(misses);
+        long loopAvg = 0L, columnAvg = 0L, blockAvg = 0L;
+        long columnsAvg = 0L, missesAvg = 0L;
+        for (int n = 0; n < SCAN_METRIC_WINDOW; n++) {
+            loopAvg += loop[n]; columnAvg += column[n]; blockAvg += blocks[n];
+            columnsAvg += columns[n]; missesAvg += misses[n];
+        }
+        PERF_LOG.log(System.Logger.Level.INFO,
+                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgColumns={9}, avgBlocks={10}, avgClassifyCacheMisses={11}",
+                SCAN_METRIC_WINDOW,
+                loop[59] / 1000L, loop[113] / 1000L, loop[118] / 1000L, loopAvg / SCAN_METRIC_WINDOW / 1000L,
+                column[59] / 1000L, column[113] / 1000L, column[118] / 1000L, columnAvg / SCAN_METRIC_WINDOW / 1000L,
+                columnsAvg / SCAN_METRIC_WINDOW, blockAvg / SCAN_METRIC_WINDOW, missesAvg / SCAN_METRIC_WINDOW);
+        scanMetricSize = 0;
+    }
+
     // ------------------------------------------------------------------ pack / config data
     /** All arguments may be null. */
     public void loadPack(String packLightsJson, String userLightsJson) {
@@ -183,6 +231,7 @@ public final class SrEngine {
             }
             scanColumn(world, cx, cz); colActive[col] = true; scanned++;
         }
+        recordScanMetrics(System.nanoTime() - scanStarted, scanned);
         scene.eyeX = (float) p.x(); scene.eyeY = (float) p.eyeY(); scene.eyeZ = (float) p.z();
 
         if (tickCounter++ % config.lightReselectTicks() == 0) {          // re-select world lights (5x per second at full quality)
@@ -220,6 +269,7 @@ public final class SrEngine {
 
     // ------------------------------------------------------------------ scanning
     public void scanColumn(WorldView world, int bx, int bz) {
+        long columnStarted = System.nanoTime();
         int top = Math.min(grid.originY() + SrLayout.WINDOW_Y, world.maxYExclusive());
         for (int x = bx; x < bx + 8; x++) for (int z = bz; z < bz + 8; z++) {
             int prevOver = 0;                                                   // tall outline (fence/wall) spilling into this cell from below
@@ -238,6 +288,8 @@ public final class SrEngine {
                 } else if (!worldLights.isEmpty()) worldLights.remove(key);
             }
         }
+        scanBlocksThisTick += (long) (top - grid.originY()) * 64L;
+        scanColumnNanosThisTick += System.nanoTime() - columnStarted;
     }
 
     /** Shape id a multi-block model placed at (x-dx, y-dy, z-dz) puts into this (empty) cell, or 0. */
@@ -253,7 +305,7 @@ public final class SrEngine {
 
     private Info info(WorldView world, Object state) {
         Info i = cache.get(state);
-        if (i == null) { i = classify(world.describe(state)); cache.put(state, i); }
+        if (i == null) { scanCacheMissesThisTick++; i = classify(world.describe(state)); cache.put(state, i); }
         return i;
     }
 
