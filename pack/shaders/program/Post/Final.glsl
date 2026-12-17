@@ -83,6 +83,40 @@ vec3 textureCatmullRomFast(in sampler2D tex, in vec2 position, in const float sh
 	return color / (l0 + l1 + l2 + l3 + l4);
 }
 
+// Anti-ringing spatial reconstruction for sub-native render resolutions.
+// The Catmull-Rom reconstruction is clamped to the local source footprint so
+// high-contrast edges do not produce bright/dark overshoot after upscaling.
+vec3 UpscaleSpatial(in ivec2 outputTexel) {
+    vec2 sourcePosition = vec2(outputTexel) * MC_RENDER_QUALITY;
+    vec3 reconstructed = textureCatmullRomFast(colortex3, sourcePosition, 0.6);
+    ivec2 sourceSize = textureSize(colortex3, 0);
+    ivec2 base = ivec2(floor(sourcePosition));
+    ivec2 p00 = clamp(base, ivec2(0), sourceSize - 1);
+    ivec2 p10 = clamp(base + ivec2(1, 0), ivec2(0), sourceSize - 1);
+    ivec2 p01 = clamp(base + ivec2(0, 1), ivec2(0), sourceSize - 1);
+    ivec2 p11 = clamp(base + ivec2(1, 1), ivec2(0), sourceSize - 1);
+    vec3 c00 = texelFetch(colortex3, p00, 0).rgb;
+    vec3 c10 = texelFetch(colortex3, p10, 0).rgb;
+    vec3 c01 = texelFetch(colortex3, p01, 0).rgb;
+    vec3 c11 = texelFetch(colortex3, p11, 0).rgb;
+    vec3 low = min(min(c00, c10), min(c01, c11));
+    vec3 high = max(max(c00, c10), max(c01, c11));
+    reconstructed = clamp(reconstructed, low, high);
+#if UPSCALE_SHARPNESS > 0.0
+    vec3 north = texelFetch(colortex3, clamp(p00 + ivec2(0, -1), ivec2(0), sourceSize - 1), 0).rgb;
+    vec3 south = texelFetch(colortex3, clamp(p00 + ivec2(0, 1), ivec2(0), sourceSize - 1), 0).rgb;
+    vec3 west = texelFetch(colortex3, clamp(p00 + ivec2(-1, 0), ivec2(0), sourceSize - 1), 0).rgb;
+    vec3 east = texelFetch(colortex3, clamp(p00 + ivec2(1, 0), ivec2(0), sourceSize - 1), 0).rgb;
+    vec3 center = c00;
+    vec3 detail = center - (north + south + west + east) * 0.25;
+    float localContrast = max(max(max(abs(detail.r), abs(detail.g)), abs(detail.b)), 0.0);
+    float edgeGate = 1.0 - smoothstep(0.08, 0.5, localContrast);
+    reconstructed += detail * (UPSCALE_SHARPNESS * edgeGate);
+    reconstructed = clamp(reconstructed, low - vec3(0.025), high + vec3(0.025));
+#endif
+    return reconstructed;
+}
+
 //----// MAIN //----------------------------------------------------------------------------------//
 float fovmultLF = 1.0;
 
@@ -267,8 +301,12 @@ void main() {
 
 	if (abs(MC_RENDER_QUALITY - 1.0) < 1e-2) {
     	finalData = CASFilter(texel);
-	}else{
+	} else {
+#if UPSCALE_FILTER == 0
 		finalData = textureCatmullRomFast(colortex3, texel * MC_RENDER_QUALITY, 0.6);
+#else
+		finalData = UpscaleSpatial(texel);
+#endif
 	}
 	#ifdef CHROMATIC_ABERRATION_ENABLED
 		finalData = ApplyChromaticAberration(gl_FragCoord.xy * screenPixelSize, finalData);
