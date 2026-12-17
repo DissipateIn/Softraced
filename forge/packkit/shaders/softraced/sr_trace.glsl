@@ -121,6 +121,15 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
 #endif
 
 // Light transmittance from a to b. The voxels holding a and b are ignored.
+float srWaterInterfaceTransmission(float cosTheta) {
+    float c = clamp(cosTheta, 0.0, 1.0);
+    float f0 = (1.333 - 1.0) / (1.333 + 1.0);
+    f0 *= f0;
+    float m = 1.0 - c;
+    float reflectance = f0 + (1.0 - f0) * m * m * m * m * m;
+    return 1.0 - reflectance;
+}
+
 vec3 srTransmittance(vec3 a, vec3 b) {
     vec3 dv = b - a;
     float len = length(dv);
@@ -137,12 +146,17 @@ vec3 srTransmittance(vec3 a, vec3 b) {
     ivec3 nn = ivec3(0);
     bool wasInside = false;
     bool translucentSeen = false;
-    for (int i = 0; i < SR_MAX_STEPS && t <= len; i++) {
+    bool waterStateKnown = false;
+    bool insideWater = false;
+    float entryCosTheta = 1.0;
+    for (int i = 0; i < SR_MAX_STEPS && t < len; i++) {
         bool inside = srInWindow(v);
         if (!inside && wasInside) break;
         wasInside = wasInside || inside;
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
         bool ends = all(equal(v, v0)) || all(equal(v, vEnd));
+        bool water = false;
+        SrPalEntry p = srPalette[0];
         if (inside) {
             int slot = srSlotOf(v);
             if (slot >= 0) {
@@ -153,8 +167,9 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                     if (th >= 0.0 && th <= len) return vec3(0.0);
                 }
                 if (k == SR_KIND_TRANSLUCENT) {
-                    SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                    if (p.colorOpacity.a < 0.0) {
+                    p = srPalette[srBlockId(v) & 0xFFFu];
+                    water = p.colorOpacity.a < 0.0;
+                    if (water) {
                         #if SR_TRANSPARENCY_MODE == 0
                             return vec3(0.0);
                         #else
@@ -179,8 +194,21 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                 }
             }
         }
+        if (!waterStateKnown) {
+            insideWater = water; // A ray starting underwater has no artificial entry reflection.
+            waterStateKnown = true;
+        } else if (water != insideWater) {
+            tint *= srWaterInterfaceTransmission(entryCosTheta);
+            insideWater = water;
+        }
         float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
+        float crossingCount = float(crossed.x) + float(crossed.y) + float(crossed.z);
+        if (crossingCount > 0.0) {
+            float cosineNumerator = (crossed.x ? abs(d.x) : 0.0)
+                    + (crossed.y ? abs(d.y) : 0.0) + (crossed.z ? abs(d.z) : 0.0);
+            entryCosTheta = min(1.0, cosineNumerator * inversesqrt(crossingCount));
+        }
         t = nextT;
         for (int ax = 0; ax < 3; ax++) {
             if (crossed[ax]) { tMax[ax] += tDelta[ax]; v[ax] += stp[ax]; }
