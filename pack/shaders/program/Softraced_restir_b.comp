@@ -49,7 +49,7 @@ void main() {
 	vec4 receiverMaterialSignature = srMaterialCurrent(px);
 	srResUpdate(r, int(own.y), srTarget(int(own.y), local, N, hs) * own.W * own.M, own.M);
 	for (int i = 0; i < SR_RESTIR_SPATIAL; i++) {
-		vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * 12.0;
+		vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * float(SR_RESTIR_SPATIAL_RADIUS);
 		ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
 		vec3 l2, N2; float d2;
 		if (!SrReconstruct(q, l2, N2, d2)) continue;
@@ -62,7 +62,7 @@ void main() {
 		// disocclusion repair: pixels with little temporal history (M small) pull extra reservoirs from a wider area
 		if (own.M < 3.0) {
 			for (int i = 0; i < SR_RESTIR_DISOCC; i++) {
-				vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * 32.0;
+				vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * float(SR_RESTIR_DISOCC_RADIUS);
 				ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
 				vec3 l2, N2; float d2;
 				if (!SrReconstruct(q, l2, N2, d2)) continue;
