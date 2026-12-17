@@ -110,12 +110,24 @@ or the backend schedules concurrent compute. The Vitrail hook also brackets
 the native dispatch instruction itself. None of these paths reports CPU
 wall-clock submission time as GPU execution.
 
+The Oculus 1.8.0 / Forge 1.20.1 profile now has a separate OpenGL adapter.
+It captures the program id and logical shader name from Oculus'
+`ProgramBuilder.buildCompute`, then wraps the actual
+`net.irisshaders.iris.gl.program.ComputeProgram.dispatch` method. A bounded
+96-pair OpenGL timestamp-query ring is polled asynchronously on subsequent
+render-thread dispatches. The adapter classifies `Softraced_trace`,
+`Softraced_restir_a`, `Softraced_restir_b`, `Softraced_restir_gi`,
+`Softraced_filter`, and `Softraced_atrous`; unrelated shader-pack compute
+programs do not consume query slots. The mixin configuration is optional, and
+profiling disables itself if timer queries or the expected reflective program
+metadata are unavailable. It never waits for query results and never reports
+CPU submission time as GPU execution.
+
 These are initial integrations—not yet end-to-end validated features. CI
 compilation does not prove the mixins fire or that timestamps correspond to
 the expected GPU work on a running client. In-game validation remains
-required. Oculus/Forge remains separate adapter work. A renderer without a
-safe dispatch hook must report profiling unavailable rather than silently
-falling back to CPU timings.
+required. A renderer without a safe dispatch hook must report profiling
+unavailable rather than silently falling back to CPU timings.
 
 ## CPU-side profiling
 
