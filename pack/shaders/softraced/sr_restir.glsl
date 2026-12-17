@@ -12,10 +12,13 @@
 #ifndef SR_RESTIR_MCAP
 	#define SR_RESTIR_MCAP 12.0
 #endif
+#ifndef SR_RESTIR_MAX_AGE
+	#define SR_RESTIR_MAX_AGE 32
+#endif
 
-struct SrReservoir { float y; float wSum; float M; float W; vec3 surfaceNormal; };
+struct SrReservoir { float y; float wSum; float M; float W; vec3 surfaceNormal; float age; };
 
-SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0, vec3(0.0)); }
+SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0, vec3(0.0), 0.0); }
 
 uint srResEpoch(vec4 v) {
 	uint packed = uint(round(v.x < 0.0 ? -v.x - 1.0 : v.x));
@@ -43,14 +46,17 @@ SrReservoir srResLoad(vec4 v) {
 	uint packed = uint(round(empty ? -v.x - 1.0 : v.x));
 	uint epoch = packed >> 9u;
 	if (epoch != (srHeader.w & 0x7FFFu)) return srResEmpty();
-	if (empty) return SrReservoir(-1.0, 0.0, 0.0, 0.0, srUnpackNormal(v.y));
-	return SrReservoir(float(packed & 511u), 0.0, v.z, v.w, srUnpackNormal(v.y));
+	float encodedAge = fract(v.z) * 64.0;
+	float representedM = floor(v.z + 1e-4);
+	float age = clamp(floor(encodedAge + 0.5), 0.0, 63.0);
+	if (empty) return SrReservoir(-1.0, 0.0, 0.0, 0.0, srUnpackNormal(v.y), age);
+	return SrReservoir(float(packed & 511u), 0.0, representedM, v.w, srUnpackNormal(v.y), age);
 }
 
 vec4 srResStore(SrReservoir r, vec3 N) {
 	uint packedEpoch = (srHeader.w & 0x7FFFu) << 9u;
 	float encodedSlot = r.y < 0.0 ? -1.0 - float(packedEpoch) : float(packedEpoch | uint(int(r.y)));
-	return vec4(encodedSlot, float(srPackNormal(N)), r.M, r.W);
+	return vec4(encodedSlot, float(srPackNormal(N)), floor(r.M + 0.5) + clamp(r.age, 0.0, 63.0) / 64.0, r.W);
 }
 
 // unshadowed target at (pos, N) for light slot s
@@ -103,11 +109,13 @@ SrReservoir srResInitial(vec3 pos, vec3 N, int candidates, float handheldScale) 
 }
 
 // merge reservoir `o` (built at another pixel / last frame) into `r`, re-evaluating its sample at the current pixel
-void srResMerge(inout SrReservoir r, SrReservoir o, vec3 pos, vec3 N, float handheldScale, float mCap) {
-	if (o.y < 0.0 || o.M <= 0.0) { return; }
+bool srResMerge(inout SrReservoir r, SrReservoir o, vec3 pos, vec3 N, float handheldScale, float mCap) {
+	if (o.y < 0.0 || o.M <= 0.0 || o.age > float(SR_RESTIR_MAX_AGE)) return false;
 	float m = min(o.M, mCap);
 	float tHat = srTarget(int(o.y), pos, N, handheldScale);
-	srResUpdate(r, int(o.y), tHat * o.W * m, m);
+	bool selected = srResUpdate(r, int(o.y), tHat * o.W * m, m);
+	if (selected) r.age = o.age;
+	return selected;
 }
 
 void srResFinish(inout SrReservoir r, vec3 pos, vec3 N, float handheldScale) {
