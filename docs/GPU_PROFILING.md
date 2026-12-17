@@ -73,3 +73,21 @@ Inspect the recording with JDK Mission Control or `jfr` tooling. CPU timings
 must remain separate from GPU pass timings. The project still needs an Iris
 render-pass timing integration before it can publish automatic in-game GPU
 pass percentiles.
+
+## In-game CPU upload metrics
+
+The mod logs two independent rolling windows (120 samples per window) when a
+Softraced-enabled pack is active:
+
+- **CPU buffer packing**: time spent constructing the CPU-side SSBO byte
+  buffers. This is the `GpuPacker` work performed by `GpuUploader.prepare`.
+- **GPU buffer upload submission**: CPU time spent issuing SSBO writes through
+  the active Iris/Vitrail bridge. This is command submission/API overhead, not
+  completion time on the GPU.
+
+Each line reports p50/p95/p99 and mean duration in microseconds, plus average
+bytes and buffer count per sample. Packing and upload samples are independent:
+the worker can prepare data separately from the render thread submitting it.
+Use these logs alongside Java Flight Recorder to diagnose CPU-side stalls.
+They do not measure world scanning, shader dispatch duration, GPU execution,
+or frame presentation latency. For those, use the GPU capture procedure above.

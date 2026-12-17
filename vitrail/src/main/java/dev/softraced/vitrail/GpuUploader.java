@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.Arrays;
 
 /**
  * Keeps the pack's SSBOs in sync with the CPU voxel grid.
@@ -18,6 +19,38 @@ public final class GpuUploader {
 
     /** Packed buffers by SSBO index; null entries are unchanged. */
     public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; }
+
+    private static final TimingWindow PACK_TIMING = new TimingWindow("CPU buffer packing");
+    private static final TimingWindow UPLOAD_TIMING = new TimingWindow("GPU buffer upload submission");
+
+    /** Fixed-size rolling sample window; reports CPU-side durations only, never GPU execution time. */
+    private static final class TimingWindow {
+        private static final int WINDOW = 120;
+        private final String label;
+        private final long[] samples = new long[WINDOW];
+        private int size;
+        private long totalBytes;
+        private long totalBuffers;
+
+        TimingWindow(String label) { this.label = label; }
+
+        synchronized void record(long nanos, long bytes, int buffers, Logger logger) {
+            samples[size++] = Math.max(0L, nanos);
+            totalBytes += bytes;
+            totalBuffers += buffers;
+            if (size < WINDOW) return;
+            long[] sorted = java.util.Arrays.copyOf(samples, size);
+            java.util.Arrays.sort(sorted);
+            logger.info("{} over {} samples: p50={} us, p95={} us, p99={} us, avg={} us, avgBytes={}, avgBuffers={}",
+                    label, WINDOW, sorted[59] / 1000L, sorted[113] / 1000L, sorted[118] / 1000L,
+                    (java.util.Arrays.stream(sorted).sum() / WINDOW) / 1000L,
+                    totalBytes / WINDOW, totalBuffers / WINDOW);
+            size = 0;
+            totalBytes = 0L;
+            totalBuffers = 0L;
+        }
+    }
+
 
     private VitrailBridge.Holder lastHolder;
     private final AtomicReference<Packed> pending = new AtomicReference<>();
@@ -56,6 +89,9 @@ public final class GpuUploader {
     /** CPU only: builds the buffers that changed. May run on the worker thread (engine lock held). */
     public Packed prepare(SrEngine engine) {
         if (!ready || disabled) return null;
+        long startedNanos = System.nanoTime();
+        long packedBytes = 0L;
+        int packedBuffers = 0;
         try {
             VoxelGrid grid = engine.grid; BlockPalette palette = engine.palette; SceneState scene = engine.scene;
             if (seenEpoch != epoch) { seenEpoch = epoch; uploadedVersion = -1; ticksSinceFull = 1000; sentFull = false; }
@@ -77,10 +113,16 @@ public final class GpuUploader {
                 scene.originX = originX; scene.originY = originY; scene.originZ = originZ; scene.frame = frame++;
                 p.data[SrLayout.BUF_SCENE] = GpuPacker.scene(scene);
             }
+            if (p != null) for (ByteBuffer buffer : p.data) if (buffer != null) {
+                packedBuffers++;
+                packedBytes += buffer.remaining();
+            }
             return p;
         } catch (Throwable t) {
             disableOnce("packing failed: " + t);
             return null;
+        } finally {
+            PACK_TIMING.record(System.nanoTime() - startedNanos, packedBytes, packedBuffers, LOG);
         }
     }
 
@@ -101,11 +143,20 @@ public final class GpuUploader {
     }
 
     private void upload(Packed p) {
+        long startedNanos = System.nanoTime();
+        long bytes = 0L;
+        int buffers = 0;
         try {
-            for (int i = 0; i < p.data.length; i++) if (p.data[i] != null) VitrailBridge.write(lastHolder, i, p.data[i]);
+            for (int i = 0; i < p.data.length; i++) if (p.data[i] != null) {
+                bytes += p.data[i].remaining();
+                buffers++;
+                VitrailBridge.write(lastHolder, i, p.data[i]);
+            }
             everUploaded = true;
         } catch (Throwable t) {
             disableOnce("upload failed: " + t);
+        } finally {
+            UPLOAD_TIMING.record(System.nanoTime() - startedNanos, bytes, buffers, LOG);
         }
     }
 
