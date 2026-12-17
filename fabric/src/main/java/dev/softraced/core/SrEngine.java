@@ -421,6 +421,21 @@ public final class SrEngine {
             Map.entry("black", new float[]{.08f, .08f, .08f}));
 
     /**
+     * Beer-Lambert absorption coefficients (inverse blocks) for water-like fluids.
+     * Minecraft map colour supplies the fluid hue; a blue-water fallback is used when unavailable.
+     */
+    static float[] waterAbsorptionCoefficients(BlockData data) {
+        float[] tint = data.mapColor() >= 0 ? linRgb(data.mapColor()) : new float[]{0.06f, 0.18f, 0.75f};
+        float peak = Math.max(tint[0], Math.max(tint[1], tint[2]));
+        if (!(peak > 1e-5f)) return new float[]{0.24f, 0.20f, 0.025f};
+        return new float[]{
+                0.025f + 0.22f * (1f - tint[0] / peak),
+                0.025f + 0.22f * (1f - tint[1] / peak),
+                0.025f + 0.22f * (1f - tint[2] / peak)
+        };
+    }
+
+    /**
      * RGB attenuation tint for glass, in linear-light space. Prefer the block state's
      * actual Minecraft map colour so modded glass and custom dye variants do not
      * collapse to the vanilla name table. The table is only a fallback for adapters
@@ -496,8 +511,11 @@ public final class SrEngine {
         // colour
         float r = .5f, g = .5f, b = .5f, opacity = 1f;
         if (d.mapColor() >= 0) { r = lin(((d.mapColor() >> 16) & 255) / 255f); g = lin(((d.mapColor() >> 8) & 255) / 255f); b = lin((d.mapColor() & 255) / 255f); }
-        if (water) { r = .1f; g = .3f; b = .45f; opacity = .55f; }
-        else if (kind == VoxelGrid.TRANSLUCENT) {
+        if (water) {
+            float[] absorption = waterAbsorptionCoefficients(d);
+            r = absorption[0]; g = absorption[1]; b = absorption[2];
+            opacity = -1f; // Negative alpha marks Beer-Lambert water absorption in the existing palette ABI.
+        } else if (kind == VoxelGrid.TRANSLUCENT) {
             opacity = path.equals("glass") || path.equals("glass_pane") ? 0f : .7f;
             float[] glassTint = glassTransmissionColor(d, path);
             if (glassTint != null) { r = glassTint[0]; g = glassTint[1]; b = glassTint[2]; }
