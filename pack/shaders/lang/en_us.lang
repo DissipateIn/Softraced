@@ -441,6 +441,12 @@ option.BLOOMY_FOG.comment=Uses bloom to simulate fog scattering.
 option.VIGNETTE_ENABLED=Vignette
 option.VIGNETTE_STRENGTH=Vignette Strength
 
+option.UPSCALE_FILTER=Spatial Upscaling Filter
+value.UPSCALE_FILTER.0=Catmull-Rom
+value.UPSCALE_FILTER.1=Edge-aware (anti-ringing)
+option.UPSCALE_SHARPNESS=Upscaling Sharpness
+option.UPSCALE_SHARPNESS.comment=Adds restrained local detail after low-resolution rendering. Set the renderer's Render Quality below 1.0 to enable upscaling.
+
 option.CAS_ENABLED=FidelityFX CAS
 option.CAS_ENABLED.comment=AMD FidelityFX Contrast-Adaptive Sharpening. Sharpens the final image
 option.CAS_STRENGTH=CAS Strength
