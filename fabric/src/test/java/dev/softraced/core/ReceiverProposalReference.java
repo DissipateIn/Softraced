@@ -137,12 +137,13 @@ public final class ReceiverProposalReference {
         double[] sceneProposal = proposal(scenePower, UNIFORM_FLOOR);
         double[] receiverProposal = proposal(receiverProxy, UNIFORM_FLOOR);
         double sceneSum = 0.0, receiverSum = 0.0;
+        boolean receiverFloor = true;
         for (int i = 0; i < LIGHTS; i++) {
             sceneSum += sceneProposal[i];
             receiverSum += receiverProposal[i];
-            check(receiverProposal[i] >= UNIFORM_FLOOR / LIGHTS - 1e-12,
-                    "receiver proposal retains a positive uniform floor for every light");
+            receiverFloor &= receiverProposal[i] >= UNIFORM_FLOOR / LIGHTS - 1e-12;
         }
+        check(receiverFloor, "receiver proposal retains a positive uniform floor for every light");
         check(Math.abs(sceneSum - 1.0) < 1e-12 && Math.abs(receiverSum - 1.0) < 1e-12,
                 "scene-wide and receiver-aware proposal PDFs both normalize to one");
 
