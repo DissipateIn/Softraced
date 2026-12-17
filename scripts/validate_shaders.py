@@ -79,7 +79,7 @@ def validate_shader_integration_contract() -> None:
     if set(optional) != set(expected_capabilities):
         raise SystemExit("Shader integration manifest optional capability set is incomplete or unexpected")
     for key, macro in expected_capabilities.items():
-        if optional[key].get("shaderMacro") != macro or not optional[key].get("fallback"):
+        if optional[key].get("shaderMacro") != macro or not optional[key].get("fallback") or optional[key].get("enabled") is not True:
             raise SystemExit(f"Optional shader capability {key} needs its matching macro and safe fallback")
     layout = (ROOT / "fabric" / "src" / "main" / "java" / "dev" / "softraced" / "core" / "SrLayout.java").read_text(encoding="utf-8")
     java_constants = {
@@ -124,6 +124,12 @@ def validate_shader_integration_contract() -> None:
         if "#define " + macro not in canonical_buffers:
             raise SystemExit(f"Canonical shader buffer contract is missing {macro}")
     for module in ("fabric", "forge", "neoforge", "vitrail"):
+        runtime_contract = (ROOT / module / "src" / "main" / "java" / "dev" / "softraced" / "core" / "ShaderIntegrationContract.java").read_text(encoding="utf-8")
+        for capability in expected_capabilities:
+            if '"' + capability + '"' not in runtime_contract:
+                raise SystemExit(f"{module} runtime contract reader is missing optional capability {capability}")
+        if "SUPPORTED_MAJOR = 1" not in runtime_contract or "0x53520001" not in runtime_contract or "manifest absent" not in runtime_contract:
+            raise SystemExit(f"{module} runtime contract reader must enforce v1 ABI and documented legacy handling")
         module_manifest = json.loads((ROOT / module / "packkit" / "shaders" / "softraced_integration.json").read_text(encoding="utf-8"))
         if module_manifest != manifest:
             raise SystemExit(f"{module} packkit integration manifest differs from the canonical shader contract")
