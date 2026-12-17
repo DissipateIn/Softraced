@@ -91,9 +91,11 @@ drops samples when full. The pass name comes from Iris' logical compute
 program name, not driver debug labels.
 
 The Vitrail 26.2 adapter hooks Vitrail's private compute-pass dispatch method
-at the actual `vkCmdDispatch` instruction. It writes timestamps on Vitrail's
-existing command encoder immediately before and after the Vulkan dispatch,
-classifies the pass by its shader path, and polls a separate 96-dispatch query
+at the actual `vkCmdDispatch` instruction. It writes native Vulkan timestamps
+into the same `VkCommandBuffer` immediately before and after the dispatch,
+using the RenderPearl `VulkanQueryPool` created by the active device. The query
+pool handle is accessed through a narrowly scoped Mixin invoker; results are
+polled through the public `TimestampQueryPool` API in a separate 96-dispatch
 ring without waiting. Both Vulkan adapters convert device timestamp ticks to
 nanoseconds using the device's reported timestamp period.
 
