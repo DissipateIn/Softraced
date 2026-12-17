@@ -12,7 +12,7 @@
 	#define SR_RESTIR_GI_MCAP 20.0
 #endif
 
-struct SrGiRes { vec3 hit; vec3 Lo; float W; float M; vec3 hitNormal; };
+struct SrGiRes { vec3 hit; vec3 Lo; float W; float M; vec3 hitNormal; float age; };
 
 vec2 srGiEncodeNormal(vec3 n) { return SrEncodeHistoryNormal(n); }
 vec3 srGiDecodeNormal(vec2 encoded) { return SrDecodeHistoryNormal(encoded); }
@@ -23,7 +23,7 @@ bool srGiHistorySurfaceMatches(float historyDepth, float expectedDepth, vec3 his
 		&& dot(historyNormal, currentNormal) >= 0.85;
 }
 
-uint srGiPackMeta(float M, vec3 hitNormal) {
+uint srGiPackMeta(float M, vec3 hitNormal, float age) {
 	uint m = uint(clamp(round(M), 0.0, 31.0));
 	uint sky = dot(hitNormal, hitNormal) < 0.5 ? 1u : 0u;
 	vec2 oct = vec2(0.0);
@@ -34,7 +34,8 @@ uint srGiPackMeta(float M, vec3 hitNormal) {
 		if (n.z < 0.0) oct = (1.0 - abs(oct.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(oct, vec2(0.0)));
 	}
 	uvec2 q = uvec2(round(clamp(oct * 0.5 + 0.5, 0.0, 1.0) * 511.0));
-	return (sky << 23u) | (m << 18u) | (q.x << 9u) | q.y;
+	uint ageBits = uint(clamp(round(age), 0.0, 255.0));
+	return (ageBits << 24u) | (sky << 23u) | (m << 18u) | (q.x << 9u) | q.y;
 }
 
 SrGiRes srGiResLoad(vec4 a, vec4 b) {
@@ -47,7 +48,7 @@ SrGiRes srGiResLoad(vec4 a, vec4 b) {
 		if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
 		n = normalize(n);
 	}
-	return SrGiRes(a.xyz, b.xyz, a.w, float((meta >> 18u) & 31u), n);
+	return SrGiRes(a.xyz, b.xyz, a.w, float((meta >> 18u) & 31u), n, float((meta >> 24u) & 255u));
 }
 float srLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
