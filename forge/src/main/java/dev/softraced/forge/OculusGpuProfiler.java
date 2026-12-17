@@ -116,14 +116,23 @@ public final class OculusGpuProfiler {
         } catch (RuntimeException | Error failure) {
             // Initialization is all-or-nothing. A failed allocation must not
             // strand the query IDs from earlier ring slots in the GL context.
-            for (Slot slot : SLOTS) {
-                if (slot == null) continue;
-                deleteQuery(slot.beginQuery, failure);
-                deleteQuery(slot.endQuery, failure);
-            }
-            Arrays.fill(SLOTS, null);
+            releaseQueryRing(failure);
             throw failure;
         }
+    }
+
+    private static void releaseQueryRing(Throwable cause) {
+        for (Slot slot : SLOTS) {
+            if (slot == null) continue;
+            deleteQuery(slot.beginQuery, cause);
+            deleteQuery(slot.endQuery, cause);
+            slot.beginQuery = 0;
+            slot.endQuery = 0;
+            slot.inUse = false;
+            slot.submitted = false;
+            slot.pass = null;
+        }
+        Arrays.fill(SLOTS, null);
     }
 
     /** Allocates one begin/end pair and rolls back the first ID if the second fails. */
@@ -197,6 +206,12 @@ public final class OculusGpuProfiler {
     private static void disable(Throwable cause) {
         if (disabled) return;
         disabled = true;
+        ACTIVE.set(-1);
+        // A runtime query failure also tears down the optional query ring. If
+        // the context is already lost, cleanup failures are attached to cause
+        // and never escape into the shader-dispatch path.
+        releaseQueryRing(cause);
+        initialized = false;
         LOG.log(System.Logger.Level.WARNING,
                 "Oculus GPU timestamp profiling disabled; rendering continues without CPU-time fallback", cause);
     }
