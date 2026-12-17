@@ -52,6 +52,7 @@ final class GlUploader {
     /** CPU only: builds the buffers that changed. May run on the worker thread (engine lock held). */
     Packed prepare(SrEngine engine) {
         if (!ready || disabled) return null;
+        final int packingEpoch = epoch;
         try {
             VoxelGrid grid = engine.grid; BlockPalette palette = engine.palette; SceneState scene = engine.scene;
             if (seenEpoch != epoch) { seenEpoch = epoch; uploadedVersion = -1; ticksSinceFull = 1000; sentFull = false; }
