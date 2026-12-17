@@ -6,7 +6,6 @@
   "client": [
     "GpuDispatchMixin263",
     "IrisProgramNameMixin263",
-    "IrisComputeProgramDestroyMixin263",
     "FrontendGpuDeviceAccessorMixin"
   ],
   "injectors": {
