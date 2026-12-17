@@ -227,9 +227,12 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_RESTIR // ReSTIR direct lighting: handles hundreds of lights cheaply (reservoir resampling + temporal/spatial reuse). Off = simple importance sampling of up to 128 lights.
 #define SR_RESTIR_CANDIDATES 4 // Light candidates per pixel per frame for ReSTIR. [1 2 3 4 6 8 12 16]
 #define SR_RESTIR_SPATIAL 2 // Neighbour reservoirs reused per pixel for ReSTIR. [0 1 2 3 4 6]
+#define SR_RESTIR_SPATIAL_RADIUS 12 // Pixel radius for direct reservoir reuse. [4 8 12 16 20 24]
 #define SR_RESTIR_GI // ReSTIR global illumination: reuses indirect-light samples over time/space (cleaner GI; needs ~130 MB more video memory at 1080p).
 #define SR_RESTIR_GI_SPATIAL 2 // Neighbour GI samples reused per pixel. [0 1 2 3 4]
+#define SR_RESTIR_GI_RADIUS_SCALE 1.0 // Scale the adaptive GI spatial-reuse radius. [0.5 0.75 1.0 1.25 1.5]
 #define SR_RESTIR_DISOCC 2 // Extra wide-area reservoir samples for freshly uncovered pixels (cuts ReSTIR noise while moving). [0 1 2 3 4 6]
+#define SR_RESTIR_DISOCC_RADIUS 32 // Pixel radius for disocclusion recovery. [16 24 32 48 64]
 #define SR_GI_SHARP // Sharper global illumination (tighter denoiser), slightly noisier.
 #define SR_BLOCKLIGHT_GI // Block lights (torches, lava ...) also bounce into global illumination.
 #define SR_BLOCKLIGHT_GI_SAMPLES 4 // Light candidates resampled per GI bounce for blocklight GI (all lights in range are considered). [1 2 4 8 16]
