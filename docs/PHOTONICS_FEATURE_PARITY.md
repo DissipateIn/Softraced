@@ -66,7 +66,7 @@ These changes address identified estimator errors, but they do not make Softrace
 - [x] Resolve model precedence as native resource pack < active shader pack < explicit `config/softraced.json` mappings.
 - [x] Detect native model content changes on a two-second polling interval and rebuild the model set / voxel window; `/softraced reload` also rebuilds it.
 - [x] Apply explicit `config/softraced.json` block-model mappings after pack-provided models so user mappings override them.
-- [ ] Add dedicated tests for ZIP/folder discovery, malformed files, namespace collisions, and bounded model memory.
+- [x] Add cross-loader tests for folder and wrapped-ZIP discovery, malformed VOX headers, namespace collisions, oversized files, and the 256-model cap. Shader-pack loading is bounded to 2 MiB per model and 16 MiB total, scans at most 4,096 candidate files, and ignores symbolic-link files.
 
 ### Light and voxel capacity
 - [x] Expose the global uploaded-light limit through the in-game settings UI and JSON configuration (32–510, two slots reserved for handheld lights).
