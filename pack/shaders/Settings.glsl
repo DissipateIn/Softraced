@@ -218,6 +218,7 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SOFTRACED_ENABLED // Use the Softraced mod's voxel ray tracing for block lights, tinted shadows and global illumination (needs the Softraced mod + Iris, otherwise the normal lighting is used).
 #define SR_LIGHT_SCALE 1.0 // Scales Softraced's ray-traced block light. [0.25 0.5 0.75 1.0 1.5 2.0 3.0 4.0 6.0 8.0 12.0 16.0]
 #define SR_DIRECT_SAMPLES 2 // Shadow rays per pixel for block light. More = less noise, slower. [1 2 3 4]
+#define SR_TRANSPARENCY_MODE 2 // 0 = opaque (fastest), 1 = first translucent boundary, 2 = accumulate all translucent voxels. [0 1 2]
 #define SR_GI_ENABLED // Path-traced one-bounce global illumination.
 #define SR_GI_DISTANCE 64 // Maximum GI ray length in blocks. [16 32 48 64 96 128]
 #define SR_GI_BRIGHTNESS 1.0 // Brightness of Softraced's indirect light. [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.5 2.0 3.0 4.0 5.0]
@@ -226,9 +227,16 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_RESTIR // ReSTIR direct lighting: handles hundreds of lights cheaply (reservoir resampling + temporal/spatial reuse). Off = simple importance sampling of up to 128 lights.
 #define SR_RESTIR_CANDIDATES 4 // Light candidates per pixel per frame for ReSTIR. [1 2 3 4 6 8 12 16]
 #define SR_RESTIR_SPATIAL 2 // Neighbour reservoirs reused per pixel for ReSTIR. [0 1 2 3 4 6]
+#define SR_RESTIR_SPATIAL_RADIUS 12 // Pixel radius for direct reservoir reuse. [4 8 12 16 20 24]
+#define SR_RESTIR_MAX_AGE 32 // Maximum consecutive frames a direct-light reservoir may be reused. [8 16 24 32 48 63]
+#define SR_RESTIR_GI_MCAP 20.0 // Maximum represented temporal GI history samples. [8.0 12.0 16.0 20.0 24.0 28.0 31.0]
+#define SR_RESTIR_GI_MAX_AGE 32 // Maximum consecutive frames a GI reservoir may be reused. [8 16 24 32 48 63]
+#define SR_SVGF_PASSES 3 // SVGF à-trous passes (1 = fastest, 3 = cleanest). [1 2 3]
 #define SR_RESTIR_GI // ReSTIR global illumination: reuses indirect-light samples over time/space (cleaner GI; needs ~130 MB more video memory at 1080p).
 #define SR_RESTIR_GI_SPATIAL 2 // Neighbour GI samples reused per pixel. [0 1 2 3 4]
+#define SR_RESTIR_GI_RADIUS_SCALE 1.0 // Scale the adaptive GI spatial-reuse radius. [0.5 0.75 1.0 1.25 1.5]
 #define SR_RESTIR_DISOCC 2 // Extra wide-area reservoir samples for freshly uncovered pixels (cuts ReSTIR noise while moving). [0 1 2 3 4 6]
+#define SR_RESTIR_DISOCC_RADIUS 32 // Pixel radius for disocclusion recovery. [16 24 32 48 64]
 #define SR_GI_SHARP // Sharper global illumination (tighter denoiser), slightly noisier.
 #define SR_BLOCKLIGHT_GI // Block lights (torches, lava ...) also bounce into global illumination.
 #define SR_BLOCKLIGHT_GI_SAMPLES 4 // Light candidates resampled per GI bounce for blocklight GI (all lights in range are considered). [1 2 4 8 16]
@@ -240,6 +248,10 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_MOD_TRACE_RADIUS 64 // Radius in blocks around you where Softraced traces lighting (capped by the voxel window: 128, or 256 with Wide Voxel Window). Independent of render distance. [16 32 48 64 96 128 192 256]
 #define SR_MOD_LIGHTS_PER_CHUNK 8 // Traced lights kept per 16x16 chunk. [4 8 12 20 40 60 100]
 #define SR_MOD_HANDHELD_LIGHTS // Light from torches/lanterns held in your hands (Softraced mod).
+#define SR_MOD_MAIN_HAND_SHADOW 1 // Main-hand handheld light casts voxel shadows. [0 1]
+#define SR_MOD_OFF_HAND_SHADOW 1 // Offhand handheld light casts voxel shadows. [0 1]
+#define SR_MOD_GLINT_LIGHTING 1 // Apply Softraced dynamic block lighting to enchantment glint. [0 1]
+#define SR_MOD_GLINT_STRENGTH 4.0 // Strength of dynamic light modulation on enchantment glint. [0.0 1.0 2.0 4.0 6.0 8.0]
 //#define SR_MOD_FOLIAGE_TINT // Softraced mod: green tint on grass and leaves in bounced light (fixed plains-like colour, not the real biome colour). Off by default - enable by removing the leading // when editing the file, or via the toggle below.
 //#define SR_MOD_TEXTURE_COLORS // Softraced mod: per-face colours and roughness/metal data from your resource pack's block textures (LabPBR _s textures).
 #define SR_MOD_BLOCK_UPDATE_SPEED 4 // Brick columns the Softraced mod rescans per tick (higher = block changes show sooner, more CPU). [1 2 4 6 12 24 48 96]

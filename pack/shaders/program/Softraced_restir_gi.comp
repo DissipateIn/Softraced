@@ -58,16 +58,15 @@ vec3 loadPrevReceiverNormal(ivec2 q, bool even, out bool valid) {
 	#endif
 }
 
-// Soft-clamp extreme weights to reduce fireflies while preserving unbiased behaviour for typical samples.
-float srGiSoftClampW(float W) {
-	return min(W, 64.0);
-}
-
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = ivec2(screenSize);
 	if (any(greaterThanEqual(px, size))) return;
 	bool even = (frameCounter & 1) == 0;
+	vec3 currentForward = normalize(mat3(gbufferModelViewInverse) * vec3(0.0, 0.0, -1.0));
+	vec3 previousForward = normalize(transpose(mat3(gbufferPreviousModelView)) * vec3(0.0, 0.0, -1.0));
+	bool cameraCut = length(cameraPosition - previousCameraPosition) > SR_RESTIR_GI_CAMERA_CUT_DISTANCE
+		|| dot(currentForward, previousForward) < SR_RESTIR_GI_CAMERA_CUT_COS;
 	vec3 local, N; float dist;
 	if (!srActive() || !SrReconstruct(px, local, N, dist)) return;      // marker pixels keep whatever pass a wrote
 	srSeed(uvec2(px) + uvec2(211u, 7u), uint(frameCounter));
@@ -85,7 +84,7 @@ void main() {
 	vec4 prevClip = gbufferPreviousProjection * vec4(prevView, 1.0);
 	vec2 prevUv = prevClip.xy / prevClip.w * 0.5 + 0.5;
 	bool hasTemporal = false;
-	if (prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
+	if (!cameraCut && prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
 		ivec2 pq = ivec2(prevUv * screenSize);
 		vec4 history = even ? imageLoad(sr_gi_image, srPB(pq)) : imageLoad(sr_gi_image, srPA(pq));
 		bool historyNormalValid;
@@ -99,12 +98,11 @@ void main() {
 		if (sameSurface) {
 			SrGiRes t = loadPrev(pq, even);
 			vec3 hitLocal = t.hit - vec3(srOrigin.xyz);
-			if (t.M > 0.0 && t.W > 0.0) {
-				// Reduce stale temporal influence during rapid camera motion. Apply the
-				// same confidence to candidate weight and represented M.
-				float temporalMotionPixels = length((prevUv - (vec2(px) + 0.5) / screenSize) * screenSize);
-				float temporalConfidence = exp(-0.02 * temporalMotionPixels);
-				float m = min(t.M, SR_RESTIR_GI_MCAP) * temporalConfidence;
+			if (t.M > 0.0 && t.W > 0.0 && t.age < SR_RESTIR_GI_MAX_AGE) {
+				t.age += 1.0;
+				// Preserve the complete represented temporal sample set after exact
+				// surface validation; no heuristic energy fading is applied.
+				float m = min(t.M, SR_RESTIR_GI_MCAP);
 				// Reconstruct the previous-frame receiver by undoing the previous model-view
 				// transform. history.a is the stored receiver distance.
 				vec3 prevReceiverView = normalize(prevView) * history.a;
@@ -125,8 +123,9 @@ void main() {
 
 	// ------------------------------------------------------------------ spatial reuse (adaptive radius)
 	// Strong history → tighter neighbourhood; weak / missing history → wider search.
-	float spatialRadius = hasTemporal && acc.M > 4.0 ? 10.0 : (acc.M > 2.0 ? 14.0 : 20.0);
+	float spatialRadius = (hasTemporal && acc.M > 4.0 ? 10.0 : (acc.M > 2.0 ? 14.0 : 20.0)) * SR_RESTIR_GI_RADIUS_SCALE;
 	for (int i = 0; i < SR_RESTIR_GI_SPATIAL; i++) {
+		if (cameraCut) break; // do not pull stale previous-frame samples across a camera cut
 		vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * spatialRadius;
 		ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
 		vec3 l2, N2; float d2;
@@ -148,12 +147,11 @@ void main() {
 				|| !sourceHistoryNormalValid
 				|| !srGiHistorySurfaceMatches(sourceHistory.a, sourceExpectedDepth, sourceHistoryNormal, N2)) continue;
 		SrGiRes n = loadPrev(sourcePrevPx, even);
-		if (n.M <= 0.0 || n.W <= 0.0) continue;
-		// The source receiver also moved between frames; attenuate its reused
-		// history by its own reprojection distance, not the destination's motion.
-		float sourceMotionPixels = length((sourcePrevUv - (vec2(q) + 0.5) / screenSize) * screenSize);
-		float sourceConfidence = exp(-0.02 * sourceMotionPixels);
-		float m = min(n.M, SR_RESTIR_GI_MCAP) * sourceConfidence;
+		if (n.M <= 0.0 || n.W <= 0.0 || n.age >= SR_RESTIR_GI_MAX_AGE) continue;
+		n.age += 1.0;
+		// Keep the source reservoir's represented sample count intact. Motion
+		// rejection belongs in the surface validation above, not an energy fade.
+		float m = min(n.M, SR_RESTIR_GI_MCAP);
 		float J = srGiJacobian(n, sourceWorld, worldPos);
 		if (J > 0.0) srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m);
 	}
@@ -162,7 +160,7 @@ void main() {
 	#if SR_RESTIR_DISOCC > 0
 	if (acc.M < 3.0) {
 		for (int i = 0; i < SR_RESTIR_DISOCC; i++) {
-			vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * 32.0;
+			vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * float(SR_RESTIR_DISOCC_RADIUS);
 			ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
 			vec3 l2, N2; float d2;
 			if (!SrReconstruct(q, l2, N2, d2)) continue;
@@ -172,7 +170,7 @@ void main() {
 			// For disocclusion we sample the *current* frame's neighbouring reservoirs (already written by pass A).
 			SrGiRes n = even ? srGiResLoad(imageLoad(sr_gres0_image, srPA(q)), imageLoad(sr_gres1_image, srPA(q)))
 			                 : srGiResLoad(imageLoad(sr_gres0_image, srPB(q)), imageLoad(sr_gres1_image, srPB(q)));
-			if (n.M <= 0.0 || n.W <= 0.0) continue;
+			if (n.M <= 0.0 || n.W <= 0.0 || n.age >= SR_RESTIR_GI_MAX_AGE) continue;
 			float m = min(n.M, SR_RESTIR_GI_MCAP);
 			float J = srGiJacobian(n, sourceWorld, worldPos);
 			if (J > 0.0) srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m);
@@ -184,36 +182,32 @@ void main() {
 	// Reused reservoirs may be valid at their source receiver but occluded from this one.
 	// Validate only the selected sample (at most one voxel traversal per pixel), not every candidate.
 	vec3 selectedHitLocal = acc.y.hit - vec3(srOrigin.xyz);
-	bool selectedIsFresh = dot(acc.y.hit - own.hit, acc.y.hit - own.hit) < 1e-4;
-	vec3 selectedVisibility = vec3(1.0);
-	// The initial cosine sample was traced from this exact receiver in pass A,
-	// so it is already visibility-tested. Re-tracing it here performs a second
-	// full voxel traversal for no change in the result. Only reused samples need
-	// receiver-specific visibility validation.
-	if (!selectedIsFresh && length(selectedHitLocal - local) <= 5000.0) {
-		selectedVisibility = srTransmittance(local + N * 0.02, selectedHitLocal);
-		if (dot(selectedVisibility, vec3(1.0)) <= 0.0) {
-			// Fall back to the fresh cosine sample; pass A already traced it.
-			acc.y = own;
-			acc.M = 1.0;
-			acc.wSum = srGiTarget(own, local, N) * own.W;
-			selectedVisibility = vec3(1.0);
-		}
+	vec3 visibilityEnd = selectedHitLocal;
+	if (dot(acc.y.hitNormal, acc.y.hitNormal) < 0.5) {
+		// Sky reservoirs represent a direction (their stored endpoint is distant),
+		// so validate only the configured GI ray range from this receiver.
+		visibilityEnd = local + normalize(selectedHitLocal - local) * float(SR_GI_DISTANCE);
 	}
+	// Evaluate the selected path's visibility and translucent throughput exactly once
+	// from the destination receiver. Reservoir Lo stores outgoing hit radiance only,
+	// so reusing it never double-applies the source receiver's path attenuation.
+	vec3 selectedVisibility = srTransmittance(local + N * 0.02, visibilityEnd);
 
 	// ------------------------------------------------------------------ final weight & store
 	float tgt = srGiTarget(acc.y, local, N);
 	float W = tgt > 0.0 ? acc.wSum / (max(acc.M, 1.0) * tgt) : 0.0;
-	W = srGiSoftClampW(W);
+	// Keep the full RIS weight. Hard truncation biases the GI estimate low; reduce
+	// variance through better sampling/denoising rather than clipping the estimator.
 	// Translucent voxels are skipped by the opaque GI intersection tracer; apply their
 	// accumulated tint here so indirect light is attenuated through glass and similar blocks.
 	vec3 gi = srGiContribution(acc.y, local, N) * W * selectedVisibility;
 	float mStore = min(acc.M, SR_RESTIR_GI_MCAP);
-	// M is capped in the stored metadata. Rescale W so the represented aggregate
-	// reuse weight (W * M) is conserved when this reservoir is consumed next frame.
-	float storedW = W * acc.M / max(mStore, 1.0);
+	// M is capped in metadata while W remains the normalized estimator weight.
+	// M is capped to limit temporal history length. Keep the normalized reservoir
+	// weight W unchanged; scaling W upward when M is capped overestimates reused GI.
+	float storedW = W;
 	acc.y.W = storedW;
-	float packedMeta = float(srGiPackMeta(mStore, acc.y.hitNormal));
+	float packedMeta = uintBitsToFloat(srGiPackMeta(mStore, acc.y.hitNormal, acc.y.age));
 	if (even) { imageStore(sr_gres0_image, srPA(px), vec4(acc.y.hit, storedW)); imageStore(sr_gres1_image, srPA(px), vec4(acc.y.Lo, packedMeta)); }
 	else      { imageStore(sr_gres0_image, srPB(px), vec4(acc.y.hit, storedW)); imageStore(sr_gres1_image, srPB(px), vec4(acc.y.Lo, packedMeta)); }
 	imageStore(sr_raw_gi_image, px, vec4(gi, dist));

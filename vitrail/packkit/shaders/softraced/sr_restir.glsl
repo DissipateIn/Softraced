@@ -1,7 +1,7 @@
 // Softraced ReSTIR DI (reservoir-based direct lighting) - original implementation from the published ReSTIR papers
 // (Bitterli et al. 2020). Mirrors test/RestirReference.java, which verifies the estimator is unbiased.
 //
-// Reservoir layout (rgba32f): x = light slot (-1 = none), y = wSum, z = M (sample count), w = W (unbiased contribution weight)
+// Packkit reservoir layout (rgba32f): x = light slot (-1 = none), y = reserved, z = integer M plus age/64, w = W
 // Target function p^ = luminance of the UNSHADOWED contribution; visibility is applied when shading (and zeroes W after the
 // initial/temporal stage, as in the paper).
 #ifndef SR_RESTIR_INCLUDED
@@ -11,12 +11,22 @@
 #ifndef SR_RESTIR_MCAP
 	#define SR_RESTIR_MCAP 12.0
 #endif
+#ifndef SR_RESTIR_MAX_AGE
+	#define SR_RESTIR_MAX_AGE 32
+#endif
 
-struct SrReservoir { float y; float wSum; float M; float W; };
+struct SrReservoir { float y; float wSum; float M; float W; float age; };
 
-SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0); }
-SrReservoir srResLoad(vec4 v) { return SrReservoir(v.x, v.y, v.z, v.w); }
-vec4 srResStore(SrReservoir r) { return vec4(r.y, r.wSum, r.M, r.W); }
+SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0, 0.0); }
+// Age shares the canonical pack's M channel; the fractional 1/64 steps preserve integer sample counts.
+SrReservoir srResLoad(vec4 v) {
+	float representedM = floor(v.z + 1e-4);
+	float age = clamp(floor(fract(v.z) * 64.0 + 0.5), 0.0, 63.0);
+	return SrReservoir(v.x, 0.0, representedM, v.w, age);
+}
+vec4 srResStore(SrReservoir r) {
+	return vec4(r.y, 0.0, floor(r.M + 0.5) + clamp(r.age, 0.0, 63.0) / 64.0, r.W);
+}
 
 // unshadowed target at (pos, N) for light slot s
 float srTarget(int s, vec3 pos, vec3 N, float handheldScale) {
@@ -68,11 +78,13 @@ SrReservoir srResInitial(vec3 pos, vec3 N, int candidates, float handheldScale) 
 }
 
 // merge reservoir `o` (built at another pixel / last frame) into `r`, re-evaluating its sample at the current pixel
-void srResMerge(inout SrReservoir r, SrReservoir o, vec3 pos, vec3 N, float handheldScale, float mCap) {
-	if (o.y < 0.0 || o.M <= 0.0) { return; }
+bool srResMerge(inout SrReservoir r, SrReservoir o, vec3 pos, vec3 N, float handheldScale, float mCap) {
+	if (o.y < 0.0 || o.M <= 0.0 || o.age > float(SR_RESTIR_MAX_AGE)) return false;
 	float m = min(o.M, mCap);
 	float tHat = srTarget(int(o.y), pos, N, handheldScale);
-	srResUpdate(r, int(o.y), tHat * o.W * m, m);
+	bool selected = srResUpdate(r, int(o.y), tHat * o.W * m, m);
+	if (selected) r.age = o.age;
+	return selected;
 }
 
 void srResFinish(inout SrReservoir r, vec3 pos, vec3 N, float handheldScale) {
@@ -87,14 +99,14 @@ vec3 srResShade(SrReservoir r, vec3 pos, vec3 N, float handheldScale, float ligh
 	vec3 dir; float dist;
 	vec3 e = srLightIrradiance(l, pos, dir, dist);
 	float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
-	vec3 vis = l.flags.y > 0.5 ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + (vec3(srRand(), srRand(), srRand()) - 0.5) * min(l.posRadius.w, 1.0)) : vec3(1.0);
+	vec3 vis = srLightCastsShadow(int(r.y), l) ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + (vec3(srRand(), srRand(), srRand()) - 0.5) * min(l.posRadius.w, 1.0)) : vec3(1.0);
 	return e * max(dot(N, dir), 0.0) * hs * vis * r.W * lightScale;
 }
 
 float srResVisible(SrReservoir r, vec3 pos, vec3 N) {
 	if (r.y < 0.0) return 0.0;
 	SrLight l = srLights[int(r.y)];
-	if (l.flags.y < 0.5) return 1.0;
+	if (!srLightCastsShadow(int(r.y), l)) return 1.0;
 	vec3 v = srTransmittance(pos + N * 0.02, l.posRadius.xyz);
 	return dot(v, vec3(1.0)) > 0.0 ? 1.0 : 0.0;
 }

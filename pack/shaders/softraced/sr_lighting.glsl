@@ -32,6 +32,25 @@ vec3 srCosineHemisphere(vec3 N) {
 // ---- lights ----
 float srLightRange(float intensity) { return clamp(sqrt(intensity), 4.0, 48.0); }
 
+#ifndef SR_MOD_MAIN_HAND_SHADOW
+    #define SR_MOD_MAIN_HAND_SHADOW 1
+#endif
+#ifndef SR_MOD_OFF_HAND_SHADOW
+    #define SR_MOD_OFF_HAND_SHADOW 1
+#endif
+
+// Handheld lights occupy stable scene slots 0 (main hand) and 1 (offhand).
+// Keep the legacy per-light traced flag, then apply each hand's independent option.
+bool srLightCastsShadow(int slot, SrLight l) {
+    // Handheld records are intentionally marked untraced by the CPU; their explicit
+    // per-hand options override that legacy flag. World lights still use flags.y.
+    if (l.flags.x > 0.5) {
+        if (slot == 0) return SR_MOD_MAIN_HAND_SHADOW != 0;
+        if (slot == 1) return SR_MOD_OFF_HAND_SHADOW != 0;
+    }
+    return l.flags.y > 0.5;
+}
+
 // Unshadowed radiance reaching `pos` from light `l` (without the N.L term). 0 outside the light's range.
 vec3 srLightIrradiance(SrLight l, vec3 pos, out vec3 dir, out float dist) {
 	vec3 d = l.posRadius.xyz - pos;
@@ -177,7 +196,7 @@ vec3 srDirect(vec3 pos, vec3 N, int samples, float lightScale, float handheldSca
 		float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
 		// jitter the target inside the emitter radius for soft shadows
 		vec3 jitter = (vec3(srRand(), srRand(), srRand()) - 0.5) * min(l.posRadius.w, 1.0);
-		vec3 vis = l.flags.y > 0.5 ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + jitter) : vec3(1.0);
+		vec3 vis = srLightCastsShadow(pick, l) ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + jitter) : vec3(1.0);
 		// pdf = pickW / total  ->  contribution / pdf = e * ndl * hs * total / pickW
 		result += e * max(dot(N, dir), 0.0) * hs * vis * (total / pickW) / float(samples);
 	}
@@ -232,19 +251,19 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 			vec3 e = srLightIrradiance(l, P, dir, dist) * max(dot(N, dir), 0.0);
 			// RIS estimate: f(sel) * sum(pHat) / (candidateCount * pHat(sel)); pHat = target / proposalPdf.
 			float w = sumP / (float(cand) * selP);
-			rad += albedo * e * srTransmittance(P, l.posRadius.xyz) * w * lightScale;
+			vec3 blockVis = srLightCastsShadow(sel, l) ? srTransmittance(P, l.posRadius.xyz) : vec3(1.0);
+            rad += albedo * e * blockVis * w * lightScale;
 		}
 	}
 	#endif
 	return rad;
 }
 
-// Directions below the geometric surface (possible when sampling around a normal-mapped normal) are mirrored above it.
+// Sample the geometric hemisphere with a known cosine PDF. Mirroring directions
+// from a shading-normal hemisphere folds probability mass across the horizon and
+// invalidates the assumed pi / cos proposal weight.
 vec3 srGIDir(vec3 N, vec3 Ng) {
-	vec3 dir = srCosineHemisphere(N);
-	float d = dot(dir, Ng);
-	if (d < 0.02) dir = normalize(dir - (d - 0.02) * Ng);
-	return dir;
+	return srCosineHemisphere(Ng);
 }
 
 // GI sample for ReSTIR GI: one cosine-weighted path segment, returns the hit point and the outgoing radiance there.
@@ -254,10 +273,17 @@ void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float ligh
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
-	if (!h.hit) { hitPos = o + dir * 1.0e4; Lo = srSkyAt(dir, sky); hitNormal = vec3(0.0); return; }
-	hitPos = o + dir * h.t;
+	if (!h.hit) {
+		hitPos = pos + dir * 1.0e4;
+		// Visibility and translucent throughput are evaluated at the destination
+		// after reservoir selection, not baked into a source-receiver reservoir.
+		hitNormal = vec3(0.0);
+		return;
+	}
+	hitPos = pos + dir * h.t;
 	hitNormal = vec3(h.normal);
-	Lo = srShadeHit(h, hitPos, sky, lightScale);
+	// Keep outgoing hit radiance independent of the source receiver. The selected
+	// path's visibility/transmittance is evaluated once at the destination receiver.
 }
 void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
 	vec3 hitNormal;

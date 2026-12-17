@@ -57,8 +57,10 @@ public final class RestirGiReference {
     }
 
     private static double jacobian(double[] hit, double[] normal, double[] source, double[] target) {
+        // Match the shader's exact positive area-measure Jacobian; do not clamp
+        // valid corrections, since either bound introduces systematic bias.
         double raw = jacobianUnclamped(hit, normal, source, target);
-        return raw > 0.0 ? Math.max(0.1, Math.min(10.0, raw)) : 0.0;
+        return raw > 0.0 ? raw : 0.0;
     }
 
     private static boolean historySurfaceMatches(double historyDepth, double expectedDepth, double[] historyNormal,
@@ -243,9 +245,9 @@ public final class RestirGiReference {
         check(allSelectedWeightsPreserved,
                 "composed GI estimator preserves every selected sample's next-frame reuse weight after M-cap storage");
 
-        // Energy-conservation stress case: all Jacobians are inside the documented
-        // [0.1, 10] range, so the estimator should remain linear in outgoing RGB
-        // radiance and invariant to candidate enumeration order.
+        // Energy-conservation stress case: exact positive Jacobians are retained,
+        // so the estimator remains linear in outgoing RGB radiance and invariant
+        // to candidate enumeration order.
         GiCandidate[] energyCandidates = {
             new GiCandidate(new double[]{0.15, 0.80, 0.25}, 0.35, 0.5, 0.25),
             new GiCandidate(new double[]{1.20, 0.10, 0.45}, 0.90, 4.0, 0.75),
@@ -293,23 +295,15 @@ public final class RestirGiReference {
                 "GI reuse Jacobian is one when the receiver is unchanged");
         double shifted = jacobian(hit, planeNormal, source, new double[]{1.0, 0.0, 0.0});
         check(shifted > 0.0 && shifted < 1.0, "GI reuse Jacobian adjusts a shifted receiver");
-        check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 1.5}) == 10.0,
-                "GI reuse Jacobian clamps large corrections");
-        check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, -5.0}) == 0.1,
-                "GI reuse Jacobian clamps small corrections");
-        double rawLargeJacobian = jacobianUnclamped(hit, planeNormal, source, new double[]{0.0, 0.0, 1.5});
-        double clampedLargeJacobian = jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 1.5});
-        check(Math.abs(rawLargeJacobian - 16.0) < 1e-12
-                        && Math.abs((clampedLargeJacobian / rawLargeJacobian - 1.0) + 0.375) < 1e-12,
-                "GI upper Jacobian clamp biases this analytic reuse correction downward by 37.5 percent");
-        double rawSmallJacobian = jacobianUnclamped(hit, planeNormal, source, new double[]{0.0, 0.0, -5.0});
-        double clampedSmallJacobian = jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, -5.0});
-        check(Math.abs(rawSmallJacobian - (4.0 / 49.0)) < 1e-12
-                        && Math.abs((clampedSmallJacobian / rawSmallJacobian - 1.0) - 0.225) < 1e-12,
-                "GI lower Jacobian clamp biases this analytic reuse correction upward by 22.5 percent");
+        double largeJacobian = jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 1.5});
+        check(Math.abs(largeJacobian - 16.0) < 1e-12,
+                "GI reuse preserves an exact Jacobian above the former upper clamp");
+        double smallJacobian = jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, -5.0});
+        check(Math.abs(smallJacobian - (4.0 / 49.0)) < 1e-12,
+                "GI reuse preserves an exact Jacobian below the former lower clamp");
         check(Math.abs(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 1.0})
                         / jacobianUnclamped(hit, planeNormal, source, new double[]{0.0, 0.0, 1.0}) - 1.0) < 1e-12,
-                "GI Jacobian clamp introduces no correction when the raw factor is inside its bounds");
+                "GI Jacobian matches the unclamped analytic area-measure correction");
         check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 4.0}) == 0.0,
                 "GI reuse rejects a sample behind its hit surface");
         double[] analyticHit = {0.0, 0.0, 2.0};

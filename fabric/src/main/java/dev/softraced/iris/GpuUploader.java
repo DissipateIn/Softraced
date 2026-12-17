@@ -65,7 +65,7 @@ public final class GpuUploader {
 
     public boolean isLive() { return everUploaded && !disabled; }
     /** Forces a full re-upload (call with the engine lock held or from the render thread in single-thread mode). */
-    public void invalidate() { pending.set(null); everUploaded = false; epoch++; }
+    public void invalidate() { pending.set(null); everUploaded = false; ready = false; disabled = false; lastHolder = null; epoch++; }
 
     /** Render thread: follows pipeline changes. Returns true when the pack's buffers are usable. */
     public boolean syncHolder() {
@@ -165,6 +165,12 @@ public final class GpuUploader {
     }
 
     private boolean sizesMatch(ShaderStorageBufferHolder h) {
+        ShaderIntegrationContract.Assessment contract = ShaderIntegrationContract.parse(
+                PackFiles.read("shaders/softraced_integration.json").orElse(null));
+        if (!contract.compatible()) { LOG.warn("Softraced shader contract rejected: {}", contract.reason()); return false; }
+        if (contract.legacy()) { LOG.info("Legacy shader pack: optional capabilities are unknown; using legacy ABI gates."); }
+        contract.missingOptionalCapabilities().forEach((name, fallback) -> LOG.info(
+                "Shader pack does not declare optional capability '{}'; fallback: {}", name, fallback));
         int[] idx = {SrLayout.BUF_FACES, SrLayout.BUF_SHAPES, SrLayout.BUF_BRICK_INDEX, SrLayout.BUF_OCCUPANCY, SrLayout.BUF_BLOCK_IDS, SrLayout.BUF_SCENE, SrLayout.BUF_PALETTE};
         long[] want = {SrLayout.SIZE_FACES, SrLayout.SIZE_SHAPES, SrLayout.SIZE_BRICK_INDEX, SrLayout.SIZE_OCCUPANCY, SrLayout.SIZE_BLOCK_IDS, SrLayout.SIZE_SCENE, SrLayout.SIZE_PALETTE};
         for (int i = 0; i < idx.length; i++) {

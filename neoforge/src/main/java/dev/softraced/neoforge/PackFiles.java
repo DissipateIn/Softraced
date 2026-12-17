@@ -51,4 +51,12 @@ final class PackFiles {
         Path dir = IrisBridge.shaderpacksDirectory();
         return name == null || dir == null ? null : dir.resolve(name + ".txt");
     }
+    /** Loads MagicaVoxel models from shaders/softraced_models/<namespace>/<block>.vox in the active pack. */
+    public static java.util.Map<String, byte[]> readVoxModels() {
+        String name = IrisBridge.currentPackName();
+        Path directory = IrisBridge.shaderpacksDirectory();
+        if (name == null || directory == null) return new java.util.LinkedHashMap<>();
+        return dev.softraced.core.VoxPackReader.read(directory.resolve(name));
+    }
+
 }
