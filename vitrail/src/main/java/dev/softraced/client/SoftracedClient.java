@@ -102,8 +102,13 @@ public final class SoftracedClient implements ClientModInitializer {
     private void tickImpl(Minecraft mc) {
         ClientLevel level = mc.level;
         var player = mc.player;
-        if (level == null || player == null) return;
+        if (level == null || player == null) {
+            worker.start(() -> {});
+            if (lastLevel != null) { lastLevel = null; uploader.invalidate(); }
+            return;
+        }
         ensureConfig();
+        worker.start(() -> uploader.publish(uploader.prepare(engine)));
         // Menus still render the 3D world behind their UI. Stop the shader's full-screen
         // Softraced passes explicitly; skipping scans/uploads alone leaves the old active
         // scene SSBO in place and keeps all ray-tracing compute passes running.
@@ -120,7 +125,7 @@ public final class SoftracedClient implements ClientModInitializer {
         worker.lock();
         try {
             engine.scene.enabled = true;
-            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
+            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); uploader.invalidate(); }
             String pack = PackFiles.currentPackName();
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
