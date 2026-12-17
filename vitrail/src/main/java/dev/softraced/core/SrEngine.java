@@ -301,8 +301,19 @@ public final class SrEngine {
             lastInvalidLights = selection.invalidCandidates();
             scene.assign(selection.selected());
         }
-        scene.setHandheld(0, handheld(p, p.mainHand(), 0, -1L));
-        scene.setHandheld(1, handheld(p, p.offHand(), 1, -2L));
+        SceneState.LightRec main = handheld(p, p.mainHand(), 0, -1L);
+        SceneState.LightRec off = handheld(p, p.offHand(), 1, -2L);
+        scene.setHandheld(0, main);
+        scene.setHandheld(1, off);
+        scene.setHandheld(2, p.mainHandEnchanted() ? glint(main, -3L) : null);
+        scene.setHandheld(3, p.offHandEnchanted() ? glint(off, -4L) : null);
+    }
+
+    /** Adds a distinct, lower-energy violet contribution without recolouring the item's native light. */
+    private static SceneState.LightRec glint(SceneState.LightRec source, long key) {
+        if (source == null) return null;
+        return new SceneState.LightRec(key, source.x(), source.y(), source.z(), source.radius(),
+                0.58f, 0.24f, 1.0f, source.intensity() * 0.35f, true, false);
     }
 
     private SceneState.LightRec handheld(PlayerView p, BlockData held, int hand, long key) {
