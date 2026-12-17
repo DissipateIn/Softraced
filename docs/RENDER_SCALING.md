@@ -1,0 +1,35 @@
+# Render scaling and spatial upscaling
+
+## Lower-resolution world rendering
+
+Iris exposes a renderer-level rendering-resolution multiplier in its shader configuration. Lowering that multiplier renders the shader world buffers at a reduced width and height while the final image is presented at the display resolution. For example, 0.67x per axis renders about 45% as many pixels as native resolution. The UI remains at the display resolution.
+
+The shader pack already consumes the renderer's `MC_RENDER_QUALITY` value in its final pass. When the value is below 1.0, the final pass reconstructs the full-size image. Set the renderer's Render Quality / rendering resolution multiplier below 1.0 to activate this path; use 1.0 for native rendering.
+
+## Upscaling filters
+
+The final pass exposes these shader-pack settings:
+
+- **Catmull-Rom**: the existing fast reconstruction filter.
+- **Edge-aware (anti-ringing)**: Catmull-Rom reconstruction clamped to the local 2x2 source footprint to limit overshoot around high-contrast edges.
+- **Upscaling Sharpness**: restrained local detail recovery after reconstruction. It is gated by local contrast to reduce halos.
+
+At native resolution the normal CAS path remains in use. The low-resolution path does not alter the game's UI rendering.
+
+## Scope and compatibility
+
+This is a spatial upscaler: it uses the current frame only. It does not claim temporal super-resolution, motion-vector reconstruction, frame generation, or vendor-specific FSR/DLSS support. The filter is implemented in the shader pack and does not require a native GPU SDK.
+
+Iris documents that the renderer's global resolution multiplier changes the color/depth viewport dimensions, and that a shader pack's `scale.<program>` directive only changes a pass viewport, not the output-buffer resolution. Therefore this implementation relies on the renderer-level multiplier rather than incorrectly treating a composite viewport scale as a full-world render-scale feature.
+
+On renderers that do not expose a working resolution multiplier or do not correctly report `MC_RENDER_QUALITY`, keep the multiplier at 1.0. MobileGL/MobileGlues, Vulkan, and each loader/renderer combination still require in-game validation.
+
+## Multithreading status
+
+The merged CPU pipeline prepares the six independent voxel SSBO payloads on a bounded background pool. Live Minecraft world access and graphics API operations remain on their owning threads. The next meaningful expansion is an immutable world-snapshot stage: capture block/state data on the client thread, then parallelize pure voxel classification and conversion over the immutable snapshot. Do not parallelize live `ClientLevel` reads or mutate the shared voxel grid from multiple workers without a deterministic merge strategy.
+
+## References
+
+- Iris uniform documentation: https://github.com/IrisShaders/ShaderDoc/blob/master/uniforms.md
+- Iris render-target and viewport directives: https://shaders.properties/current/reference/shadersproperties/rendering/
+- AMD FidelityFX Super Resolution 1 overview (spatial reconstruction and sharpening concepts): https://gpuopen.com/fidelityfx-superresolution/
