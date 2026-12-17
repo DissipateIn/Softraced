@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Bounded CPU task pool for immutable/snapshot-only renderer work.
+ * Bounded CPU task pool for engine-data serialization while the caller holds the engine lock.
  * It must never be used for Minecraft world access or graphics API calls.
  */
 public final class SrTaskPool implements AutoCloseable {
