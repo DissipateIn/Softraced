@@ -229,7 +229,11 @@ public final class SrEngine {
             int col = scanCursor++ % cols;
             int cx = ox + (col % wcols) * 8, cz = oz + (col / wcols) * 8;
             if (limited && Math.max(Math.abs(cx + 4 - px), Math.abs(cz + 4 - pz)) > rad) {
-                if (colActive[col]) { clearColumn(cx, cz); colActive[col] = false; }
+                if (colActive[col]) {
+                    pendingSnapshots.removeIf(snapshot -> snapshot.blockX() == cx && snapshot.blockZ() == cz);
+                    clearColumn(cx, cz);
+                    colActive[col] = false;
+                }
                 continue;
             }
             if (pendingSnapshots.size() >= MAX_PENDING_SNAPSHOTS) continue;
