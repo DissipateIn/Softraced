@@ -163,10 +163,17 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
   à-trous. It uses asynchronous timestamp-query polling and drops samples
   rather than waiting when the bounded query ring is full. CI validates
   compilation; the adapter still requires in-game GPU validation.
-- [ ] Extend and validate Iris profiling for the 26.3 OpenGL backend, and add
-  separate Vulkan timestamp-query adapters for Iris/Vitrail. Validate Oculus/
-  Forge independently. A backend without a safe dispatch hook must report
-  profiling unavailable rather than substitute CPU submission durations.
+- [x] Implement a separate Iris 1.12.3 / Minecraft 26.3 OpenGL pass-timing
+  adapter. It captures program names at link time, wraps actual compute
+  dispatches, and uses asynchronous OpenGL timestamp queries. It checks the
+  active RenderPearl backend first and never issues OpenGL queries on Vulkan
+  or unknown backends. CI and in-game runtime validation are still required.
+- [ ] Add backend-native timestamp-query instrumentation at the actual
+  Vulkan/Vitrail dispatch and submission boundaries. Keep non-OpenGL backends
+  explicitly unsupported until their query path is implemented and validated.
+- [ ] Validate Oculus/Forge independently. A backend without a safe dispatch
+  hook must report profiling unavailable rather than substitute CPU submission
+  durations.
 - [x] Document a repeatable external GPU-capture protocol with warm-up, fixed
   camera/scene conditions, frame-time percentiles (p50/p95/p99), pass timing,
   active-light count, resolution, and hardware/driver metadata.
