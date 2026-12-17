@@ -87,6 +87,48 @@ public final class CoreSelfTest {
         var d = VoxelTracer.trace(g, 33.5, 33.5, 33.5, inv, inv, inv, 64);
         check(d.hit && d.x == 40 && d.y == 40 && d.z == 40, "diagonal hit");
 
+        // Block-level DDA: side voxels touched only at an edge/corner are not ray intersections.
+        VoxelGrid boundaryGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        boundaryGrid.setKind(6, 5, 5, 1, VoxelGrid.OPAQUE);
+        PackedTracerMirror boundaryMirror = new PackedTracerMirror(boundaryGrid);
+        float[] boundaryT = new float[1];
+        double inv2 = 1 / Math.sqrt(2);
+        var edgeMiss = VoxelTracer.trace(boundaryGrid, 5.5, 5.5, 5.5, inv2, inv2, 0, 20);
+        int[] edgeMirrorMiss = boundaryMirror.trace(5.5f, 5.5f, 5.5f, (float) inv2, (float) inv2, 0, 20, boundaryT);
+        check(!edgeMiss.hit && edgeMirrorMiss == null,
+                "2D edge crossing ignores opaque side voxel touched only at boundary");
+        boundaryGrid.setKind(6, 5, 5, 0, VoxelGrid.AIR);
+        boundaryGrid.setKind(6, 6, 5, 1, VoxelGrid.OPAQUE);
+        boundaryMirror = new PackedTracerMirror(boundaryGrid);
+        var edgeHit = VoxelTracer.trace(boundaryGrid, 5.5, 5.5, 5.5, inv2, inv2, 0, 20);
+        int[] edgeMirrorHit = boundaryMirror.trace(5.5f, 5.5f, 5.5f, (float) inv2, (float) inv2, 0, 20, boundaryT);
+        check(edgeHit.hit && edgeMirrorHit != null && edgeHit.x == 6 && edgeHit.y == 6
+                && edgeHit.nx == -1 && edgeHit.ny == -1
+                && edgeMirrorHit[0] == 6 && edgeMirrorHit[1] == 6
+                && edgeMirrorHit[3] == -1 && edgeMirrorHit[4] == -1,
+                "2D edge crossing hits diagonal opaque voxel with two-axis normal");
+
+        boundaryGrid.setKind(6, 6, 5, 0, VoxelGrid.AIR);
+        boundaryGrid.setKind(6, 5, 5, 1, VoxelGrid.OPAQUE);
+        boundaryGrid.setKind(6, 6, 5, 1, VoxelGrid.OPAQUE);
+        boundaryMirror = new PackedTracerMirror(boundaryGrid);
+        double inv3 = 1 / Math.sqrt(3);
+        var cornerMiss = VoxelTracer.trace(boundaryGrid, 5.5, 5.5, 5.5, inv3, inv3, inv3, 20);
+        int[] cornerMirrorMiss = boundaryMirror.trace(5.5f, 5.5f, 5.5f, (float) inv3, (float) inv3, (float) inv3, 20, boundaryT);
+        check(!cornerMiss.hit && cornerMirrorMiss == null,
+                "3D corner crossing ignores both opaque side voxels touched only at boundary");
+        boundaryGrid.setKind(6, 5, 5, 0, VoxelGrid.AIR);
+        boundaryGrid.setKind(6, 6, 5, 0, VoxelGrid.AIR);
+        boundaryGrid.setKind(6, 6, 6, 1, VoxelGrid.OPAQUE);
+        boundaryMirror = new PackedTracerMirror(boundaryGrid);
+        var cornerHit = VoxelTracer.trace(boundaryGrid, 5.5, 5.5, 5.5, inv3, inv3, inv3, 20);
+        int[] cornerMirrorHit = boundaryMirror.trace(5.5f, 5.5f, 5.5f, (float) inv3, (float) inv3, (float) inv3, 20, boundaryT);
+        check(cornerHit.hit && cornerMirrorHit != null && cornerHit.x == 6 && cornerHit.y == 6 && cornerHit.z == 6
+                && cornerHit.nx == -1 && cornerHit.ny == -1 && cornerHit.nz == -1
+                && cornerMirrorHit[0] == 6 && cornerMirrorHit[1] == 6 && cornerMirrorHit[2] == 6
+                && cornerMirrorHit[3] == -1 && cornerMirrorHit[4] == -1 && cornerMirrorHit[5] == -1,
+                "3D corner crossing hits diagonal opaque voxel with three-axis normal");
+
         // brute-force cross-check against dense sampling
         java.util.Random r = new java.util.Random(1);
         for (int i = 0; i < 300; i++) g.set(r.nextInt(64), r.nextInt(64), r.nextInt(64), 1, true);
