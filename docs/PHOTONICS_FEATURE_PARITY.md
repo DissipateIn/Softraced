@@ -52,8 +52,10 @@ These changes address identified estimator errors, but they do not make Softrace
 ### ReSTIR and denoising
 - [x] Expose the ReSTIR GI represented-history cap as `SR_RESTIR_GI_MCAP` (default 20, bounded by the 5-bit reservoir metadata range).
 - [x] Make the SVGF à-trous pass count configurable with `SR_SVGF_PASSES`: one pass skips both extra compute stages, two passes run the second stage as final, and three passes preserve the existing quality default.
-- Add explicit temporal history aging/reset behavior beyond the represented-sample cap.
-- Add tests for radius limits, history aging, and temporal reset after camera cuts/disocclusion.
+- [x] Store a 6-bit GI reservoir age alongside the packed hit-normal/sample metadata; `SR_RESTIR_GI_MAX_AGE` (default 32 frames) rejects stale temporal and reprojected spatial samples while preserving the represented-sample cap.
+- [x] Detect camera cuts from translation (16-block threshold) or view-direction discontinuity (cosine below 0.5); direct and GI temporal reuse is disabled for that frame, while current-frame spatial recovery remains available.
+- [ ] Add automated tests for radius limits, metadata age boundaries, and temporal reset after camera cuts/disocclusion.
+- [ ] Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
 - Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
 
 ### 3D model discovery
