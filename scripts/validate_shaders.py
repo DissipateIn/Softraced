@@ -28,6 +28,12 @@ def main() -> None:
     if compiler is None:
         raise SystemExit("glslangValidator is required; install the glslang-tools package")
 
+    gi_source = (SHADERS / "program" / "Softraced_restir_gi.comp").read_text(encoding="utf-8")
+    if "if (!selectedIsFresh && length(selectedHitLocal - local) <= 5000.0)" not in gi_source:
+        raise SystemExit("ReSTIR GI must skip the redundant visibility traversal for its fresh, already-traced sample")
+    if "selectedVisibility = vec3(1.0);" not in gi_source:
+        raise SystemExit("ReSTIR GI fresh-sample fallback must retain its already-validated visibility")
+
     with tempfile.TemporaryDirectory(prefix="softraced-glsl-") as temp:
         include_root = pathlib.Path(temp)
         for source in SHADERS.rglob("*"):
