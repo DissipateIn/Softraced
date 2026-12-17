@@ -7,6 +7,7 @@
   "authors": ["Softraced contributors"],
   "license": "LGPL-3.0-only",
   "environment": "client",
+  "mixins": ["softraced.vitrail.mixins.json"],
   "entrypoints": {
     "client": ["dev.softraced.client.SoftracedClient"],
     "modmenu": ["dev.softraced.client.ModMenuIntegration"]
