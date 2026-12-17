@@ -84,7 +84,7 @@ public final class RestirReference {
         mergeSource.age = 33;
         boolean expiredSpatialRejected = !merge(mergeTarget, mergeSource, new double[]{0.2, 0.4, 0.6}, 12, 32);
         mergeSource.age = 32;
-        boolean maxAgeSpatialAccepted = merge(mergeTarget, mergeSource, new double[]{0.2, 0.4, 0.6}, 12, 32);
+        boolean maxAgeSpatialAccepted = merge(new Res(), mergeSource, new double[]{0.2, 0.4, 0.6}, 12, 32);
         boolean radiusBoundary = withinSpatialRadius(12.0, -12.0, 12.0)
                 && !withinSpatialRadius(12.01, 0.0, 12.0)
                 && withinSpatialRadius(32.0, -32.0, 32.0)
