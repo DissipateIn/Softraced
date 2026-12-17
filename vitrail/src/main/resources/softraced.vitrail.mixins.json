@@ -1,12 +1,8 @@
 {
   "required": false,
   "minVersion": "0.8",
-  "package": "dev.softraced.mixin",
+  "package": "dev.vitrail.render",
   "compatibilityLevel": "JAVA_25",
-  "client": [
-    "VitrailComputeDispatchMixin"
-  ],
-  "injectors": {
-    "defaultRequire": 0
-  }
+  "client": ["VitrailComputeDispatchMixin", "VulkanQueryPoolInvoker"],
+  "injectors": {"defaultRequire": 0}
 }
