@@ -96,10 +96,8 @@ void main() {
 			SrGiRes t = loadPrev(pq, even);
 			vec3 hitLocal = t.hit - vec3(srOrigin.xyz);
 			if (t.M > 0.0 && t.W > 0.0) {
-				// Reduce stale temporal influence during rapid camera motion. Apply the
-				// same confidence to candidate weight and represented M.
-				// Do not age-weight valid reservoirs: confidence attenuation without
-				// a matching proposal correction systematically discards energy.
+				// Preserve the complete represented temporal sample set after exact
+				// surface validation; no heuristic energy fading is applied.
 				float m = min(t.M, SR_RESTIR_GI_MCAP);
 				// Reconstruct the previous-frame receiver by undoing the previous model-view
 				// transform. history.a is the stored receiver distance.
@@ -146,8 +144,6 @@ void main() {
 				|| !srGiHistorySurfaceMatches(sourceHistory.a, sourceExpectedDepth, sourceHistoryNormal, N2)) continue;
 		SrGiRes n = loadPrev(sourcePrevPx, even);
 		if (n.M <= 0.0 || n.W <= 0.0) continue;
-		// The source receiver also moved between frames; attenuate its reused
-		// history by its own reprojection distance, not the destination's motion.
 		// Keep the source reservoir's represented sample count intact. Motion
 		// rejection belongs in the surface validation above, not an energy fade.
 		float m = min(n.M, SR_RESTIR_GI_MCAP);
