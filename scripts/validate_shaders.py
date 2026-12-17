@@ -27,6 +27,18 @@ SOURCE_SUFFIXES = {".glsl", ".inc", ".comp", ".vert", ".frag"}
 
 
 
+def validate_direct_reservoir_age_storage() -> None:
+    """Mirror the direct reservoir's M + age/64 packing in rgba32f.z."""
+    for samples in (0, 1, 4, 12, 20, 31):
+        for age in (0, 1, 31, 32, 48, 63):
+            stored = float(samples) + float(age) / 64.0
+            recovered = struct.unpack("!f", struct.pack("!f", stored))[0]
+            decoded_m = math.floor(recovered + 1e-4)
+            decoded_age = math.floor((recovered - decoded_m) * 64.0 + 0.5)
+            if decoded_m != samples or decoded_age != age:
+                raise SystemExit(f"Direct reservoir age metadata lost bits for M={samples}, age={age}")
+
+
 def validate_gi_metadata_storage() -> None:
     """Mirror the shader's uintBitsToFloat/floatBitsToUint metadata channel."""
     for age in (0, 1, 31, 32, 48, 63):
@@ -45,6 +57,7 @@ def validate_gi_metadata_storage() -> None:
 
 def main() -> None:
     validate_gi_metadata_storage()
+    validate_direct_reservoir_age_storage()
     compiler = shutil.which("glslangValidator")
     if compiler is None:
         raise SystemExit("glslangValidator is required; install the glslang-tools package")
@@ -78,6 +91,8 @@ def main() -> None:
         module_gi = (ROOT / module / "packkit" / "shaders" / "softraced" / "sr_restir_gi.glsl").read_text(encoding="utf-8")
         if "bool srLightCastsShadow(int slot, SrLight l)" not in module_lighting or "srLightCastsShadow(int(r.y), l)" not in module_restir:
             raise SystemExit(f"{module} packkit is missing per-hand ReSTIR/direct shadow policy")
+        if "float age;" not in module_restir or "o.age > float(SR_RESTIR_MAX_AGE)" not in module_restir:
+            raise SystemExit(f"{module} packkit is missing direct reservoir age expiry")
         if "float age;" not in module_gi or "floatBitsToUint(b.w)" not in module_gi or "0x40000000u" not in module_gi:
             raise SystemExit(f"{module} packkit is missing lossless GI reservoir age metadata")
     if "defined SR_ATROUS_FINAL_SECOND" not in atrous_source:
@@ -108,6 +123,10 @@ def main() -> None:
     direct_pass = (SHADERS / "program" / "Softraced_restir_a.comp").read_text(encoding="utf-8")
     if "bool cameraCut =" not in direct_pass or "if (!cameraCut && prevClip.w" not in direct_pass:
         raise SystemExit("Direct ReSTIR temporal reuse must reset after camera cuts")
+    if "SR_RESTIR_MAX_AGE 32" not in settings_source or "prev.age < float(SR_RESTIR_MAX_AGE)" not in direct_pass or "prev.age + 1.0" not in direct_pass:
+        raise SystemExit("Direct ReSTIR temporal reuse must age reservoirs and reject expired history")
+    if "bool srResMerge(" not in restir_direct or "o.age > float(SR_RESTIR_MAX_AGE)" not in restir_direct:
+        raise SystemExit("Direct ReSTIR spatial reuse must reject expired reservoirs")
 
     buffers_source = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     if "srEye.w > 0.5" not in buffers_source:
