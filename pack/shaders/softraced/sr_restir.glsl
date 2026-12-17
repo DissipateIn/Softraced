@@ -122,14 +122,14 @@ vec3 srResShade(SrReservoir r, vec3 pos, vec3 N, float handheldScale, float ligh
 	vec3 dir; float dist;
 	vec3 e = srLightIrradiance(l, pos, dir, dist);
 	float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
-	vec3 vis = l.flags.y > 0.5 ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + (vec3(srRand(), srRand(), srRand()) - 0.5) * min(l.posRadius.w, 1.0)) : vec3(1.0);
+	vec3 vis = srLightCastsShadow(int(r.y), l) ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + (vec3(srRand(), srRand(), srRand()) - 0.5) * min(l.posRadius.w, 1.0)) : vec3(1.0);
 	return e * max(dot(N, dir), 0.0) * hs * vis * r.W * lightScale;
 }
 
 float srResVisible(SrReservoir r, vec3 pos, vec3 N) {
 	if (r.y < 0.0) return 0.0;
 	SrLight l = srLights[int(r.y)];
-	if (l.flags.y < 0.5) return 1.0;
+	if (!srLightCastsShadow(int(r.y), l)) return 1.0;
 	vec3 v = srTransmittance(pos + N * 0.02, l.posRadius.xyz);
 	return dot(v, vec3(1.0)) > 0.0 ? 1.0 : 0.0;
 }
