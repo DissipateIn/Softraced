@@ -90,4 +90,56 @@ public final class PackedTracerMirror {
         }
         return null;
     }
+
+    /** Float transcription of srTransmittance over the packed SSBO buffers. */
+    public void transmittance(ByteBuffer palette, float ax, float ay, float az, float bx, float by, float bz, float[] out) {
+        out[0] = out[1] = out[2] = 1f;
+        float dx = bx - ax, dy = by - ay, dz = bz - az;
+        float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 1e-5f) return;
+        float[] d = {dx / len, dy / len, dz / len};
+        for (int a = 0; a < 3; a++) if (Math.abs(d[a]) < 1e-7f) d[a] = 1e-7f;
+        int[] v = {(int) Math.floor(ax), (int) Math.floor(ay), (int) Math.floor(az)};
+        int[] v0 = v.clone();
+        int[] vEnd = {(int) Math.floor(bx), (int) Math.floor(by), (int) Math.floor(bz)};
+        int[] stp = {d[0] > 0 ? 1 : -1, d[1] > 0 ? 1 : -1, d[2] > 0 ? 1 : -1};
+        float[] o = {ax, ay, az}, tDelta = new float[3], tMax = new float[3];
+        for (int a = 0; a < 3; a++) {
+            tDelta[a] = Math.abs(1f / d[a]);
+            tMax[a] = (d[a] > 0 ? v[a] + 1f - o[a] : o[a] - v[a]) * tDelta[a];
+        }
+        float t = 0f;
+        int[] n = {0, 0, 0};
+        boolean wasInside = false;
+        for (int i = 0; i < 768 && t <= len; i++) {
+            boolean inside = inWindow(v[0], v[1], v[2]);
+            if (!inside && wasInside) break;
+            wasInside |= inside;
+            if (inside && !(v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
+                    && !(v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2])) {
+                int slot = slotOf(v[0], v[1], v[2]);
+                if (slot >= 0) {
+                    int k = kind(v[0], v[1], v[2], slot);
+                    if (k == 1) { out[0] = out[1] = out[2] = 0f; return; }
+                    if (k == 3) {
+                        int[] hn = n.clone();
+                        float th = partialHit(blockId(v[0], v[1], v[2]), o, d, v,
+                                t, Math.min(Math.min(tMax[0], tMax[1]), tMax[2]), hn);
+                        if (th >= 0f && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
+                    }
+                    if (k == 2) {
+                        int id = blockId(v[0], v[1], v[2]) & 0xFFF;
+                        int base = id * 32;
+                        for (int c = 0; c < 3; c++) {
+                            float color = palette.getFloat(base + c * 4);
+                            float opacity = palette.getFloat(base + 12);
+                            out[c] *= (1f - opacity) + color * opacity;
+                        }
+                    }
+                }
+            }
+            int axStep = tMax[0] <= tMax[1] ? (tMax[0] <= tMax[2] ? 0 : 2) : (tMax[1] <= tMax[2] ? 1 : 2);
+            t = tMax[axStep]; tMax[axStep] += tDelta[axStep]; v[axStep] += stp[axStep];
+        }
+    }
 }
