@@ -224,6 +224,16 @@ public final class CoreSelfTest {
                     "CPU pool executes independent packing work on distinct background workers");
         }
 
+        java.nio.ByteBuffer[] packedBuffers = GpuPacker.packVoxelBuffers(g, new BlockPalette());
+        check(packedBuffers.length == 6
+                && packedBuffers[0].remaining() == SrLayout.SIZE_FACES
+                && packedBuffers[1].remaining() == SrLayout.SIZE_SHAPES
+                && packedBuffers[2].remaining() == SrLayout.SIZE_BRICK_INDEX
+                && packedBuffers[3].remaining() == SrLayout.SIZE_OCCUPANCY
+                && packedBuffers[4].remaining() == SrLayout.SIZE_BLOCK_IDS
+                && packedBuffers[5].remaining() == SrLayout.SIZE_PALETTE,
+                "parallel voxel packing produces all six correctly sized SSBO payloads");
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }
