@@ -1,7 +1,6 @@
 package dev.softraced.forge;
 
 import dev.softraced.core.GpuPassProfiler;
-import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL15C;
@@ -64,8 +63,8 @@ public final class OculusOpenGlGpuProfiler {
 
             int slot = reserveSlot(pass);
             if (slot < 0) return; // Bounded ring: drop rather than wait or allocate.
-            GL33C.glQueryCounter(START[slot], GL33C.GL_TIMESTAMP);
             ACTIVE_SLOT.set(slot);
+            GL33C.glQueryCounter(START[slot], GL33C.GL_TIMESTAMP);
             
         } catch (Throwable failure) {
             disable(failure);
@@ -195,6 +194,5 @@ public final class OculusOpenGlGpuProfiler {
             synchronized (OculusOpenGlGpuProfiler.class) { RESERVED[slot] = false; }
         }
         ACTIVE_SLOT.remove();
-        ACTIVE_PASS.remove();
     }
 }
