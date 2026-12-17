@@ -1,7 +1,7 @@
 package dev.softraced.mixin;
 
 import dev.softraced.iris.IrisOpenGlGpuProfiler263;
-import net.irisshaders.iris.gl.program.ComputeProgram;
+import net.irisshaders.iris.pipeline.programs.ComputeProgram;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -13,7 +13,7 @@ abstract class GpuDispatchMixin263 {
         method = "renderAll()V",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/irisshaders/iris/gl/program/ComputeProgram;dispatch(FF)V",
+            target = "Lnet/irisshaders/iris/pipeline/programs/ComputeProgram;dispatch(FF)V",
             remap = false
         ),
         remap = false,
