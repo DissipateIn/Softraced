@@ -141,32 +141,44 @@ vec3 srTransmittance(vec3 a, vec3 b) {
         bool inside = srInWindow(v);
         if (!inside && wasInside) break;
         wasInside = wasInside || inside;
-        if (inside && v != v0 && v != vEnd) {
+        float nextT = min(min(tMax.x, tMax.y), tMax.z);
+        bool ends = all(equal(v, v0)) || all(equal(v, vEnd));
+        if (inside) {
             int slot = srSlotOf(v);
             if (slot >= 0) {
                 uint k = srKind(v, slot);
-                if (k == SR_KIND_OPAQUE) return vec3(0.0);
-                if (k == SR_KIND_PARTIAL) {
-                    float th = srPartialHit(srBlockId(v), a, d, v, t, min(min(tMax.x, tMax.y), tMax.z), nn);
+                if (k == SR_KIND_OPAQUE && !ends) return vec3(0.0);
+                if (k == SR_KIND_PARTIAL && !ends) {
+                    float th = srPartialHit(srBlockId(v), a, d, v, t, nextT, nn);
                     if (th >= 0.0 && th <= len) return vec3(0.0);
                 }
                 if (k == SR_KIND_TRANSLUCENT) {
-                    #if SR_TRANSPARENCY_MODE == 0
-                        return vec3(0.0);
-                    #elif SR_TRANSPARENCY_MODE == 1
-                        if (!translucentSeen) {
-                            SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                            tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                    SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
+                    if (p.colorOpacity.a < 0.0) {
+                        #if SR_TRANSPARENCY_MODE == 0
+                            return vec3(0.0);
+                        #else
+                            // Water is a continuous medium: integrate absorption over the actual
+                            // in-voxel ray segment, including partial source/destination cells.
+                            float segmentLength = max(0.0, min(len, nextT) - t);
+                            tint *= exp(-max(p.colorOpacity.rgb, vec3(0.0)) * segmentLength);
                             translucentSeen = true;
-                        }
-                    #else
-                        SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                        tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
-                    #endif
+                        #endif
+                    } else if (!ends) {
+                        #if SR_TRANSPARENCY_MODE == 0
+                            return vec3(0.0);
+                        #elif SR_TRANSPARENCY_MODE == 1
+                            if (!translucentSeen) {
+                                tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                                translucentSeen = true;
+                            }
+                        #else
+                            tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                        #endif
+                    }
                 }
             }
         }
-        float nextT = min(min(tMax.x, tMax.y), tMax.z);
         float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
         t = nextT;
