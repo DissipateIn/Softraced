@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 /** Bounded, deterministic reader for custom MagicaVoxel models in a shader-pack folder or ZIP. */
 public final class VoxPackReader {
     public static final int MAX_MODELS = 256;
+    public static final int MAX_SCANNED_FILES = 4096;
     public static final long MAX_MODEL_BYTES = 2L * 1024L * 1024L;
     public static final long MAX_TOTAL_BYTES = 16L * 1024L * 1024L;
 
@@ -45,8 +46,9 @@ public final class VoxPackReader {
     private static void collect(Path root, Map<String, byte[]> out, long[] total) {
         if (!Files.isDirectory(root) || out.size() >= MAX_MODELS || total[0] >= MAX_TOTAL_BYTES) return;
         try (Stream<Path> stream = Files.walk(root)) {
-            for (Path file : stream.filter(Files::isRegularFile)
+            for (Path file : stream.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
                     .filter(p -> p.getFileName().toString().endsWith(".vox"))
+                    .limit(MAX_SCANNED_FILES)
                     .sorted(Comparator.comparing(p -> root.relativize(p).toString()))
                     .toList()) {
                 if (out.size() >= MAX_MODELS || total[0] >= MAX_TOTAL_BYTES) break;
