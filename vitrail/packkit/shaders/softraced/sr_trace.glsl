@@ -114,8 +114,8 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
     return h;
 }
 
-// 0 = opaque; 1 = first translucent boundary only; 2 = tint every translucent voxel.
-// Mode 1 is a low-cost approximation: the current grid stores one material entry per block.
+// 0 = opaque; 1 = first glass-like tint only; 2 = tint every glass-like voxel.
+// Water is integrated as a continuous path-length medium in both non-opaque modes.
 #ifndef SR_TRANSPARENCY_MODE
     #define SR_TRANSPARENCY_MODE 2
 #endif
