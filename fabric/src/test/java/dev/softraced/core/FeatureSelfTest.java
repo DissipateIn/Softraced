@@ -539,11 +539,13 @@ public final class FeatureSelfTest {
         for (var sl : efl.scene.slots) if (sl != null && sl.b() > sl.r() * 2) blueLight = true;
         check(blueLight, "modded emitter without definition still lights the scene in its own colour");
         SrEngine diagnosticsEngine = new SrEngine();
+        for (int i = 0; i < SrLayout.MAX_PALETTE; i++) diagnosticsEngine.paletteIdFor("test:palette_" + i);
         SrEngine.CapacityDiagnostics capacity = diagnosticsEngine.capacityDiagnostics();
         check(capacity.lightSlotCapacity() == SrLayout.MAX_LIGHTS
                 && capacity.paletteCapacity() == SrLayout.MAX_PALETTE - 1
                 && capacity.shapeCapacity() == ShapeTable.MAX_SHAPES - 1
                 && capacity.brickCapacity() == SrLayout.MAX_SLOTS
+                && capacity.paletteEntries() == SrLayout.MAX_PALETTE - 1 && capacity.paletteOverflow() == 1
                 && capacity.lightSlotsUsed() == 0 && capacity.droppedBricks() == 0,
             "engine exposes a consistent snapshot of GPU resource capacities");
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
