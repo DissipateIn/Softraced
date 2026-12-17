@@ -110,8 +110,15 @@ final class SoftracedClient {
     private void tick(Minecraft mc) {
         ClientLevel level = mc.level;
         LocalPlayer player = mc.player;
-        if (level == null || player == null || !OculusBridge.available()) return;
+        if (level == null || player == null || !OculusBridge.available()) {
+            worker.start(() -> {});
+            if (level == null || player == null) {
+                if (lastLevel != null) { lastLevel = null; uploader.invalidate(); }
+            }
+            return;
+        }
         ensureConfig();
+        worker.start(() -> uploader.publish(uploader.prepare(engine)));
         // Menus still render the 3D world behind their UI. Stop Softraced's compute passes
         // explicitly; skipping scans/uploads alone leaves the previous scene SSBO active.
         if (mc.screen != null) {
@@ -127,7 +134,7 @@ final class SoftracedClient {
         worker.lock();
         try {
             engine.scene.enabled = true;
-            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); }
+            if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); uploader.invalidate(); }
             String pack = OculusBridge.currentPackName();
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
