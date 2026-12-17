@@ -17,14 +17,14 @@ This is deliberately narrower than parallelizing world scanning or shader execut
 - The pool has a bounded queue (32 tasks). If saturated, work executes on the background coordinator as backpressure; it never falls back to the render thread.
 - Tasks return results in submission order, and a failed task fails the packing operation rather than publishing a partial buffer set.
 - Packed results carry a pipeline/world generation. Results from before a holder change, world change, or explicit invalidation are discarded.
-- The worker uses the engine lock already shared with client-thread engine updates. The lock is held until all packing subtasks complete, so their input arrays cannot be mutated during serialization.
+- The worker uses the engine lock already shared with client-thread engine updates. The lock is held until all packing subtasks complete, so their input arrays remain stable during serialization; the tasks do not require a separate immutable world snapshot.
 
 ## Thread ownership invariants
 
 | Operation | Thread |
 | --- | --- |
 | Minecraft world reads and voxel-grid mutation | Client/game thread |
-| Immutable CPU buffer serialization | Softraced coordinator + CPU pool |
+| Engine-data serialization under the engine lock | Softraced coordinator + CPU pool |
 | Iris/Oculus/Vitrail holder discovery and lifecycle | Render thread |
 | SSBO / GPU buffer writes | Render thread |
 | GPU compute execution | GPU / shader pipeline |
