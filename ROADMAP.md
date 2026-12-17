@@ -152,13 +152,17 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - Better acceleration structures.
 - [x] Skip redundant receiver-visibility traversal when the selected ReSTIR GI sample is the fresh cosine sample already traced from the current receiver; reused samples remain visibility-validated, and occlusion fallback reuses the already-traced sample. GPU timing and in-game validation remain pending.
 - [x] Disable Softraced compute passes while Minecraft renders an in-game GUI over the world, using a flag in the existing scene SSBO eye vector; resume on screen close without reallocating buffers. In-game validation remains pending.
-- [ ] Add GPU timing instrumentation for the ReSTIR candidate, spatial reuse,
-  visibility/shading, GI, and SVGF passes. Use asynchronous timer-query
-  retrieval where the active rendering backend supports it; do not stall the
-  render thread waiting for query results.
-- [ ] Add pass-level GPU timer-query instrumentation for ReSTIR, visibility,
-  GI, and SVGF. The current Iris bridge exposes buffer upload, not shader-pass
-  dispatch boundaries; do not label CPU submission time as GPU execution time.
+- [x] Add the backend-neutral GPU pass timing collector and 120-sample
+  per-pass percentile windows (p50/p95/p99, mean, min, max), with reference
+  tests in every loader module. This is the aggregation foundation only; it
+  does not emit GPU timings until a renderer query adapter is connected.
+- [ ] Add GPU timer-query instrumentation at actual ReSTIR candidate, spatial
+  reuse, visibility/shading, GI, and SVGF dispatch boundaries. Poll query
+  availability asynchronously; never block the render thread.
+- [ ] Implement and validate renderer adapters separately: Iris OpenGL,
+  Iris/Vulkan where supported, Vitrail Vulkan, and Oculus/Forge. A backend
+  without a safe dispatch hook must report profiling unavailable rather than
+  substitute CPU submission durations.
 - [x] Document a repeatable external GPU-capture protocol with warm-up, fixed
   camera/scene conditions, frame-time percentiles (p50/p95/p99), pass timing,
   active-light count, resolution, and hardware/driver metadata.
