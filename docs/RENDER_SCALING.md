@@ -26,7 +26,7 @@ On renderers that do not expose a working resolution multiplier or do not correc
 
 ## Multithreading status
 
-The merged CPU pipeline prepares the six independent voxel SSBO payloads on a bounded background pool. Live Minecraft world access and graphics API operations remain on their owning threads. The next meaningful expansion is an immutable world-snapshot stage: capture block/state data on the client thread, then parallelize pure voxel classification and conversion over the immutable snapshot. Do not parallelize live `ClientLevel` reads or mutate the shared voxel grid from multiple workers without a deterministic merge strategy.
+The project now has two CPU stages: the client thread captures immutable, Minecraft-object-free column snapshots; the coordinator processes those snapshots (classification, shape registration, voxel-grid mutation, and light collection) under the engine lock; and the bounded CPU pool packs independent SSBO payloads. Live `ClientLevel` reads and all graphics API operations remain on their owning threads. The snapshot pipeline is under review in PR #64 and is not considered merged until its loader CI passes. Do not parallelize live `ClientLevel` reads or mutate the shared voxel grid from multiple workers without deterministic ownership and merge rules.
 
 ## References
 
