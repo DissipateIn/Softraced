@@ -31,7 +31,7 @@ public final class ShaderIntegrationContractReference {
                 "rejects unsupported contract major");
         check(!ShaderIntegrationContract.parse(valid.replace("0x53520001", "0x00000000")).compatible(),
                 "rejects incompatible ABI magic");
-        check(!ShaderIntegrationContract.parse(valid.replace("\\\"scene\\\":7", "\\\"scene\\\":9")).compatible(),
+        check(!ShaderIntegrationContract.parse(valid.replace("scene\":7", "scene\":9")).compatible(),
                 "rejects incompatible SSBO binding map");
         check(!ShaderIntegrationContract.parse(valid.replace(",\"render_thread_gpu_upload\"", "")).compatible(),
                 "rejects missing required capability");
