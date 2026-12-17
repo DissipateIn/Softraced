@@ -2,10 +2,10 @@ package dev.softraced.vitrail;
 
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.TimestampQueryPool;
+import com.mojang.blaze3d.profiling.TimestampQueryPool;
 import com.mojang.blaze3d.vulkan.VulkanQueryPool;
 import dev.softraced.core.GpuPassProfiler;
-import dev.vitrail.render.VulkanQueryPoolInvoker;
+import dev.softraced.mixin.VulkanQueryPoolInvoker;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.slf4j.Logger;
