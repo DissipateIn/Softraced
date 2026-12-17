@@ -94,7 +94,7 @@ if (target12111) {
 // Plain-main tests (no JUnit): ./gradlew selfTest (includes bundled light definitions)
 sourceSets { test { java { srcDir 'src/test/java' } } }
 dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
-['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
@@ -102,7 +102,7 @@ dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
     }
 }
 tasks.named('selfPackSelfTest') { args '../pack/shaders/softraced_lights.json' }
-tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference' }
+tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference' }
 
 // The tests are plain main() programs run by 'selfTest' above, not JUnit tests, so Gradle's own 'test' task has nothing to run.
 tasks.named('test') { enabled = false }
