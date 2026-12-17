@@ -4,7 +4,7 @@ import java.util.Random;
 
 /** CPU transcription of sr_restir.glsl's reservoir math (RIS + temporal merge) with an unbiasedness check against exact light sums. */
 public final class RestirReference {
-    static final class Res { int y = -1; double wSum, M, W; }
+    static final class Res { int y = -1; double wSum, M, W; int age; }
     static Random rnd = new Random(11);
 
     static boolean materialSignaturesMatch(double[] a, double[] b) {
@@ -19,10 +19,36 @@ public final class RestirReference {
         finish(r, c); return r;
     }
     static void finish(Res r, double[] c) { double t = target(c, r.y); r.W = (r.y >= 0 && t > 0) ? r.wSum / (Math.max(r.M, 1) * t) : 0; }
-    static void merge(Res r, Res o, double[] c, double mCap) {
-        if (o.y < 0 || o.M <= 0) return;
+    static boolean merge(Res r, Res o, double[] c, double mCap, int maxAge) {
+        if (o.y < 0 || o.M <= 0 || o.age > maxAge) return false;
         double m = Math.min(o.M, mCap);
+        int previousPick = r.y;
+        double previousWeight = r.wSum;
         update(r, o.y, target(c, o.y) * o.W * m, m);
+        boolean selected = r.y == o.y && (previousPick != o.y || r.wSum > previousWeight);
+        if (selected) r.age = o.age;
+        return selected;
+    }
+
+    static boolean temporalEligible(Res previous, boolean cameraCut, boolean inBounds,
+            boolean sameSurface, int maxAge) {
+        return !cameraCut && inBounds && sameSurface && previous.y >= 0
+                && previous.M > 0.0 && previous.W > 0.0 && previous.age < maxAge;
+    }
+
+    static int ageAfterTemporalReuse(int previousAge) {
+        return Math.min(previousAge + 1, 63);
+    }
+
+    static boolean historySurfaceMatches(double expectedDepth, double historyDepth,
+            double normalDot, boolean materialMatches) {
+        return materialMatches && historyDepth > 0.0
+                && Math.abs(historyDepth - expectedDepth) <= Math.max(0.1, 0.02 * expectedDepth)
+                && normalDot >= 0.85;
+    }
+
+    static boolean withinSpatialRadius(double dx, double dy, double radius) {
+        return radius >= 0.0 && Math.abs(dx) <= radius && Math.abs(dy) <= radius;
     }
 
     public static void main(String[] a) {
@@ -39,6 +65,39 @@ public final class RestirReference {
             System.out.println((materialChecks[i] ? "ok:   " : "FAIL: ") + "direct ReSTIR " + materialLabels[i]);
             if (!materialChecks[i]) fails++;
         }
+        // Temporal-history boundaries: age 31 may be reused once to become 32; age 32 expires.
+        Res history = new Res(); history.y = 2; history.M = 4; history.W = 1.0; history.age = 31;
+        boolean age31Accepted = temporalEligible(history, false, true, true, 32)
+                && ageAfterTemporalReuse(history.age) == 32;
+        history.age = 32;
+        boolean age32Rejected = !temporalEligible(history, false, true, true, 32);
+        history.age = 63;
+        boolean saturatedAgeRejected = !temporalEligible(history, false, true, true, 32);
+        boolean cutRejected = !temporalEligible(history, true, true, true, 32);
+        boolean outOfBoundsRejected = !temporalEligible(history, false, false, true, 32);
+        boolean invalidSurfaceRejected = !temporalEligible(history, false, true, false, 32);
+        boolean depthValid = historySurfaceMatches(10.0, 10.2, 0.90, true);
+        boolean depthDisocclusion = !historySurfaceMatches(10.0, 10.21, 0.90, true);
+        boolean normalDisocclusion = !historySurfaceMatches(10.0, 10.0, 0.84, true);
+        boolean materialDisocclusion = !historySurfaceMatches(10.0, 10.0, 0.95, false);
+        boolean radiusBoundary = withinSpatialRadius(12.0, -12.0, 12.0)
+                && !withinSpatialRadius(12.01, 0.0, 12.0)
+                && withinSpatialRadius(32.0, -32.0, 32.0)
+                && !withinSpatialRadius(32.01, 0.0, 32.0);
+        boolean[] temporalChecks = {age31Accepted, age32Rejected, saturatedAgeRejected,
+                cutRejected, outOfBoundsRejected, invalidSurfaceRejected, depthValid,
+                depthDisocclusion, normalDisocclusion, materialDisocclusion, radiusBoundary};
+        String[] temporalLabels = {"age 31 is reusable and advances to 32",
+                "age 32 is expired for temporal reuse", "saturated age 63 is rejected",
+                "camera cuts invalidate temporal history", "out-of-bounds reprojection is rejected",
+                "invalid surface history is rejected", "depth within the disocclusion tolerance is accepted",
+                "depth discontinuity rejects history", "normal discontinuity rejects history",
+                "material discontinuity rejects history", "spatial and disocclusion radius boundaries are enforced"};
+        for (int i = 0; i < temporalChecks.length; i++) {
+            System.out.println((temporalChecks[i] ? "ok:   " : "FAIL: ") + "direct ReSTIR " + temporalLabels[i]);
+            if (!temporalChecks[i]) fails++;
+        }
+
         // 64 lights with very different contributions; the estimate of the total must converge to the exact sum
         int n = 64; double[] c = new double[n]; double exact = 0;
         for (int i = 0; i < n; i++) { c[i] = Math.pow(rnd.nextDouble(), 4) * 10; exact += c[i]; }
@@ -49,7 +108,7 @@ public final class RestirReference {
                 if (mode == 1) {                                   // temporal: merge a previous-frame reservoir built from the same scene
                     Res prev = initial(c, 4); prev.M = Math.min(prev.M, 12);
                     Res m = new Res(); update(m, r.y, target(c, r.y) * r.W * r.M, r.M); m.M = r.M;
-                    merge(m, prev, c, 12); finish(m, c); r = m;
+                    merge(m, prev, c, 12, 32); finish(m, c); r = m;
                 }
                 sum += r.W * target(c, r.y);                       // contribution f(y) * W  (f == p^ here)
             }
