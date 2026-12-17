@@ -10,7 +10,7 @@ features or adding larger performance changes.
 
 - [x] Keep installation and game-directory discovery launcher-independent; do not hard-code a specific launcher's instance layout.
 - [x] Add shared GLES/translation-layer detection to the Fabric 1.21.11 and 26.3 OpenGL timestamp adapters. MobileGL/MobileGlues/ANGLE contexts disable desktop timestamp queries without interrupting shader dispatch.
-- [ ] Audit all loader integrations for graphics capability assumptions and ensure unsupported optional profiling paths fail open.
+- [x] Audit all loader integrations for graphics capability assumptions and ensure unsupported optional profiling paths fail open. Fabric 1.21.11/26.3, Forge/Oculus, and NeoForge/Iris disable only optional desktop timing on GLES-backed contexts; Vitrail keeps its independent Vulkan path. Forge query-ring initialization now rolls back partially allocated IDs if allocation fails.
 - [ ] Validate the actual shader pipeline on MobileGL and MobileGlues; CI and string-based capability tests do not establish rendering compatibility.
 - [ ] Build a launcher/runtime test matrix covering supported Minecraft versions, loaders, Iris/Oculus/Vitrail, desktop OpenGL, MobileGL, and MobileGlues.
 
