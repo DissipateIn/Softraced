@@ -111,6 +111,16 @@ public final class VoxelTracer {
     public static final int TRANSPARENCY_PER_VOXEL = 2;
 
     /** Backwards-compatible default: tint every translucent block crossed. */
+    /** Schlick dielectric transmission for an air/water interface (water IOR ~= 1.333). */
+    private static float waterInterfaceTransmission(double cosTheta) {
+        double c = Math.max(0.0, Math.min(1.0, cosTheta));
+        double f0 = (1.333 - 1.0) / (1.333 + 1.0);
+        f0 *= f0;
+        double m = 1.0 - c;
+        double reflectance = f0 + (1.0 - f0) * m * m * m * m * m;
+        return (float) (1.0 - reflectance);
+    }
+
     public static void transmittance(VoxelGrid g, float[] palette, double ax, double ay, double az,
                                      double bx, double by, double bz, float[] out) {
         transmittance(g, palette, ax, ay, az, bx, by, bz, TRANSPARENCY_PER_VOXEL, out);
@@ -142,15 +152,28 @@ public final class VoxelTracer {
         double t = 0;
         int[] n = {0, 0, 0};
         boolean translucentSeen = false;
-        while (t <= len) {
+        boolean waterStateKnown = false;
+        boolean insideWater = false;
+        double entryCosTheta = 1.0;
+        while (t < len) {
             double nextT = Math.min(tmx, Math.min(tmy, tmz));
             boolean ends = (x == sx0 && y == sy0 && z == sz0) || (x == tx && y == ty && z == tz);
             int k = g.kindAt(x, y, z);
             int id = g.blockId(x, y, z) & 0xFFF;
             boolean water = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
+            if (!waterStateKnown) {
+                insideWater = water; // A ray beginning underwater has no artificial entry interface.
+                waterStateKnown = true;
+            } else if (water != insideWater) {
+                float interfaceTransmission = waterInterfaceTransmission(entryCosTheta);
+                out[0] *= interfaceTransmission;
+                out[1] *= interfaceTransmission;
+                out[2] *= interfaceTransmission;
+                insideWater = water;
+            }
             if (water) {
                 // Water is a continuous participating medium: include partial source/destination
-                // cells and integrate absorption over the actual ray segment inside each voxel.
+                // cells and integrate absorption over the actual in-voxel ray segment.
                 if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                 double segmentLength = Math.max(0.0, Math.min(len, nextT) - t);
                 if (segmentLength > 0.0) for (int c = 0; c < 3; c++) {
@@ -179,6 +202,12 @@ public final class VoxelTracer {
             boolean crossX = tmx <= nextT + tieEpsilon;
             boolean crossY = tmy <= nextT + tieEpsilon;
             boolean crossZ = tmz <= nextT + tieEpsilon;
+            int crossingCount = (crossX ? 1 : 0) + (crossY ? 1 : 0) + (crossZ ? 1 : 0);
+            if (crossingCount > 0) {
+                double cosineNumerator = (crossX ? Math.abs(dx) : 0.0)
+                        + (crossY ? Math.abs(dy) : 0.0) + (crossZ ? Math.abs(dz) : 0.0);
+                entryCosTheta = Math.min(1.0, cosineNumerator / Math.sqrt(crossingCount));
+            }
             t = nextT;
             if (crossX) { tmx += tdx; x += sx; }
             if (crossY) { tmy += tdy; y += sy; }
