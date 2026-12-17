@@ -511,6 +511,9 @@ option.SR_RESTIR=ReSTIR Lighting
 option.SR_RESTIR.comment=Reservoir-based direct light sampling (many lights, less noise). Off = simple importance sampling.
 option.SR_RESTIR_CANDIDATES=ReSTIR Candidates
 option.SR_RESTIR_SPATIAL=ReSTIR Spatial Reuse
+option.SR_RESTIR_SPATIAL_RADIUS=ReSTIR Spatial Radius
+option.SR_RESTIR_DISOCC_RADIUS=Disocclusion Radius
+option.SR_RESTIR_GI_RADIUS_SCALE=GI Spatial Radius Scale
 option.SR_RESTIR_DISOCC=ReSTIR Disocclusion Reuse
 option.SR_GI_SHARP=Sharp GI
 option.SR_RESTIR_GI=ReSTIR GI
