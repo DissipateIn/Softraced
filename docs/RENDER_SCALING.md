@@ -33,3 +33,17 @@ The merged CPU pipeline prepares the six independent voxel SSBO payloads on a bo
 - Iris uniform documentation: https://github.com/IrisShaders/ShaderDoc/blob/master/uniforms.md
 - Iris render-target and viewport directives: https://shaders.properties/current/reference/shadersproperties/rendering/
 - AMD FidelityFX Super Resolution 1 overview (spatial reconstruction and sharpening concepts): https://gpuopen.com/fidelityfx-superresolution/
+
+
+## Reconstruction improvements
+
+The edge-aware path uses a 4×4 Catmull–Rom footprint with texel-center-correct coordinate mapping based on the renderer's `MC_RENDER_QUALITY` scale. It clamps the reconstruction to the four source texels surrounding the mapped position to suppress cubic ringing. Optional contrast-gated sharpening is then applied with a narrow safety clamp to reduce halos. The native-resolution path continues to use CAS.
+
+This is an original compact spatial reconstruction filter, not an AMD FSR implementation and not a claim of FSR certification. AMD's FSR 1 documentation is used as a design reference for the general spatial-upscale-plus-sharpening pipeline. FSR 2-style temporal reconstruction is intentionally not enabled: it needs correctly generated motion vectors, depth, jitter metadata, and robust history rejection, which this shader integration does not yet provide.
+
+Recommended starting values for Iris' global Render Quality multiplier:
+- 0.75x: about 56% of native pixel shading; good first quality/performance balance.
+- 0.67x: about 45% of native pixel shading; stronger performance bias.
+- 0.50x: about 25% of native pixel shading; visibly softer and more prone to foliage/particle shimmer.
+
+These are pixel-count ratios, not promised FPS gains. CPU-bound scenes, geometry, shadow maps, voxel tracing, and fixed-resolution compute passes can limit the overall benefit.
