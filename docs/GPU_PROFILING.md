@@ -75,31 +75,32 @@ A renderer adapter must poll query availability and submit a sample only after
 the result is ready. The reference test verifies invalid-sample rejection,
 independent per-pass windows, and reset after a complete reporting window.
 
-**Iris OpenGL adapter status:** the Fabric Minecraft 1.21.11 profile has
-an Iris 1.10.8 adapter, and the Fabric 26.3 profile now has a separate Iris
-1.12.3 adapter. Both wrap Iris' actual `ComputeProgram.dispatch` call and
-capture logical program names at program-link time rather than depending on
-optional GL debug labels. Program-id mappings are removed when compute
-programs are destroyed. Both adapters record timestamp-query pairs and poll
-`GL_QUERY_RESULT_AVAILABLE` later; neither waits for query results, and each
-uses a bounded 96-entry ring that drops samples when full.
+**Iris adapter status:** the Fabric Minecraft 1.21.11 profile has an
+Iris 1.10.8 OpenGL timer-query adapter. It wraps Iris' actual compute dispatch,
+captures logical program names, and polls timestamp-query availability
+asynchronously using a bounded 96-entry ring. It never waits for query results.
 
-The 26.3 adapter checks the active RenderPearl `FrontendGpuDevice` backend
-before making any OpenGL calls. It only enables GPU timing for the OpenGL
-backend; Vulkan and any unknown backend are explicitly reported as unsupported
-by this adapter, and the original compute dispatch continues normally. This is
-intentional: 26.3 supports multiple RenderPearl backends, and LWJGL OpenGL
-queries must not be issued on Vulkan. Both adapters still require in-game
-validation that the hooks fire and that timestamps correspond to the expected
-GPU work.
+The Fabric 26.3 / Iris 1.12.3 adapter uses Minecraft RenderPearl's
+backend-native `GpuQueryPool` and `CommandEncoder.writeTimestamp` API. It
+places timestamp writes immediately before and after the actual Iris
+`ComputeProgram.dispatch` call, then polls `GpuQueryPool.getValues` on later
+dispatches. The same adapter therefore delegates timestamp implementation to
+the active RenderPearl backend (OpenGL or Vulkan), rather than issuing
+OpenGL-specific calls on Vulkan. It uses a fixed 96-dispatch ring and drops
+samples when full. The pass name is read from Iris' logical compute-program
+name, not inferred from driver debug labels.
 
-This is an initial, profile-specific integration—not yet an end-to-end
-validated feature. CI compilation does not prove the mixin fires or that the
-GPU timings are accurate on a running client. In-game validation is still
-required. Iris 26.3 OpenGL/Vulkan, Vitrail Vulkan, and Oculus/Forge remain
-separate adapter/compatibility work. A renderer without a safe dispatch hook
-must report profiling unavailable rather than silently falling back to CPU
-timings.
+These query intervals cover the dispatch call and any backend barriers it
+issues; they should not be interpreted as isolated shader-kernel time when
+commands overlap or the backend schedules concurrent compute. They are still
+GPU timestamp intervals, not CPU wall-clock submission measurements.
+
+This is an initial integration—not yet an end-to-end validated feature. CI
+compilation does not prove the mixin fires or that timestamps correspond to
+the expected GPU work on a running client. In-game validation remains
+required. The Vitrail 26.2 and Oculus/Forge adapters remain separate work.
+A renderer without a safe dispatch hook must report profiling unavailable
+rather than silently falling back to CPU timings.
 
 ## CPU-side profiling
 
