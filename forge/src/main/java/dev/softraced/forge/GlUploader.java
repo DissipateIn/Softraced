@@ -29,7 +29,7 @@ final class GlUploader {
 
     boolean isLive() { return everUploaded && !disabled; }
     /** Forces a full re-upload (call with the engine lock held or from the render thread in single-thread mode). */
-    void invalidate() { pending.set(null); everUploaded = false; epoch++; }
+    void invalidate() { pending.set(null); everUploaded = false; ready = false; disabled = false; lastHolder = null; epoch++; }
 
     /** Render thread: follows pipeline changes. Returns true when the pack's buffers are usable. */
     boolean syncHolder() {
