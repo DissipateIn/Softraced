@@ -63,6 +63,10 @@ public final class RestirGiReference {
                 && dot(historyNormal, currentNormal) >= 0.90;
     }
 
+    private static double temporalReuseM(double historyM, double mCap, double motionPixels) {
+        return Math.min(historyM, mCap) * Math.exp(-0.02 * Math.max(0.0, motionPixels));
+    }
+
     private static double[] inversePreviousReceiver(double[] prevViewPosition, double[] modelViewRow0,
                                                      double[] modelViewRow1, double[] modelViewRow2,
                                                      double[] modelViewTranslation, double[] previousCamera) {
@@ -307,5 +311,14 @@ public final class RestirGiReference {
                 && Math.abs(reconstructed[1] - worldReceiver[1]) < 1e-12
                 && Math.abs(reconstructed[2] - worldReceiver[2]) < 1e-12,
                 "temporal GI receiver reconstruction undoes previous model-view rotation");
+        check(Math.abs(temporalReuseM(20.0, 20.0, 0.0) - 20.0) < 1e-12,
+                "GI temporal reuse retains full history at zero reprojection motion");
+        check(Math.abs(temporalReuseM(20.0, 20.0, 50.0) - 20.0 / Math.E) < 1e-12,
+                "GI temporal reuse confidence decays exponentially with reprojection motion");
+        check(temporalReuseM(20.0, 20.0, 100.0) < temporalReuseM(20.0, 20.0, 50.0),
+                "GI temporal reuse confidence decreases monotonically during rapid camera motion");
+        check(Math.abs(temporalReuseM(8.0, 20.0, 0.0) - 8.0) < 1e-12,
+                "GI motion weighting preserves uncapped history M at zero motion");
+
     }
 }
