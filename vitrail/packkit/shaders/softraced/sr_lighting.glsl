@@ -239,27 +239,36 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 	return rad;
 }
 
-// Directions below the geometric surface (possible when sampling around a normal-mapped normal) are mirrored above it.
+// Sample the geometric hemisphere with a known cosine PDF. Mirroring directions
+// from a shading-normal hemisphere folds probability mass across the horizon and
+// invalidates the assumed pi / cos proposal weight.
 vec3 srGIDir(vec3 N, vec3 Ng) {
-	vec3 dir = srCosineHemisphere(N);
-	float d = dot(dir, Ng);
-	if (d < 0.02) dir = normalize(dir - (d - 0.02) * Ng);
-	return dir;
+	return srCosineHemisphere(Ng);
 }
 
 // GI sample for ReSTIR GI: one cosine-weighted path segment, returns the hit point and the outgoing radiance there.
 // N = (normal-mapped) shading normal for the cosine weighting, Ng = geometric normal for the ray origin / horizon clamp.
 // A sky miss returns a far-away hit point (1e4 blocks) and the sky radiance.
-void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
+void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo, out vec3 hitNormal) {
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
-	if (!h.hit) { hitPos = o + dir * 1.0e4; Lo = srSkyAt(dir, sky); return; }
-	hitPos = o + dir * h.t;
-	Lo = srShadeHit(h, hitPos, sky, lightScale);
+	if (!h.hit) {
+		hitPos = pos + dir * 1.0e4;
+		// The miss is only guaranteed clear up to maxDist. Accumulate transparent
+		// attenuation over that same traced segment, not to the distant sky marker.
+		Lo = srSkyAt(dir, sky) * srTransmittance(o, o + dir * maxDist);
+		hitNormal = vec3(0.0);
+		return;
+	}
+	hitPos = pos + dir * h.t;
+	hitNormal = vec3(h.normal);
+	// srTrace skips translucent voxels; include their transmittance in the path throughput.
+	Lo = srShadeHit(h, hitPos, sky, lightScale) * srTransmittance(o, hitPos);
 }
 void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
-	srGISampleN(pos, N, N, sky, maxDist, lightScale, hitPos, Lo);
+	vec3 hitNormal;
+	srGISampleN(pos, N, N, sky, maxDist, lightScale, hitPos, Lo, hitNormal);
 }
 
 // One cosine-weighted path segment: returns incoming radiance estimate at (pos, N).
