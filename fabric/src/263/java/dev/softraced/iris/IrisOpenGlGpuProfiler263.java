@@ -6,7 +6,8 @@ import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
 import com.mojang.renderpearl.frontend.FrontendGpuDevice;
 import dev.softraced.core.GpuPassProfiler;
 import dev.softraced.mixin.FrontendGpuDeviceAccessorMixin;
-import net.irisshaders.iris.gl.program.ComputeProgram;
+import dev.softraced.mixin.IrisProgramNameMixin263;
+import net.irisshaders.iris.pipeline.programs.ComputeProgram;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL33C;
@@ -15,8 +16,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Locale;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * Iris 1.12.3 / Minecraft 26.3 OpenGL dispatch profiler.
@@ -30,7 +29,6 @@ public final class IrisOpenGlGpuProfiler263 {
     private static final int RING_SIZE = 96;
     private static final Entry[] RING = new Entry[RING_SIZE];
     private static final GpuPassProfiler PROFILER = new GpuPassProfiler();
-    private static final ConcurrentMap<Integer, GpuPassProfiler.Pass> PROGRAM_PASSES = new ConcurrentHashMap<>();
 
     private static boolean initialized;
     private static boolean disabled;
@@ -105,8 +103,8 @@ public final class IrisOpenGlGpuProfiler263 {
             }
 
             GLCapabilities caps = GL.getCapabilities();
-            if (!(caps.OpenGL33 || caps.GL_ARB_timer_query)) {
-                disableUnavailable("OpenGL timer queries are unavailable");
+            if (!caps.OpenGL33) {
+                disableUnavailable("OpenGL 3.3 timer queries are unavailable");
                 return false;
             }
             return true;
@@ -116,22 +114,9 @@ public final class IrisOpenGlGpuProfiler263 {
         }
     }
 
-    /** Called when Iris links a shader program; independent of optional GL debug labels. */
-    public static void registerProgram(int programId, String programName) {
-        GpuPassProfiler.Pass pass = classifyName(programName);
-        if (pass != null) PROGRAM_PASSES.put(programId, pass);
-    }
-
-    /** Called when Iris destroys a compute program, preventing stale GL-id reuse. */
-    public static void unregisterProgram(int programId) {
-        PROGRAM_PASSES.remove(programId);
-    }
-
     private static GpuPassProfiler.Pass classify(ComputeProgram program) {
         try {
-            @SuppressWarnings("deprecation")
-            int id = program.getProgramId();
-            return PROGRAM_PASSES.get(id);
+            return classifyName(((IrisProgramNameMixin263) (Object) program).softraced$getName());
         } catch (Throwable failure) {
             disable(failure);
             return null;
