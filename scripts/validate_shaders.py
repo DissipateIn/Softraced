@@ -29,10 +29,16 @@ def main() -> None:
         raise SystemExit("glslangValidator is required; install the glslang-tools package")
 
     gi_source = (SHADERS / "program" / "Softraced_restir_gi.comp").read_text(encoding="utf-8")
-    if "if (!selectedIsFresh && length(selectedHitLocal - local) <= 5000.0)" not in gi_source:
-        raise SystemExit("ReSTIR GI must skip the redundant visibility traversal for its fresh, already-traced sample")
-    if "selectedVisibility = vec3(1.0);" not in gi_source:
-        raise SystemExit("ReSTIR GI fresh-sample fallback must retain its already-validated visibility")
+    lighting_source = (SHADERS / "softraced" / "sr_lighting.glsl").read_text(encoding="utf-8")
+    reservoir_source = (SHADERS / "softraced" / "sr_restir_gi.glsl").read_text(encoding="utf-8")
+    if "bool selectedIsFresh = true;" not in gi_source or "if (!selectedIsFresh)" not in gi_source:
+        raise SystemExit("ReSTIR GI must distinguish the fresh sample from reused samples before visibility validation")
+    if "srTransmittance(o, hitPos)" not in lighting_source or "srTransmittance(o, o + dir * maxDist)" not in lighting_source:
+        raise SystemExit("Fresh ReSTIR GI paths must include translucent-segment throughput")
+    if "srGiSoftClampW" in gi_source or "clamp(J, 0.1, 10.0)" in reservoir_source:
+        raise SystemExit("ReSTIR GI must not hard-clamp reservoir weights or area Jacobians")
+    if "float storedW = W;" not in gi_source:
+        raise SystemExit("ReSTIR GI M-cap must preserve the normalized reservoir weight")
 
     buffers_source = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     if "srEye.w > 0.5" not in buffers_source:
