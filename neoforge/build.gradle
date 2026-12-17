@@ -39,5 +39,5 @@ dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
     }
 }
 tasks.named('selfPackSelfTest') { args '../pack/shaders/softraced_lights.json' }
-tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference' }
+tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference', 'selfGpuPassProfilerReference' }
 tasks.named('test') { enabled = false }
