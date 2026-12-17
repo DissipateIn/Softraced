@@ -76,8 +76,9 @@ These changes address identified estimator errors, but they do not make Softrace
 - [ ] Add runtime/GPU dense-scene stress runs and validate diagnostics under real GPU/runtime load; CPU regression tests now exercise a 600-light selection set and a 512-brick window against a 32-brick pool.
 
 ### Shader-pack integration
-- Publish a versioned shader integration contract for SSBO layout, buffer lifecycle, compute dispatch, temporal history, and feature capability flags.
-- Add compatibility checks and clear fallback behavior for shader packs that do not implement optional features.
+- [x] Publish the versioned `org.softraced.shader-integration` 1.0.0 manifest and contract documentation for SSBO layout, buffer lifecycle, compute entrypoints, temporal history, and optional capability flags.
+- [x] Add CI checks comparing the manifest with Java `SrLayout`, canonical/loader GLSL declarations, bufferObject sizes, and compute wrapper entrypoints; existing runtime size/magic checks fail closed for incompatible required ABI.
+- [ ] Wire manifest optional-capability declarations into runtime feature negotiation; until then, optional-feature fallbacks are defined at the shader-pack layer and documented in the contract.
 
 ## Validation policy
 
