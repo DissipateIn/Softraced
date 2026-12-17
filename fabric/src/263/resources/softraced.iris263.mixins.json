@@ -5,7 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "GpuDispatchMixin263",
-    "IrisProgramNameMixin263",
+    "IrisProgramNameMixin263"
   ],
   "injectors": {
     "defaultRequire": 0
