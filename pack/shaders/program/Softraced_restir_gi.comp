@@ -63,6 +63,10 @@ void main() {
 	ivec2 size = ivec2(screenSize);
 	if (any(greaterThanEqual(px, size))) return;
 	bool even = (frameCounter & 1) == 0;
+	vec3 currentForward = normalize(mat3(gbufferModelViewInverse) * vec3(0.0, 0.0, -1.0));
+	vec3 previousForward = normalize(transpose(mat3(gbufferPreviousModelView)) * vec3(0.0, 0.0, -1.0));
+	bool cameraCut = length(cameraPosition - previousCameraPosition) > SR_RESTIR_GI_CAMERA_CUT_DISTANCE
+		|| dot(currentForward, previousForward) < SR_RESTIR_GI_CAMERA_CUT_COS;
 	vec3 local, N; float dist;
 	if (!srActive() || !SrReconstruct(px, local, N, dist)) return;      // marker pixels keep whatever pass a wrote
 	srSeed(uvec2(px) + uvec2(211u, 7u), uint(frameCounter));
@@ -80,7 +84,7 @@ void main() {
 	vec4 prevClip = gbufferPreviousProjection * vec4(prevView, 1.0);
 	vec2 prevUv = prevClip.xy / prevClip.w * 0.5 + 0.5;
 	bool hasTemporal = false;
-	if (prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
+	if (!cameraCut && prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
 		ivec2 pq = ivec2(prevUv * screenSize);
 		vec4 history = even ? imageLoad(sr_gi_image, srPB(pq)) : imageLoad(sr_gi_image, srPA(pq));
 		bool historyNormalValid;
@@ -94,7 +98,8 @@ void main() {
 		if (sameSurface) {
 			SrGiRes t = loadPrev(pq, even);
 			vec3 hitLocal = t.hit - vec3(srOrigin.xyz);
-			if (t.M > 0.0 && t.W > 0.0) {
+			if (t.M > 0.0 && t.W > 0.0 && t.age < SR_RESTIR_GI_MAX_AGE) {
+				t.age += 1.0;
 				// Preserve the complete represented temporal sample set after exact
 				// surface validation; no heuristic energy fading is applied.
 				float m = min(t.M, SR_RESTIR_GI_MCAP);
@@ -120,6 +125,7 @@ void main() {
 	// Strong history → tighter neighbourhood; weak / missing history → wider search.
 	float spatialRadius = (hasTemporal && acc.M > 4.0 ? 10.0 : (acc.M > 2.0 ? 14.0 : 20.0)) * SR_RESTIR_GI_RADIUS_SCALE;
 	for (int i = 0; i < SR_RESTIR_GI_SPATIAL; i++) {
+		if (cameraCut) break; // do not pull stale previous-frame samples across a camera cut
 		vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * spatialRadius;
 		ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
 		vec3 l2, N2; float d2;
@@ -141,7 +147,8 @@ void main() {
 				|| !sourceHistoryNormalValid
 				|| !srGiHistorySurfaceMatches(sourceHistory.a, sourceExpectedDepth, sourceHistoryNormal, N2)) continue;
 		SrGiRes n = loadPrev(sourcePrevPx, even);
-		if (n.M <= 0.0 || n.W <= 0.0) continue;
+		if (n.M <= 0.0 || n.W <= 0.0 || n.age >= SR_RESTIR_GI_MAX_AGE) continue;
+		n.age += 1.0;
 		// Keep the source reservoir's represented sample count intact. Motion
 		// rejection belongs in the surface validation above, not an energy fade.
 		float m = min(n.M, SR_RESTIR_GI_MCAP);
@@ -163,7 +170,7 @@ void main() {
 			// For disocclusion we sample the *current* frame's neighbouring reservoirs (already written by pass A).
 			SrGiRes n = even ? srGiResLoad(imageLoad(sr_gres0_image, srPA(q)), imageLoad(sr_gres1_image, srPA(q)))
 			                 : srGiResLoad(imageLoad(sr_gres0_image, srPB(q)), imageLoad(sr_gres1_image, srPB(q)));
-			if (n.M <= 0.0 || n.W <= 0.0) continue;
+			if (n.M <= 0.0 || n.W <= 0.0 || n.age >= SR_RESTIR_GI_MAX_AGE) continue;
 			float m = min(n.M, SR_RESTIR_GI_MCAP);
 			float J = srGiJacobian(n, sourceWorld, worldPos);
 			if (J > 0.0) srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m);
@@ -200,7 +207,7 @@ void main() {
 	// weight W unchanged; scaling W upward when M is capped overestimates reused GI.
 	float storedW = W;
 	acc.y.W = storedW;
-	float packedMeta = float(srGiPackMeta(mStore, acc.y.hitNormal));
+	float packedMeta = float(srGiPackMeta(mStore, acc.y.hitNormal, acc.y.age));
 	if (even) { imageStore(sr_gres0_image, srPA(px), vec4(acc.y.hit, storedW)); imageStore(sr_gres1_image, srPA(px), vec4(acc.y.Lo, packedMeta)); }
 	else      { imageStore(sr_gres0_image, srPB(px), vec4(acc.y.hit, storedW)); imageStore(sr_gres1_image, srPB(px), vec4(acc.y.Lo, packedMeta)); }
 	imageStore(sr_raw_gi_image, px, vec4(gi, dist));
