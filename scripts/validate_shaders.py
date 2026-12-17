@@ -54,8 +54,11 @@ def main() -> None:
     for module in ("fabric", "forge", "neoforge", "vitrail"):
         module_lighting = (ROOT / module / "packkit" / "shaders" / "softraced" / "sr_lighting.glsl").read_text(encoding="utf-8")
         module_restir = (ROOT / module / "packkit" / "shaders" / "softraced" / "sr_restir.glsl").read_text(encoding="utf-8")
+        module_gi = (ROOT / module / "packkit" / "shaders" / "softraced" / "sr_restir_gi.glsl").read_text(encoding="utf-8")
         if "bool srLightCastsShadow(int slot, SrLight l)" not in module_lighting or "srLightCastsShadow(int(r.y), l)" not in module_restir:
             raise SystemExit(f"{module} packkit is missing per-hand ReSTIR/direct shadow policy")
+        if "float age;" not in module_gi or "floatBitsToUint(b.w)" not in module_gi or "0x40000000u" not in module_gi:
+            raise SystemExit(f"{module} packkit is missing lossless GI reservoir age metadata")
     if "defined SR_ATROUS_FINAL_SECOND" not in atrous_source:
         raise SystemExit("Two-pass SVGF must write its second iteration directly to the final history buffer")
     for dimension in ("world0", "world-1", "world1"):
