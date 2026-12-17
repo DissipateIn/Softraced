@@ -32,6 +32,24 @@ vec3 srCosineHemisphere(vec3 N) {
 // ---- lights ----
 float srLightRange(float intensity) { return clamp(sqrt(intensity), 4.0, 48.0); }
 
+#ifndef SR_MOD_MAIN_HAND_SHADOW
+    #define SR_MOD_MAIN_HAND_SHADOW 1
+#endif
+#ifndef SR_MOD_OFF_HAND_SHADOW
+    #define SR_MOD_OFF_HAND_SHADOW 1
+#endif
+
+// Handheld lights occupy stable scene slots 0 (main hand) and 1 (offhand).
+// Keep the legacy per-light traced flag, then apply each hand's independent option.
+bool srLightCastsShadow(int slot, SrLight l) {
+    if (l.flags.y <= 0.5) return false;
+    if (l.flags.x > 0.5) {
+        if (slot == 0) return SR_MOD_MAIN_HAND_SHADOW != 0;
+        if (slot == 1) return SR_MOD_OFF_HAND_SHADOW != 0;
+    }
+    return true;
+}
+
 // Unshadowed radiance reaching `pos` from light `l` (without the N.L term). 0 outside the light's range.
 vec3 srLightIrradiance(SrLight l, vec3 pos, out vec3 dir, out float dist) {
 	vec3 d = l.posRadius.xyz - pos;
@@ -177,7 +195,7 @@ vec3 srDirect(vec3 pos, vec3 N, int samples, float lightScale, float handheldSca
 		float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
 		// jitter the target inside the emitter radius for soft shadows
 		vec3 jitter = (vec3(srRand(), srRand(), srRand()) - 0.5) * min(l.posRadius.w, 1.0);
-		vec3 vis = l.flags.y > 0.5 ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + jitter) : vec3(1.0);
+		vec3 vis = srLightCastsShadow(pick, l) ? srTransmittance(pos + N * 0.02, l.posRadius.xyz + jitter) : vec3(1.0);
 		// pdf = pickW / total  ->  contribution / pdf = e * ndl * hs * total / pickW
 		result += e * max(dot(N, dir), 0.0) * hs * vis * (total / pickW) / float(samples);
 	}
