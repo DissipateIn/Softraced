@@ -116,16 +116,18 @@ final class SoftracedClient {
             return;
         }
         ensureConfig();
-        worker.start(() -> uploader.publish(uploader.prepare(engine)));
+        worker.start(() -> { engine.scene.enabled = !guiActive; uploader.publish(uploader.prepare(engine)); });
         // Menus still render the 3D world behind their UI. Stop Softraced's compute passes
         // explicitly; skipping scans/uploads alone leaves the previous scene SSBO active.
         if (mc.screen != null) {
+            guiActive = true;
             if (worker.tryLock()) {
                 try { engine.scene.enabled = false; } finally { worker.unlock(); }
             }
             uploader.tick(engine); // publish the inactive flag in the scene SSBO
             return;
         }
+        guiActive = false;
         texturesOn = engine.config.textureColors();
         Vec3 look = player.getViewVector(1.0F);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
@@ -152,6 +154,7 @@ final class SoftracedClient {
     }
 
     // Serializes engine mutations with commands and settings; never runs world access on a worker.
+    private volatile boolean guiActive;
     private final SrWorker worker = new SrWorker(50);
 
 
