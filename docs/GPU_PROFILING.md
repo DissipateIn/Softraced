@@ -75,19 +75,23 @@ A renderer adapter must poll query availability and submit a sample only after
 the result is ready. The reference test verifies invalid-sample rejection,
 independent per-pass windows, and reset after a complete reporting window.
 
-**Iris OpenGL adapter status:** the Fabric Minecraft 1.21.11 profile now has
-an adapter for Iris 1.10.8. It wraps Iris' actual `ComputeProgram.dispatch`
-call. A separate hook captures the logical program name and OpenGL id when
-Iris links each program, so classification does not depend on optional Iris
-GL-debug settings or object labels. The mapping is removed when Iris destroys
-the compute program. The adapter records timestamp-query pairs around each
-identified dispatch. Results are polled through `GL_QUERY_RESULT_AVAILABLE`
-on later dispatches; the render thread never waits for a query result. A
-bounded 96-entry query ring drops new samples when full. Recognized programs
-map to voxel trace, ReSTIR direct, ReSTIR spatial, ReSTIR GI, and SVGF
-à-trous. Other shader-pack dispatches are not timed. The adapter requires
-OpenGL 3.3 timer-query support and disables itself safely if the capability or
-hook is unavailable.
+**Iris OpenGL adapter status:** the Fabric Minecraft 1.21.11 profile has
+an Iris 1.10.8 adapter, and the Fabric 26.3 profile now has a separate Iris
+1.12.3 adapter. Both wrap Iris' actual `ComputeProgram.dispatch` call and
+capture logical program names at program-link time rather than depending on
+optional GL debug labels. Program-id mappings are removed when compute
+programs are destroyed. Both adapters record timestamp-query pairs and poll
+`GL_QUERY_RESULT_AVAILABLE` later; neither waits for query results, and each
+uses a bounded 96-entry ring that drops samples when full.
+
+The 26.3 adapter checks the active RenderPearl `FrontendGpuDevice` backend
+before making any OpenGL calls. It only enables GPU timing for the OpenGL
+backend; Vulkan and any unknown backend are explicitly reported as unsupported
+by this adapter, and the original compute dispatch continues normally. This is
+intentional: 26.3 supports multiple RenderPearl backends, and LWJGL OpenGL
+queries must not be issued on Vulkan. Both adapters still require in-game
+validation that the hooks fire and that timestamps correspond to the expected
+GPU work.
 
 This is an initial, profile-specific integration—not yet an end-to-end
 validated feature. CI compilation does not prove the mixin fires or that the
