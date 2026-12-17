@@ -38,6 +38,13 @@ def main() -> None:
     if "srEye.w > 0.5" not in buffers_source:
         raise SystemExit("Softraced shader passes must honor the GUI-active flag in the scene SSBO")
 
+    # The loader-specific packkits ship their own shader templates. Keep every copy in sync
+    # with the canonical pack so GUI pause cannot silently regress on one loader profile.
+    for module in ("fabric", "forge", "neoforge", "vitrail"):
+        template = ROOT / module / "packkit" / "shaders" / "softraced" / "sr_buffers.glsl"
+        if not template.is_file() or "srEye.w > 0.5" not in template.read_text(encoding="utf-8"):
+            raise SystemExit(f"{module} packkit must honor the GUI-active flag in the scene SSBO")
+
     with tempfile.TemporaryDirectory(prefix="softraced-glsl-") as temp:
         include_root = pathlib.Path(temp)
         for source in SHADERS.rglob("*"):
