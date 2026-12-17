@@ -68,7 +68,8 @@ public final class ShaderIntegrationContract {
             if (!root.has("version")) return incompatible("contract version is missing");
             String version = root.get("version").getAsString();
             String[] parts = version.split("\\.", -1);
-            if (parts.length != 3 || Integer.parseInt(parts[0]) != SUPPORTED_MAJOR)
+            if (parts.length != 3 || !parts[0].matches("[0-9]+") || !parts[1].matches("[0-9]+")
+                    || !parts[2].matches("[0-9]+") || Integer.parseInt(parts[0]) != SUPPORTED_MAJOR)
                 return incompatible("unsupported contract version " + version + " (supported major " + SUPPORTED_MAJOR + ")");
             JsonObject abi = root.getAsJsonObject("abi");
             if (abi == null || !abi.has("magic") || !ABI_MAGIC.equals(abi.get("magic").getAsString()))
