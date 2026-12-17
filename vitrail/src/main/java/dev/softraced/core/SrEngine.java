@@ -416,6 +416,28 @@ public final class SrEngine {
             Map.entry("black", new float[]{.08f, .08f, .08f}));
 
     /**
+     * Resolve a stained/custom glass transmission tint. Vanilla stained glass keeps its tuned
+     * dye tint; modded coloured glass falls back to the block state's map colour, converted to
+     * linear RGB and normalized so map-colour brightness does not become artificial absorption.
+     * Neutral and clear glass deliberately return null (white transmission).
+     */
+    static float[] resolveGlassTint(BlockData data, String path) {
+        if (data == null || path == null) return null;
+        for (var dye : DYES.entrySet()) {
+            if (path.startsWith(dye.getKey() + "_stained_glass")) return dye.getValue().clone();
+        }
+        if (path.equals("glass") || path.equals("glass_pane") || path.equals("tinted_glass")
+                || data.mapColor() < 0) return null;
+        float r = ((data.mapColor() >> 16) & 255) / 255f;
+        float g = ((data.mapColor() >> 8) & 255) / 255f;
+        float b = (data.mapColor() & 255) / 255f;
+        float max = Math.max(r, Math.max(g, b));
+        float min = Math.min(r, Math.min(g, b));
+        if (max <= 1e-4f || max - min < 0.08f) return null;
+        return new float[]{lin(r / max), lin(g / max), lin(b / max)};
+    }
+
+    /**
      * Light colour (sRGB 0..1, brightest channel = 1) of an emitter that has no light definition: average of its texture face colours
      * (or the map colour), saturation boosted a little so glowing blocks keep their hue; orange when nothing is known.
      */
@@ -479,8 +501,11 @@ public final class SrEngine {
         if (water) { r = .1f; g = .3f; b = .45f; opacity = .55f; }
         else if (kind == VoxelGrid.TRANSLUCENT) {
             opacity = path.equals("glass") || path.equals("glass_pane") ? 0f : .7f;
-            for (var e : DYES.entrySet()) if (path.startsWith(e.getKey() + "_stained_glass")) { r = e.getValue()[0]; g = e.getValue()[1]; b = e.getValue()[2]; }
             if (path.equals("tinted_glass")) { r = g = b = .15f; opacity = .9f; }
+            else if (glass) {
+                float[] tint = resolveGlassTint(d, path);
+                if (tint != null) { r = tint[0]; g = tint[1]; b = tint[2]; }
+            }
         }
 
         // 3D shape: custom .vox model wins, otherwise the block's own outline (stairs, slabs, fences, lanterns...)
