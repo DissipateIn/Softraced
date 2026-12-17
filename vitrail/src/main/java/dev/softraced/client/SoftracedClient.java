@@ -126,7 +126,8 @@ public final class SoftracedClient implements ClientModInitializer {
         texturesOn = engine.config.textureColors();
         Vec3 look = player.getViewVector(1.0f);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x(), look.y(), look.z(),
-                held(Compat.mainHand(player)), held(Compat.offHand(player)));
+                held(Compat.mainHand(player)), held(Compat.offHand(player)),
+                Compat.hasEnchantmentGlint(Compat.mainHand(player)), Compat.hasEnchantmentGlint(Compat.offHand(player)));
         if (!worker.tryLock()) {
             uploader.tick(engine); // keep render-thread uploads flowing; skip this scan tick instead of blocking the frame
             return;
