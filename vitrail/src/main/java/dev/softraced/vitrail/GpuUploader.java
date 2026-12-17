@@ -80,7 +80,7 @@ public final class GpuUploader {
     }
 
     /** Single-thread mode entry (render thread). */
-    void tick(SrEngine engine) {
+    public void tick(SrEngine engine) {
         if (!syncHolder()) return;
         uploadPending();
     }
