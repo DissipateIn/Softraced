@@ -20,9 +20,10 @@ public final class SceneState {
     public final LightRec[] slots = new LightRec[SrLayout.MAX_LIGHTS];
     public int slotCount;                            // highest used slot + 1
 
-    public static final int HANDHELD_SLOTS = 2;       // slots 0 and 1 are reserved for main/off hand
+    public static final int HANDHELD_SLOTS = 4;       // 0/1: normal main/off hand; 2/3: enchantment glint
 
     public void setHandheld(int hand, LightRec l) {
+        if (hand < 0 || hand >= HANDHELD_SLOTS) throw new IndexOutOfBoundsException("handheld slot " + hand);
         if (!sameSource(slots[hand], l)) advanceLightEpoch();
         slots[hand] = l;
         recount();
