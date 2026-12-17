@@ -246,6 +246,9 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_MOD_TRACE_RADIUS 64 // Radius in blocks around you where Softraced traces lighting (capped by the voxel window: 128, or 256 with Wide Voxel Window). Independent of render distance. [16 32 48 64 96 128 192 256]
 #define SR_MOD_LIGHTS_PER_CHUNK 8 // Traced lights kept per 16x16 chunk. [4 8 12 20 40 60 100]
 #define SR_MOD_HANDHELD_LIGHTS // Light from torches/lanterns held in your hands (Softraced mod).
+#define SR_MOD_MAIN_HAND_SHADOW 1 // Main-hand handheld light casts voxel shadows. [0 1]
+#define SR_MOD_OFF_HAND_SHADOW 1 // Offhand handheld light casts voxel shadows. [0 1]
+#define SR_MOD_GLINT_LIGHTING 1 // Apply Softraced dynamic block lighting to enchantment glint. [0 1]
 //#define SR_MOD_FOLIAGE_TINT // Softraced mod: green tint on grass and leaves in bounced light (fixed plains-like colour, not the real biome colour). Off by default - enable by removing the leading // when editing the file, or via the toggle below.
 //#define SR_MOD_TEXTURE_COLORS // Softraced mod: per-face colours and roughness/metal data from your resource pack's block textures (LabPBR _s textures).
 #define SR_MOD_BLOCK_UPDATE_SPEED 4 // Brick columns the Softraced mod rescans per tick (higher = block changes show sooner, more CPU). [1 2 4 6 12 24 48 96]
