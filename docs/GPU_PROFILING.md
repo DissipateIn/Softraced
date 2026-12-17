@@ -81,14 +81,17 @@ Iris 1.10.8 OpenGL timer-query adapter. It wraps Iris' actual compute dispatch,
 captures logical program names, and polls timestamp-query availability
 asynchronously using a bounded 96-entry ring. It never waits for query results.
 
-The Fabric 26.3 / Iris 1.12.3 adapter uses Minecraft RenderPearl's
-backend-native `GpuQueryPool` and `CommandEncoder.writeTimestamp` API. It
-places timestamp writes immediately before and after the actual Iris
-`ComputeProgram.dispatch` call, then polls `GpuQueryPool.getValues` on later
-dispatches. The same adapter delegates query implementation to the active
-RenderPearl backend (OpenGL or Vulkan). It uses a fixed 96-dispatch ring and
-drops samples when full. The pass name comes from Iris' logical compute
-program name, not driver debug labels.
+The Fabric 26.3 / Iris 1.12.3 profile has separate backend adapters.
+For OpenGL, a bounded OpenGL timestamp-query ring brackets Iris' compute call
+and asynchronously polls query availability. It only activates when
+`GpuDeviceInfo.backendName()` reports OpenGL. For Vulkan, a mixin wraps the
+actual `VK10.vkCmdDispatch` and `vkCmdDispatchIndirect` calls inside Iris'
+`VulkanComputePipeline`, writing timestamps into the exact
+`VkCommandBuffer` that contains the dispatch. It uses a RenderPearl
+`VulkanQueryPool`, reads results through the public query-pool API, and
+converts device ticks to nanoseconds using the reported timestamp period.
+Both paths use bounded 96-dispatch rings and drop samples when full. Pass
+classification uses Iris' logical compute-program name, not driver labels.
 
 The Vitrail 26.2 adapter hooks Vitrail's private compute-pass dispatch method
 at the actual `vkCmdDispatch` instruction. It writes native Vulkan timestamps
@@ -99,11 +102,12 @@ polled through the public `TimestampQueryPool` API in a separate 96-dispatch
 ring without waiting. Both Vulkan adapters convert device timestamp ticks to
 nanoseconds using the device's reported timestamp period.
 
-The Iris 26.3 interval covers the dispatch method and backend barriers it
-issues; it should not be interpreted as isolated shader-kernel time when
-commands overlap or the backend schedules concurrent compute. The Vitrail
-hook brackets the native dispatch instruction itself. Neither path reports
-CPU wall-clock submission time as GPU execution.
+The Iris 26.3 OpenGL interval includes the compute call's queued GL work and
+barriers; the Vulkan interval brackets the native dispatch command. These
+should not be interpreted as isolated shader-kernel time when commands overlap
+or the backend schedules concurrent compute. The Vitrail hook also brackets
+the native dispatch instruction itself. None of these paths reports CPU
+wall-clock submission time as GPU execution.
 
 These are initial integrations—not yet end-to-end validated features. CI
 compilation does not prove the mixins fire or that timestamps correspond to
