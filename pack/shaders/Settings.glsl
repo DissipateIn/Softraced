@@ -249,6 +249,7 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_MOD_MAIN_HAND_SHADOW 1 // Main-hand handheld light casts voxel shadows. [0 1]
 #define SR_MOD_OFF_HAND_SHADOW 1 // Offhand handheld light casts voxel shadows. [0 1]
 #define SR_MOD_GLINT_LIGHTING 1 // Apply Softraced dynamic block lighting to enchantment glint. [0 1]
+#define SR_MOD_GLINT_STRENGTH 4.0 // Strength of dynamic light modulation on enchantment glint. [0.0 1.0 2.0 4.0 6.0 8.0]
 //#define SR_MOD_FOLIAGE_TINT // Softraced mod: green tint on grass and leaves in bounced light (fixed plains-like colour, not the real biome colour). Off by default - enable by removing the leading // when editing the file, or via the toggle below.
 //#define SR_MOD_TEXTURE_COLORS // Softraced mod: per-face colours and roughness/metal data from your resource pack's block textures (LabPBR _s textures).
 #define SR_MOD_BLOCK_UPDATE_SPEED 4 // Brick columns the Softraced mod rescans per tick (higher = block changes show sooner, more CPU). [1 2 4 6 12 24 48 96]
