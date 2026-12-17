@@ -18,9 +18,15 @@
 struct SrReservoir { float y; float wSum; float M; float W; float age; };
 
 SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0, 0.0); }
-// Stored y is age; wSum is only needed while constructing the current-frame reservoir.
-SrReservoir srResLoad(vec4 v) { return SrReservoir(v.x, 0.0, v.z, v.w, v.y); }
-vec4 srResStore(SrReservoir r) { return vec4(r.y, r.age, r.M, r.W); }
+// Age shares the canonical pack's M channel; the fractional 1/64 steps preserve integer sample counts.
+SrReservoir srResLoad(vec4 v) {
+	float representedM = floor(v.z + 1e-4);
+	float age = clamp(floor(fract(v.z) * 64.0 + 0.5), 0.0, 63.0);
+	return SrReservoir(v.x, 0.0, representedM, v.w, age);
+}
+vec4 srResStore(SrReservoir r) {
+	return vec4(r.y, 0.0, floor(r.M + 0.5) + clamp(r.age, 0.0, 63.0) / 64.0, r.W);
+}
 
 // unshadowed target at (pos, N) for light slot s
 float srTarget(int s, vec3 pos, vec3 N, float handheldScale) {
