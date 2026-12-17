@@ -60,7 +60,7 @@ void main() {
         vec4 centerGi = imageLoad(sr_gi_image, historyPos);
     #endif
     if (centerDir.a <= 0.0) {
-        #ifdef SR_ATROUS_FINAL
+        #if defined SR_ATROUS_FINAL || defined SR_ATROUS_FINAL_SECOND
             imageStore(sr_dir_image, historyPos, centerDir);
             imageStore(sr_gi_image, historyPos, centerGi);
         #else
