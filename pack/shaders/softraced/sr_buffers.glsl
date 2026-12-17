@@ -15,6 +15,14 @@
 #define SR_MAX_SHAPES 256
 #define SR_SHAPE_STRIDE 132
 #define SR_MAGIC 0x53520001u
+#define SR_CONTRACT_VERSION 1
+#define SR_CAP_VOXEL_LIGHTING 1
+#define SR_CAP_TRANSLUCENT_TRANSMITTANCE 1
+#define SR_CAP_RESTIR_DIRECT 1
+#define SR_CAP_RESTIR_GI 1
+#define SR_CAP_SVGF 1
+#define SR_CAP_HANDHELD_SHADOW_CONTROLS 1
+#define SR_CAP_ENCHANTMENT_GLINT_LIGHTING 1
 
 layout(std430, binding = 2) readonly buffer SrFaces      { vec4 srFaces[];      };   // per block id and face (+X,-X,+Y,-Y,+Z,-Z): rgb colour
 layout(std430, binding = 3) readonly buffer SrShapes     { uint srShapes[];     };   // 132 uints / shape: [0]=palette id, [4..131]=16^3 bit mask (bit=(z*16+y)*16+x)
