@@ -73,6 +73,17 @@ public final class ShaderIntegrationContract {
             JsonObject abi = root.getAsJsonObject("abi");
             if (abi == null || !abi.has("magic") || !ABI_MAGIC.equals(abi.get("magic").getAsString()))
                 return incompatible("ABI magic is missing or incompatible");
+            JsonObject bindings = abi.getAsJsonObject("ssboBindings");
+            Map<String, Integer> expectedBindings = Map.of("faces", 2, "shapes", 3, "brickIndex", 4,
+                    "occupancy", 5, "blockIds", 6, "scene", 7, "palette", 8);
+            if (bindings == null || bindings.entrySet().size() != expectedBindings.size())
+                return incompatible("SSBO binding map is missing or incomplete");
+            for (Map.Entry<String, Integer> binding : expectedBindings.entrySet()) {
+                JsonElement actual = bindings.get(binding.getKey());
+                if (actual == null || !actual.isJsonPrimitive() || !actual.getAsJsonPrimitive().isNumber()
+                        || actual.getAsInt() != binding.getValue())
+                    return incompatible("SSBO binding mismatch for " + binding.getKey());
+            }
             Set<String> required = new LinkedHashSet<>();
             if (root.has("requiredCapabilities")) {
                 for (JsonElement value : root.getAsJsonArray("requiredCapabilities"))
