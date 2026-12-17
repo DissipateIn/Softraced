@@ -37,7 +37,7 @@ The current ReSTIR GI implementation is one-bounce. Improve it in stages:
 5. Test energy conservation.
 6. [x] Add a deterministic CPU reference comparing uniform and PDF-corrected power proposals; the mixed proposal retains a uniform floor and demonstrates lower variance on a synthetic colored-light set.
 7. [x] Implement the PDF-corrected power proposal in the GPU light-sampling path. A compact per-scene CDF/PDF is packed into the existing light flags; ReSTIR direct and one-bounce blocklight RIS use the stored PDF. Runtime GPU profiling and visual validation remain pending.
-8. Add better importance sampling and indirect-light sampling.
+8. Add better importance sampling and indirect-light sampling. A deterministic CPU reference now models receiver-dependent unshadowed RGB contribution (distance, range attenuation, and surface orientation), checks PDF normalization and estimator convergence, and compares variance against the scene-wide proposal. This is reference coverage only; the per-receiver GPU proposal remains unimplemented.
 9. Add material-aware sampling.
 10. Improve emissive surface handling.
 11. Improve disocclusion recovery.
@@ -104,9 +104,10 @@ combined importance metric covering:
 - [x] Approximate unshadowed irradiance using emitted intensity, color, emitter
   size, distance attenuation, and a soft influence-range weighting.
 - [x] Deterministic tie-breaking to keep equal-score selections stable.
-- Estimated contribution to the current pixel.
-- Distance and attenuation.
-- Surface orientation.
+- [x] Add deterministic CPU reference coverage for receiver contribution, distance/range attenuation, surface orientation, PDF normalization, and PDF-corrected estimator convergence. This does not yet change runtime sampling.
+- Estimated contribution to the current pixel in the GPU proposal.
+- Distance and attenuation in the GPU proposal.
+- Surface orientation in the GPU proposal.
 - Light visibility.
 - Temporal stability.
 - Light-source size.
