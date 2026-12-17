@@ -6,7 +6,7 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class GpuUploader {
-    public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; }
+    public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; int epoch; }
 
     private static final TimingWindow PACK_TIMING = new TimingWindow("CPU buffer packing");
     private static final TimingWindow UPLOAD_TIMING = new TimingWindow("GPU buffer upload submission");
@@ -68,11 +68,12 @@ public final class GpuUploader {
 
     public void tick(SrEngine engine) {
         if (!syncHolder()) return;
-        upload(prepare(engine));
+        uploadPending();
     }
 
     public Packed prepare(SrEngine engine) {
         if (!ready || disabled) return null;
+        final int packingEpoch = epoch;
         long startedNanos = System.nanoTime();
         long packedBytes = 0L;
         int packedBuffers = 0;
@@ -84,12 +85,13 @@ public final class GpuUploader {
         Packed packed = null;
         if (grid.dataVersion() != uploadedVersion && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
             packed = new Packed();
-            packed.data[SrLayout.BUF_FACES] = GpuPacker.faces(palette);
-            packed.data[SrLayout.BUF_SHAPES] = GpuPacker.shapes(grid.shapes);
-            packed.data[SrLayout.BUF_BRICK_INDEX] = GpuPacker.brickIndex(grid);
-            packed.data[SrLayout.BUF_OCCUPANCY] = GpuPacker.occupancy(grid);
-            packed.data[SrLayout.BUF_BLOCK_IDS] = GpuPacker.blockIds(grid);
-            packed.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette);
+            ByteBuffer[] voxelBuffers = GpuPacker.packVoxelBuffers(grid, palette);
+            packed.data[SrLayout.BUF_FACES] = voxelBuffers[0];
+            packed.data[SrLayout.BUF_SHAPES] = voxelBuffers[1];
+            packed.data[SrLayout.BUF_BRICK_INDEX] = voxelBuffers[2];
+            packed.data[SrLayout.BUF_OCCUPANCY] = voxelBuffers[3];
+            packed.data[SrLayout.BUF_BLOCK_IDS] = voxelBuffers[4];
+            packed.data[SrLayout.BUF_PALETTE] = voxelBuffers[5];
             originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
             uploadedVersion = grid.dataVersion(); ticksSinceFull = 0; sentFull = true;
         }
@@ -103,13 +105,15 @@ public final class GpuUploader {
             packedBytes += buffer.remaining();
         }
         PACK_TIMING.record(System.nanoTime() - startedNanos, packedBytes, packedBuffers, SoftracedClient.LOG);
+        if (packed != null) packed.epoch = packingEpoch;
         return packed;
     }
 
     public void publish(Packed packed) {
-        if (packed == null) return;
+        if (packed == null || packed.epoch != epoch) return;
         pending.updateAndGet(old -> {
-            if (old == null) return packed;
+            if (packed.epoch != epoch) return old;
+            if (old == null || old.epoch != packed.epoch) return packed;
             for (int i = 0; i < packed.data.length; i++)
                 if (packed.data[i] == null) packed.data[i] = old.data[i];
             return packed;
@@ -118,7 +122,7 @@ public final class GpuUploader {
 
     public void uploadPending() {
         Packed packed = pending.getAndSet(null);
-        if (packed != null && ready && !disabled) upload(packed);
+        if (packed != null && packed.epoch == epoch && ready && !disabled) upload(packed);
     }
 
     private void upload(Packed packed) {
