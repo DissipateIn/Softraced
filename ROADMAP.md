@@ -174,9 +174,14 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
   classifies the shader by its logical path, and asynchronously polls a bounded
   RenderPearl query pool. Device timestamp ticks are converted using the GPU's
   reported timestamp period. CI and in-game hook/query validation remain pending.
-- [ ] Validate Oculus/Forge independently. A backend without a safe dispatch
-  hook must report profiling unavailable rather than substitute CPU submission
-  durations.
+- [x] Add a NeoForge 1.21.1 / Iris 1.8.14-beta.1 OpenGL timestamp-query
+  adapter. Optional mixins capture Iris program names and bracket actual
+  `ComputeProgram.dispatch(float,float)` calls; a bounded 96-pair ring polls
+  results asynchronously and submits only completed GPU durations. CI
+  compilation does not establish runtime mixin activation or valid GPU samples.
+- [ ] Validate NeoForge/Iris and Oculus/Forge independently in-game. A backend
+  without a safe dispatch hook must report profiling unavailable rather than
+  substitute CPU submission durations.
 - [x] Document a repeatable external GPU-capture protocol with warm-up, fixed
   camera/scene conditions, frame-time percentiles (p50/p95/p99), pass timing,
   active-light count, resolution, and hardware/driver metadata.
