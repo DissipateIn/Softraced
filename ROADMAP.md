@@ -41,7 +41,7 @@ The current ReSTIR GI implementation is one-bounce. Improve it in stages:
 2. Improve temporal and spatial reuse. Spatial and disocclusion GI reuse now reject candidates across receiver material-class and linear-albedo boundaries (0.08 maximum-channel delta).
 3. Improve Jacobian handling. CPU reference coverage now checks analytic distance and cosine ratios, identity, degeneracy, sidedness, and sky samples. The `[0.1, 10.0]` clamp remains an explicitly biased stability approximation; scene validation is still required.
 4. [x] Reduce temporal GI ghosting by confidence-weighting temporal and reprojected spatial reservoirs with their source-pixel motion; runtime image validation remains pending.
-5. Test energy conservation.
+5. [x] Add deterministic RGB energy checks for candidate-order invariance, linear radiance scaling, and the single-candidate reservoir estimator; tests run in all loader profiles. Runtime image/energy validation and the bounded-Jacobian bias assessment remain pending.
 6. [x] Add a deterministic CPU reference comparing uniform and PDF-corrected power proposals; the mixed proposal retains a uniform floor and demonstrates lower variance on a synthetic colored-light set.
 7. [x] Implement the PDF-corrected power proposal in the GPU light-sampling path. A compact per-scene CDF/PDF is packed into the existing light flags; ReSTIR direct and one-bounce blocklight RIS use the stored PDF. Runtime GPU profiling and visual validation remain pending.
 8. [x] Add a deterministic CPU reference for receiver-dependent unshadowed RGB contribution (distance, range attenuation, and surface orientation), PDF normalization, estimator convergence, and comparison against the scene-wide proposal.
