@@ -38,17 +38,19 @@ public final class SrEngine {
     private final long[] scanLoopSamples = new long[SCAN_METRIC_WINDOW];
     private final long[] scanColumnSamples = new long[SCAN_METRIC_WINDOW];
     private final int[] scanColumnCounts = new int[SCAN_METRIC_WINDOW];
+    private final int[] scanVisitedCounts = new int[SCAN_METRIC_WINDOW];
     private final long[] scanBlockCounts = new long[SCAN_METRIC_WINDOW];
     private final int[] scanCacheMissCounts = new int[SCAN_METRIC_WINDOW];
     private int scanMetricSize;
     private long scanColumnNanosThisTick, scanBlocksThisTick;
     private int scanCacheMissesThisTick;
 
-    private void recordScanMetrics(long loopNanos, int columnsScanned) {
+    private void recordScanMetrics(long loopNanos, int columnsScanned, int columnsVisited) {
         int i = scanMetricSize++;
         scanLoopSamples[i] = Math.max(0L, loopNanos);
         scanColumnSamples[i] = Math.max(0L, scanColumnNanosThisTick);
         scanColumnCounts[i] = columnsScanned;
+        scanVisitedCounts[i] = columnsVisited;
         scanBlockCounts[i] = scanBlocksThisTick;
         scanCacheMissCounts[i] = scanCacheMissesThisTick;
         scanColumnNanosThisTick = 0L;
@@ -59,24 +61,26 @@ public final class SrEngine {
         long[] column = scanColumnSamples.clone();
         long[] blocks = scanBlockCounts.clone();
         int[] columns = scanColumnCounts.clone();
+        int[] visited = scanVisitedCounts.clone();
         int[] misses = scanCacheMissCounts.clone();
         Arrays.sort(loop);
         Arrays.sort(column);
         Arrays.sort(blocks);
         Arrays.sort(columns);
+        Arrays.sort(visited);
         Arrays.sort(misses);
         long loopAvg = 0L, columnAvg = 0L, blockAvg = 0L;
-        long columnsAvg = 0L, missesAvg = 0L;
+        long columnsAvg = 0L, visitedAvg = 0L, missesAvg = 0L;
         for (int n = 0; n < SCAN_METRIC_WINDOW; n++) {
             loopAvg += loop[n]; columnAvg += column[n]; blockAvg += blocks[n];
-            columnsAvg += columns[n]; missesAvg += misses[n];
+            columnsAvg += columns[n]; visitedAvg += visited[n]; missesAvg += misses[n];
         }
         PERF_LOG.log(System.Logger.Level.INFO,
-                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgColumns={9}, avgBlocks={10}, avgClassifyCacheMisses={11}",
+                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}",
                 SCAN_METRIC_WINDOW,
                 loop[59] / 1000L, loop[113] / 1000L, loop[118] / 1000L, loopAvg / SCAN_METRIC_WINDOW / 1000L,
                 column[59] / 1000L, column[113] / 1000L, column[118] / 1000L, columnAvg / SCAN_METRIC_WINDOW / 1000L,
-                columnsAvg / SCAN_METRIC_WINDOW, blockAvg / SCAN_METRIC_WINDOW, missesAvg / SCAN_METRIC_WINDOW);
+                columnsAvg / SCAN_METRIC_WINDOW, visitedAvg / SCAN_METRIC_WINDOW, blockAvg / SCAN_METRIC_WINDOW, missesAvg / SCAN_METRIC_WINDOW);
         scanMetricSize = 0;
     }
 
@@ -231,7 +235,7 @@ public final class SrEngine {
             }
             scanColumn(world, cx, cz); colActive[col] = true; scanned++;
         }
-        recordScanMetrics(System.nanoTime() - scanStarted, scanned);
+        recordScanMetrics(System.nanoTime() - scanStarted, scanned, visited);
         scene.eyeX = (float) p.x(); scene.eyeY = (float) p.eyeY(); scene.eyeZ = (float) p.z();
 
         if (tickCounter++ % config.lightReselectTicks() == 0) {          // re-select world lights (5x per second at full quality)
