@@ -60,6 +60,31 @@ settings, or light-selection limits between captures.
   variance reduction is not outweighed by increased p95/p99 GPU frame time.
 - Keep A available as the fallback and diagnostic baseline.
 
+## GPU pass timing collector foundation
+
+The first implementation milestone adds `GpuPassProfiler` to each loader module.
+It accepts completed GPU-query durations in nanoseconds, maintains independent
+120-sample windows for voxel tracing, ReSTIR direct, ReSTIR spatial reuse,
+ReSTIR GI, SVGF à-trous, and other passes, and reports p50/p95/p99, mean,
+minimum, and maximum in microseconds. Its input API is deliberately named
+`recordGpuTimeNanos`: callers must supply GPU execution durations, not CPU
+submission time, frame time, or wall-clock time around a dispatch call.
+
+The collector performs no graphics API calls and never waits for the GPU.
+A renderer adapter must poll query availability and submit a sample only after
+the result is ready. The reference test verifies invalid-sample rejection,
+independent per-pass windows, and reset after a complete reporting window.
+
+**Important status:** this is the aggregation and test foundation, not yet an
+end-to-end GPU timer integration. No pass timing will be emitted until a
+backend adapter is connected to real dispatch boundaries. The next milestone
+is the Iris OpenGL adapter (per-compute-dispatch query pairs and delayed
+availability polling); a separate Vulkan timestamp-query adapter is required
+for Vitrail. Oculus/Forge and the Minecraft 1.21.11 Iris version need their own
+compatibility checks before being reported as supported. If a renderer does
+not expose safe dispatch boundaries, profiling must remain unavailable rather
+than silently falling back to CPU timings.
+
 ## CPU-side profiling
 
 Use Java Flight Recorder separately for world scanning, voxel updates, CPU
