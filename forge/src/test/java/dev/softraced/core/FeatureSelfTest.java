@@ -485,7 +485,7 @@ public final class FeatureSelfTest {
         check(!SrConfig.parse(new StringReader("{\"multiThread\":true}")).multiThread, "unsafe worker-thread scanning remains disabled when requested");
         SettingsModel smt = new SettingsModel(new SrConfig(), false);
         smt.cycle(SettingsModel.MULTI);
-        check(!smt.edited.multiThread && SettingsModel.COUNT == 8, "unsafe worker-thread toggle is hidden from settings");
+        check(!smt.edited.multiThread && SettingsModel.MULTI == SettingsModel.COUNT, "unsafe worker-thread toggle is hidden from settings");
         SrWorker wk = new SrWorker(5);
         java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
         wk.start(runs::incrementAndGet);
