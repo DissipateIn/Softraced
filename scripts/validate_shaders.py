@@ -31,6 +31,11 @@ def main() -> None:
     gi_source = (SHADERS / "program" / "Softraced_restir_gi.comp").read_text(encoding="utf-8")
     lighting_source = (SHADERS / "softraced" / "sr_lighting.glsl").read_text(encoding="utf-8")
     reservoir_source = (SHADERS / "softraced" / "sr_restir_gi.glsl").read_text(encoding="utf-8")
+    trace_source = (SHADERS / "program" / "Softraced_trace.comp").read_text(encoding="utf-8")
+    if "return srCosineHemisphere(Ng);" not in lighting_source or "float gcos = dot(Ng, gRayDir);" not in trace_source:
+        raise SystemExit("ReSTIR GI initial reservoir weight must match its geometric-normal cosine proposal PDF")
+    if "temporalConfidence" in gi_source or "sourceConfidence" in gi_source:
+        raise SystemExit("ReSTIR GI must not fade accepted reservoir energy with uncorrected motion heuristics")
     if "vec3 selectedVisibility = srTransmittance(local + N * 0.02, visibilityEnd);" not in gi_source:
         raise SystemExit("ReSTIR GI must evaluate the selected path's visibility from the destination receiver")
     if "srTransmittance(o, hitPos)" in lighting_source or "srTransmittance(o, o + dir * maxDist)" in lighting_source:
