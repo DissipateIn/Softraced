@@ -1,7 +1,7 @@
 // Softraced ReSTIR GI (own implementation of the published idea, Ouyang et al. 2021 / Bitterli et al. 2020):
 // Each pixel keeps one indirect-light sample (world-space hit point + outgoing radiance) in a reservoir; samples are reused from last
-// frame (temporal) and neighbouring pixels (spatial). Reuse applies a bounded area-to-solid-angle Jacobian (the clamp is an approximation);
-// visibility is checked for temporal candidates. Hit normals and M are packed into gres1.w.
+// frame (temporal) and neighbouring pixels (spatial). Reuse applies an unclamped area-to-solid-angle Jacobian; selected-path visibility
+// and transparent throughput are evaluated once from the destination receiver after selection. Hit normals and M are packed into gres1.w.
 //   gres0 (rgba32f): xyz = hit point (world-space), w = W
 //   gres1 (rgba32f): xyz = outgoing radiance at the hit, w = packed M and hit normal
 #ifndef SR_RESTIR_GI_INCLUDED
