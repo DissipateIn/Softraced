@@ -82,7 +82,8 @@ float srReceiverLightProxy(int slot, vec3 pos, vec3 N, float handheldScale) {
     float hs = l.flags.x > 0.5 ? handheldScale : 1.0;
     vec3 contribution = e * max(dot(N, dir), 0.0) * hs;
     float target = dot(contribution, vec3(0.2126, 0.7152, 0.0722));
-    if (!(target > 0.0)) target = 0.0;
+    if (isnan(target) || isinf(target) || !(target > 0.0)) target = 0.0;
+    target = min(target, 1.0e20);
     // Deliberately compressed proxy, matching ReceiverProposalReference.
     return sqrt(target) + 0.0001;
 }
