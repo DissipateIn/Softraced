@@ -29,6 +29,7 @@ public final class IrisRenderPearlGpuProfiler263 {
 
     private static GpuDevice owner;
     private static GpuQueryPool queryPool;
+    private static float nanosPerTick;
     private static boolean disabled;
     private static boolean warned;
     private static int cursor;
@@ -91,6 +92,12 @@ public final class IrisRenderPearlGpuProfiler263 {
             closeQueryPool();
             owner = device;
             queryPool = device.createTimestampQueryPool(RING_SIZE * QUERIES_PER_ENTRY);
+            nanosPerTick = device.getDeviceInfo().timestampPeriod();
+            if (!Float.isFinite(nanosPerTick) || nanosPerTick <= 0.0f) {
+                disableUnavailable("RenderPearl reported an invalid GPU timestamp period: " + nanosPerTick);
+                closeQueryPool();
+                return false;
+            }
             if (queryPool == null || queryPool.size() < RING_SIZE * QUERIES_PER_ENTRY) {
                 disableUnavailable("RenderPearl returned an undersized timestamp query pool");
                 return false;
@@ -161,7 +168,10 @@ public final class IrisRenderPearlGpuProfiler263 {
 
                 long begin = values[0].getAsLong();
                 long end = values[1].getAsLong();
-                if (end >= begin) PROFILER.recordGpuTimeNanos(entry.pass, end - begin);
+                if (end >= begin) {
+                    long gpuNanos = Math.round((end - begin) * (double) nanosPerTick);
+                    PROFILER.recordGpuTimeNanos(entry.pass, gpuNanos);
+                }
                 entry.pending = false;
                 entry.pass = null;
             }
