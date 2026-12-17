@@ -13,6 +13,8 @@ public final class SceneState {
 
     public int originX, originY, originZ;            // window origin the uploaded voxel data belongs to
     public float eyeX, eyeY, eyeZ;
+    /** False while a GUI screen is open; tells the shader to skip Softraced compute work. */
+    public volatile boolean enabled = true;
     public int frame;
     public int lightEpoch = 1;
     public final LightRec[] slots = new LightRec[SrLayout.MAX_LIGHTS];
