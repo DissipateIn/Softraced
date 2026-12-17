@@ -17,7 +17,7 @@ public final class VoxResourcePath {
         String block = resourcePath.substring(PREFIX.length(), resourcePath.length() - 4);
         if (block.isEmpty() || block.startsWith("/") || block.endsWith("/")
                 || block.contains("//") || block.contains("..") || block.indexOf('\\') >= 0
-                || !block.matches("[a-z0-9_.-/]+")) return null;
+                || !block.matches("[a-z0-9_./-]+")) return null;
         return namespace + ":" + block;
     }
 }
