@@ -128,8 +128,12 @@ def validate_shader_integration_contract() -> None:
         for capability in expected_capabilities:
             if '"' + capability + '"' not in runtime_contract:
                 raise SystemExit(f"{module} runtime contract reader is missing optional capability {capability}")
-        if "SUPPORTED_MAJOR = 1" not in runtime_contract or "0x53520001" not in runtime_contract or "manifest absent" not in runtime_contract:
+        if "SUPPORTED_MAJOR = 1" not in runtime_contract or "0x53520001" not in runtime_contract or "manifest absent" not in runtime_contract or "expectedBindings" not in runtime_contract:
             raise SystemExit(f"{module} runtime contract reader must enforce v1 ABI and documented legacy handling")
+        reference_test = (ROOT / module / "src" / "test" / "java" / "dev" / "softraced" / "core" / "ShaderIntegrationContractReference.java").read_text(encoding="utf-8")
+        feature_test = (ROOT / module / "src" / "test" / "java" / "dev" / "softraced" / "core" / "FeatureSelfTest.java").read_text(encoding="utf-8")
+        if "SSBO binding map" not in reference_test or "ShaderIntegrationContractReference.run()" not in feature_test:
+            raise SystemExit(f"{module} runtime contract compatibility regression tests are not wired into self-tests")
         module_manifest = json.loads((ROOT / module / "packkit" / "shaders" / "softraced_integration.json").read_text(encoding="utf-8"))
         if module_manifest != manifest:
             raise SystemExit(f"{module} packkit integration manifest differs from the canonical shader contract")
