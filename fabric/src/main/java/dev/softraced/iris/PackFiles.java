@@ -56,7 +56,7 @@ public final class PackFiles {
         return name == null || dir == null ? null : dir.resolve(name + ".txt");
     }
     /** Loads MagicaVoxel models from shaders/softraced_models/<namespace>/<block>.vox in the active pack. */
-    static java.util.Map<String, byte[]> readVoxModels() {
+    public static java.util.Map<String, byte[]> readVoxModels() {
         var result = new java.util.LinkedHashMap<String, byte[]>();
         String name = Iris.getCurrentPackName();
         Path directory = Iris.getShaderpacksDirectory();
