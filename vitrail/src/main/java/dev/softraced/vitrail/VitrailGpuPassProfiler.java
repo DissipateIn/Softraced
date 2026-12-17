@@ -46,6 +46,7 @@ public final class VitrailGpuPassProfiler {
         Entry entry = acquire();
         if (entry == null) return;
         try {
+            VK10.vkCmdResetQueryPool(commands, nativeQueryPool, entry.firstQuery, QUERIES_PER_ENTRY);
             VK10.vkCmdWriteTimestamp(commands, VK10.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                 nativeQueryPool, entry.firstQuery);
             active = entry;
