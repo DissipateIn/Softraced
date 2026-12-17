@@ -129,7 +129,6 @@ vec3 UpscaleSpatial(in ivec2 outputTexel) {
     vec3 high = max(max(c00, c10), max(c01, c11));
     reconstructed = clamp(reconstructed, low, high);
 
-#if UPSCALE_SHARPNESS > 0.0
     vec3 north = texelFetch(colortex3, clamp(base + ivec2(0, -1), ivec2(0), sourceSize - 1), 0).rgb;
     vec3 south = texelFetch(colortex3, clamp(base + ivec2(0, 1), ivec2(0), sourceSize - 1), 0).rgb;
     vec3 west = texelFetch(colortex3, clamp(base + ivec2(-1, 0), ivec2(0), sourceSize - 1), 0).rgb;
@@ -141,7 +140,6 @@ vec3 UpscaleSpatial(in ivec2 outputTexel) {
     float sharpnessGate = 1.0 - smoothstep(0.08, 0.45, edgeGradient);
     reconstructed += detail * (clamp(UPSCALE_SHARPNESS, 0.0, 1.0) * sharpnessGate);
     reconstructed = clamp(reconstructed, low - vec3(0.015), high + vec3(0.015));
-#endif
     return max(reconstructed, vec3(0.0));
 }
 
