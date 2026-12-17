@@ -1,6 +1,6 @@
 package dev.softraced.mixin;
 
-import dev.softraced.iris.IrisOpenGlGpuProfiler263;
+import dev.softraced.iris.IrisRenderPearlGpuProfiler263;
 import net.irisshaders.iris.pipeline.programs.ComputeProgram;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,6 +20,6 @@ abstract class GpuDispatchMixin263 {
         require = 0
     )
     private void softraced$profileDispatch(ComputeProgram program, float width, float height) {
-        IrisOpenGlGpuProfiler263.dispatch(program, width, height);
+        IrisRenderPearlGpuProfiler263.dispatch(program, width, height);
     }
 }
