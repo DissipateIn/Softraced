@@ -140,6 +140,9 @@ public final class FeatureSelfTest {
         check(c.maxLightsPerChunk == 100 && !c.handheldLights, "config clamps lights per chunk to 100");
         check(SrConfig.parse(new StringReader("{}")).maxLightsPerChunk == 8, "config default is 8 lights per chunk");
         check(SrConfig.parse(new StringReader(new SrConfig().toJson())).maxLightsPerChunk == 8, "config toJson -> parse");
+        SettingsModel lightLimitSettings = new SettingsModel(new SrConfig(), false);
+        lightLimitSettings.cycle(SettingsModel.MAX_LIGHTS);
+        check(lightLimitSettings.edited.maxLights == 256, "global light limit can be raised from 128 to 256 in settings");
 
         // ---- light limit per chunk ----
         List<SceneState.LightRec> many = new ArrayList<>();
