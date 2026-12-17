@@ -196,6 +196,12 @@ public final class FeatureSelfTest {
                 && lightStats.perChunkDropped() == 81 && lightStats.globalDropped() == 0
                 && lightStats.invalidCandidates() == 1,
             "light capacity diagnostics distinguish per-chunk drops and invalid candidates");
+        List<SceneState.LightRec> acrossChunks = new ArrayList<>();
+        for (int i = 0; i < 10; i++) acrossChunks.add(new SceneState.LightRec(3000 + i, i * 16, 70, 0, 1f, 1, 1, 1, 100f, false, true));
+        SrConfig globalCap = new SrConfig(); globalCap.maxLightsPerChunk = 100; globalCap.maxLights = 5; globalCap.perfMode = SrConfig.PERF_OFF;
+        var globalStats = LightSelector.selectDetailed(acrossChunks, globalCap, 0, 70, 0);
+        check(globalStats.selected().size() == 5 && globalStats.perChunkDropped() == 0 && globalStats.globalDropped() == 5,
+            "global light cap drops are counted separately from per-chunk truncation");
 
         // ---- stable slots ----
         SceneState sc = new SceneState();
