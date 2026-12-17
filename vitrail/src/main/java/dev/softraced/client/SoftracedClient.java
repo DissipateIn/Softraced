@@ -113,8 +113,9 @@ public final class SoftracedClient implements ClientModInitializer {
         // Softraced passes explicitly; skipping scans/uploads alone leaves the old active
         // scene SSBO in place and keeps all ray-tracing compute passes running.
         if (mc.gui.screen() != null) {
-            worker.lock();
-            try { engine.scene.enabled = false; } finally { worker.unlock(); }
+            if (worker.tryLock()) {
+                try { engine.scene.enabled = false; } finally { worker.unlock(); }
+            }
             uploader.tick(engine); // publish the inactive flag in the scene SSBO
             return;
         }
@@ -122,7 +123,10 @@ public final class SoftracedClient implements ClientModInitializer {
         Vec3 look = player.getViewVector(1.0f);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x(), look.y(), look.z(),
                 held(Compat.mainHand(player)), held(Compat.offHand(player)));
-        worker.lock();
+        if (!worker.tryLock()) {
+            uploader.tick(engine); // keep render-thread uploads flowing; skip this scan tick instead of blocking the frame
+            return;
+        }
         try {
             engine.scene.enabled = true;
             if (level != lastLevel) { lastLevel = level; engine.onWorldChanged(); uploader.invalidate(); }
