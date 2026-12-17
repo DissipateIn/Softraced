@@ -20,7 +20,7 @@ PASSES = (
     "Softraced_filter.comp",
     "Softraced_atrous.comp",
 )
-SOURCE_SUFFIXES = {".glsl", ".inc", ".comp"}
+SOURCE_SUFFIXES = {".glsl", ".inc", ".comp", ".vert", ".frag"}
 
 
 def main() -> None:
@@ -47,7 +47,7 @@ def main() -> None:
         raise SystemExit("SIMPLE direct and GI block-light paths must use the handheld shadow policy")
     if "srLightCastsShadow(int(r.y), l)" not in restir_direct:
         raise SystemExit("ReSTIR direct visibility must use the handheld shadow policy")
-    if "srDirect(" not in glint_source or "SR_MOD_GLINT_STRENGTH" not in glint_source:
+    if "srSampleReceiverLight(" not in glint_source or "SR_MOD_GLINT_STRENGTH" not in glint_source:
         raise SystemExit("Armor enchantment glint must receive configurable Softraced dynamic lighting")
     if "glintViewPos" not in glint_vertex or "glintViewNormal" not in glint_vertex:
         raise SystemExit("Armor glint vertex shader must provide position and normal for lighting")
