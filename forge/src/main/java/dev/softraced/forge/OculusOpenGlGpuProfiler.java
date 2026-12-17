@@ -52,14 +52,13 @@ public final class OculusOpenGlGpuProfiler {
         if (disabled || ACTIVE_SLOT.get() != null) return;
         try {
             RenderSystem.assertOnRenderThread();
-            if (!initialize()) return;
-            pollCompleted();
-
             int id = readProgramId(program);
             String name;
             synchronized (OculusOpenGlGpuProfiler.class) { name = PROGRAM_NAMES.get(id); }
             GpuPassProfiler.Pass pass = classify(name);
-            if (pass == null) return; // Do not sample unrelated shader-pack programs.
+            if (pass == null) return; // Do not allocate queries or sample unrelated shader-pack programs.
+            if (!initialize()) return;
+            pollCompleted();
 
             int slot = reserveSlot(pass);
             if (slot < 0) return; // Bounded ring: drop rather than wait or allocate.
@@ -145,11 +144,11 @@ public final class OculusOpenGlGpuProfiler {
     private static GpuPassProfiler.Pass classify(String name) {
         if (name == null) return null;
         String n = name.toLowerCase(java.util.Locale.ROOT);
-        if (n.contains("voxel_trace")) return GpuPassProfiler.Pass.VOXEL_TRACE;
-        if (n.contains("restir_direct")) return GpuPassProfiler.Pass.RESTIR_DIRECT;
-        if (n.contains("restir_spatial")) return GpuPassProfiler.Pass.RESTIR_SPATIAL;
+        if (n.contains("softraced_trace") || n.contains("voxel_trace")) return GpuPassProfiler.Pass.VOXEL_TRACE;
+        if (n.contains("softraced_restir_a") || n.contains("restir_direct")) return GpuPassProfiler.Pass.RESTIR_DIRECT;
+        if (n.contains("softraced_restir_b") || n.contains("restir_spatial")) return GpuPassProfiler.Pass.RESTIR_SPATIAL;
         if (n.contains("restir_gi")) return GpuPassProfiler.Pass.RESTIR_GI;
-        if (n.contains("svgf") || n.contains("atrous") || n.contains("a_trous")) return GpuPassProfiler.Pass.SVGF_ATROUS;
+        if (n.contains("softraced_filter") || n.contains("softraced_atrous") || n.contains("svgf") || n.contains("atrous") || n.contains("a_trous")) return GpuPassProfiler.Pass.SVGF_ATROUS;
         return null;
     }
 
