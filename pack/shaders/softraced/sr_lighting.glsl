@@ -253,10 +253,18 @@ void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float ligh
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
-	if (!h.hit) { hitPos = o + dir * 1.0e4; Lo = srSkyAt(dir, sky); hitNormal = vec3(0.0); return; }
+	if (!h.hit) {
+		hitPos = o + dir * 1.0e4;
+		// The miss is only guaranteed clear up to maxDist. Accumulate transparent
+		// attenuation over that same traced segment, not to the distant sky marker.
+		Lo = srSkyAt(dir, sky) * srTransmittance(o, o + dir * maxDist);
+		hitNormal = vec3(0.0);
+		return;
+	}
 	hitPos = o + dir * h.t;
 	hitNormal = vec3(h.normal);
-	Lo = srShadeHit(h, hitPos, sky, lightScale);
+	// srTrace skips translucent voxels; include their transmittance in the path throughput.
+	Lo = srShadeHit(h, hitPos, sky, lightScale) * srTransmittance(o, hitPos);
 }
 void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
 	vec3 hitNormal;
