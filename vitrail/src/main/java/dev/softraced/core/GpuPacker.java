@@ -7,6 +7,23 @@ import java.nio.ByteOrder;
 public final class GpuPacker {
     private GpuPacker() {}
 
+    /**
+     * Packs independent voxel SSBO payloads concurrently. Caller must hold the engine lock so the
+     * arrays remain stable until all tasks complete. No graphics API is called by these tasks.
+     * Result order: faces, shapes, brick index, occupancy, block IDs, palette.
+     */
+    public static ByteBuffer[] packVoxelBuffers(VoxelGrid grid, BlockPalette palette) {
+        java.util.List<ByteBuffer> packed = SrTaskPool.shared().invokeAll(java.util.List.of(
+                () -> faces(palette),
+                () -> shapes(grid.shapes),
+                () -> brickIndex(grid),
+                () -> occupancy(grid),
+                () -> blockIds(grid),
+                () -> palette(palette)
+        ));
+        return packed.toArray(new ByteBuffer[0]);
+    }
+
     public static ByteBuffer alloc(int bytes) { return ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN); }
 
     public static ByteBuffer brickIndex(VoxelGrid g) {
