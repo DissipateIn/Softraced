@@ -166,11 +166,12 @@ def main() -> None:
         # Compile the armor-glint shaders too: they share the voxel tracer and SSBO lighting path.
         for stage, source in (("vert", "ArmorGlint.vert"), ("frag", "ArmorGlint.frag")):
             wrapper = include_root / ("__ci_armor_glint." + stage)
+            shader_source = (include_root / "program" / "Gbuffers" / source).read_text(encoding="utf-8")
             wrapper.write_text(
                 "#version 450 compatibility\n"
                 "#extension GL_GOOGLE_include_directive : require\n"
                 "#define IS_OVERWORLD\n"
-                + "#include \"program/Gbuffers/" + source + "\"\n",
+                + shader_source,
                 encoding="utf-8",
             )
             print("Compiling armor glint " + stage, flush=True)
