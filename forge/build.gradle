@@ -53,6 +53,6 @@ sourceSets { test { java { srcDir 'src/test/java' } } }
     }
 }
 tasks.register('selfTest') {
-    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference'
+    dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference', 'selfGpuPassProfilerReference'
 }
 tasks.named('selfPackSelfTest') { args '../pack/shaders/softraced_lights.json' }
