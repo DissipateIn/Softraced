@@ -167,8 +167,8 @@ def main() -> None:
         for stage, source in (("vert", "ArmorGlint.vert"), ("frag", "ArmorGlint.frag")):
             wrapper = include_root / ("__ci_armor_glint." + stage)
             shader_source = (include_root / "program" / "Gbuffers" / source).read_text(encoding="utf-8")
-            settings_include = str(include_root / "Settings.glsl")
-            shader_source = shader_source.replace('#include "Settings.glsl"', f'#include "{settings_include}"')
+            settings_source_for_glint = (include_root / "Settings.glsl").read_text(encoding="utf-8")
+            shader_source = shader_source.replace('#include "Settings.glsl"', settings_source_for_glint)
             wrapper.write_text(
                 "#version 450 compatibility\n"
                 "#extension GL_GOOGLE_include_directive : require\n"
