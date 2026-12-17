@@ -168,7 +168,7 @@ public final class SrEngine {
         models.put(blockKey, m);
         bigModels = 0;
         for (VoxModel v : models.values()) { int[] c = v.cellCounts(); if (c[0] * c[1] * c[2] > 1) bigModels++; }
-        cache.clear();
+        cache.clear(); snapshotInfoCache.clear();
     }
 
     private boolean originInit;
