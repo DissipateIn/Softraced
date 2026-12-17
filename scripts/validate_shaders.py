@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import pathlib
 import re
@@ -55,7 +56,78 @@ def validate_gi_metadata_storage() -> None:
             if ((recovered >> 23) & 255) not in (128, 129):
                 raise SystemExit("GI reservoir metadata format tag is not a finite normal float")
 
+def validate_shader_integration_contract() -> None:
+    manifest_path = SHADERS / "softraced_integration.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("contract") != "org.softraced.shader-integration" or manifest.get("version") != "1.0.0":
+        raise SystemExit("Unsupported Softraced shader integration contract identity/version")
+    abi = manifest.get("abi", {})
+    if abi.get("magic") != "0x53520001" or abi.get("ssboBindings") != {
+        "faces": 2, "shapes": 3, "brickIndex": 4, "occupancy": 5,
+        "blockIds": 6, "scene": 7, "palette": 8,
+    }:
+        raise SystemExit("Shader integration manifest has an incompatible scene magic or SSBO binding map")
+    expected_capabilities = {
+        "translucent_transmittance": "SR_CAP_TRANSLUCENT_TRANSMITTANCE",
+        "restir_direct": "SR_CAP_RESTIR_DIRECT",
+        "restir_gi": "SR_CAP_RESTIR_GI",
+        "svgf": "SR_CAP_SVGF",
+        "handheld_shadow_controls": "SR_CAP_HANDHELD_SHADOW_CONTROLS",
+        "enchantment_glint_lighting": "SR_CAP_ENCHANTMENT_GLINT_LIGHTING",
+    }
+    optional = manifest.get("optionalCapabilities", {})
+    if set(optional) != set(expected_capabilities):
+        raise SystemExit("Shader integration manifest optional capability set is incomplete or unexpected")
+    for key, macro in expected_capabilities.items():
+        if optional[key].get("shaderMacro") != macro or not optional[key].get("fallback"):
+            raise SystemExit(f"Optional shader capability {key} needs its matching macro and safe fallback")
+    layout = (ROOT / "fabric" / "src" / "main" / "java" / "dev" / "softraced" / "core" / "SrLayout.java").read_text(encoding="utf-8")
+    java_constants = {
+        "BUF_FACES": 2, "BUF_SHAPES": 3, "BUF_BRICK_INDEX": 4,
+        "BUF_OCCUPANCY": 5, "BUF_BLOCK_IDS": 6, "BUF_SCENE": 7,
+        "BUF_PALETTE": 8, "MAX_LIGHTS": 512, "SCENE_HEADER_VEC4": 3,
+        "LIGHT_VEC4": 3, "MAX_PALETTE": 4096,
+    }
+    for name, expected in java_constants.items():
+        match = re.search(r"public static final int " + name + r"\\s*=\\s*(\\d+)", layout)
+        if match is None or int(match.group(1)) != expected:
+            raise SystemExit(f"SrLayout.{name} does not match shader integration ABI value {expected}")
+    if "0x5352_0001" not in layout:
+        raise SystemExit("Java SrLayout scene magic does not match shader integration ABI v1")
+    shader_properties = (SHADERS / "shaders.properties").read_text(encoding="utf-8")
+    for buffer_name, index in abi["ssboBindings"].items():
+        declared = re.findall(r"^bufferObject\\." + str(index) + r"\\s*=\\s*(\\d+)\\s*$", shader_properties, re.MULTILINE)
+        expected_sizes = {
+            profile["bufferBytes"][buffer_name]
+            for profile in abi["profiles"].values()
+        }
+        if {int(value) for value in declared} != expected_sizes:
+            raise SystemExit(f"Shader pack bufferObject.{index} sizes do not match the versioned manifest")
+    canonical_buffers = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
+    required_macros = ["SR_CONTRACT_VERSION 1"] + [macro + " 1" for macro in expected_capabilities.values()]
+    for macro in required_macros:
+        if "#define " + macro not in canonical_buffers:
+            raise SystemExit(f"Canonical shader buffer contract is missing {macro}")
+    for module in ("fabric", "forge", "neoforge", "vitrail"):
+        module_manifest = json.loads((ROOT / module / "packkit" / "shaders" / "softraced_integration.json").read_text(encoding="utf-8"))
+        if module_manifest != manifest:
+            raise SystemExit(f"{module} packkit integration manifest differs from the canonical shader contract")
+        module_buffers = (ROOT / module / "packkit" / "shaders" / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
+        for macro in required_macros:
+            if "#define " + macro not in module_buffers:
+                raise SystemExit(f"{module} packkit buffer contract is missing {macro}")
+    for suffix, shader in zip("abcdefg", (
+        "Softraced_trace.comp", "Softraced_restir_a.comp", "Softraced_restir_b.comp",
+        "Softraced_restir_gi.comp", "Softraced_filter.comp", "Softraced_atrous.comp",
+        "Softraced_atrous.comp",
+    )):
+        wrapper = (SHADERS / "world0" / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
+        if f"/program/{shader}" not in wrapper:
+            raise SystemExit(f"deferred4_{suffix}.csh does not include its declared contract stage")
+
+
 def main() -> None:
+    validate_shader_integration_contract()
     validate_gi_metadata_storage()
     validate_direct_reservoir_age_storage()
     compiler = shutil.which("glslangValidator")
