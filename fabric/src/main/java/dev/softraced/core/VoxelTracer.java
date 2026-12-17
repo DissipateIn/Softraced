@@ -99,8 +99,25 @@ public final class VoxelTracer {
      * partial block's solid part) is crossed. palette = 4 floats (r,g,b,opacity) per block id. The blocks containing a and b are
      * ignored. out[0..2] receives rgb.
      */
+    public static final int TRANSPARENCY_OPAQUE = 0;
+    public static final int TRANSPARENCY_PER_BLOCK = 1;
+    public static final int TRANSPARENCY_PER_VOXEL = 2;
+
+    /** Backwards-compatible default: tint every translucent block crossed. */
     public static void transmittance(VoxelGrid g, float[] palette, double ax, double ay, double az,
                                      double bx, double by, double bz, float[] out) {
+        transmittance(g, palette, ax, ay, az, bx, by, bz, TRANSPARENCY_PER_VOXEL, out);
+    }
+
+    /**
+     * Mode 0 treats translucent blocks as opaque; mode 1 applies only the first translucent-block tint
+     * along the ray; mode 2 applies every tint. The per-block mode is a low-cost first-boundary
+     * approximation because the current grid stores one material entry per Minecraft block.
+     */
+    public static void transmittance(VoxelGrid g, float[] palette, double ax, double ay, double az,
+                                     double bx, double by, double bz, int mode, float[] out) {
+        if (mode < TRANSPARENCY_OPAQUE || mode > TRANSPARENCY_PER_VOXEL)
+            throw new IllegalArgumentException("Unknown transparency mode: " + mode);
         out[0] = out[1] = out[2] = 1f;
         double dx = bx - ax, dy = by - ay, dz = bz - az;
         double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -117,6 +134,7 @@ public final class VoxelTracer {
         double tmz = dz == 0 ? inf : ((dz > 0 ? z + 1 - az : az - z)) * tdz;
         double t = 0;
         int[] n = {0, 0, 0};
+        boolean translucentSeen = false;
         while (t <= len) {
             boolean ends = (x == sx0 && y == sy0 && z == sz0) || (x == tx && y == ty && z == tz);
             if (!ends) {
@@ -127,9 +145,13 @@ public final class VoxelTracer {
                     if (th >= 0 && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
                 }
                 if (k == VoxelGrid.TRANSLUCENT) {
-                    int id = g.blockId(x, y, z) & 0xFFF;
-                    float a = palette[id * 4 + 3];
-                    for (int c = 0; c < 3; c++) out[c] *= (1f - a) + palette[id * 4 + c] * a;
+                    if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
+                    if (mode != TRANSPARENCY_PER_BLOCK || !translucentSeen) {
+                        int id = g.blockId(x, y, z) & 0xFFF;
+                        float a = palette[id * 4 + 3];
+                        for (int c = 0; c < 3; c++) out[c] *= (1f - a) + palette[id * 4 + c] * a;
+                        translucentSeen = true;
+                    }
                 }
             }
             if (tmx <= tmy && tmx <= tmz) { t = tmx; tmx += tdx; x += sx; }

@@ -53,6 +53,7 @@ final class SoftracedClient {
     private final GlUploader uploader = new GlUploader();
     private final Path configDir = FMLPaths.CONFIGDIR.get();
     private String lastPackName;
+    private int nativeVoxFingerprint = 1;
     private Object lastLevel;
     private volatile int failures;
     private boolean configLoaded;
@@ -144,9 +145,10 @@ final class SoftracedClient {
             if (!Objects.equals(pack, lastPackName)) {
                 lastPackName = pack;
                 engine.loadPack(PackFiles.read("shaders/softraced_lights.json").orElse(null), readConfigFile("softraced_lights.json"));
+                loadAllModels();
                 uploader.invalidate();
                 refreshPackOptions(true);
-            } else if (++optsTimer % 40 == 0) refreshPackOptions(false);
+            } else if (++optsTimer % 40 == 0) { refreshPackOptions(false); refreshNativeVoxModels(); }
             engine.tick(new Level(level), view);
         } finally {
             worker.unlock();
@@ -227,11 +229,52 @@ final class SoftracedClient {
             else Files.writeString(cfg, engine.config.toJson());          // first start: write the defaults so users can edit them
         } catch (IOException | RuntimeException e) { SoftracedNeoForge.LOGGER.warn("Could not read softraced.json: {}", e.toString()); }
         engine.loadMaterials(readConfigFile("softraced_materials.json"));
-        Path models = configDir.resolve("softraced_models");
-        for (var e : engine.config.blockModels.entrySet()) {
-            try { engine.setModel(e.getKey(), VoxFormat.read(Files.readAllBytes(models.resolve(e.getValue())))); }
-            catch (IOException | RuntimeException ex) { SoftracedNeoForge.LOGGER.warn("Custom model {} -> {} failed: {}", e.getKey(), e.getValue(), ex.toString()); }
+        loadAllModels();
+    }
+
+    private void loadAllModels() {
+        loadAllModels(BlockTextures.readNativeVoxModels());
+    }
+
+    /** Native resource-pack models are lower priority than the active shaderpack, and user config wins over both. */
+    private void loadAllModels(Map<String, byte[]> nativeModels) {
+        engine.clearModels();
+        for (var entry : nativeModels.entrySet()) {
+            try { engine.setModel(entry.getKey(), VoxFormat.read(entry.getValue())); }
+            catch (RuntimeException ex) { SoftracedNeoForge.LOGGER.warn("Resource-pack model {} failed: {}", entry.getKey(), ex.toString()); }
         }
+        nativeVoxFingerprint = nativeVoxFingerprint(nativeModels);
+        for (var entry : PackFiles.readVoxModels().entrySet()) {
+            try { engine.setModel(entry.getKey(), VoxFormat.read(entry.getValue())); }
+            catch (RuntimeException ex) { SoftracedNeoForge.LOGGER.warn("Shader-pack model {} failed: {}", entry.getKey(), ex.toString()); }
+        }
+        Path models = configDir.resolve("softraced_models");
+        for (var entry : engine.config.blockModels.entrySet()) {
+            try { engine.setModel(entry.getKey(), VoxFormat.read(Files.readAllBytes(models.resolve(entry.getValue())))); }
+            catch (IOException | RuntimeException ex) { SoftracedNeoForge.LOGGER.warn("Custom model {} -> {} failed: {}", entry.getKey(), entry.getValue(), ex.toString()); }
+        }
+    }
+
+    private static int nativeVoxFingerprint(Map<String, byte[]> models) {
+        int hash = 1;
+        var keys = new ArrayList<>(models.keySet());
+        Collections.sort(keys);
+        for (String key : keys) {
+            hash = 31 * hash + key.hashCode();
+            hash = 31 * hash + Arrays.hashCode(models.get(key));
+        }
+        return hash;
+    }
+
+    /** Detect resource-pack reloads and on-disk model changes without rescanning the world every tick. */
+    private void refreshNativeVoxModels() {
+        var models = BlockTextures.readNativeVoxModels();
+        int fingerprint = nativeVoxFingerprint(models);
+        if (fingerprint == nativeVoxFingerprint) return;
+        loadAllModels(models);
+        engine.resetWorld();
+        uploader.invalidate();
+        SoftracedNeoForge.LOGGER.info("Reloaded {} native resource-pack voxel models", models.size());
     }
 
     // ---------------------------------------------------------------- /softraced export [radius]

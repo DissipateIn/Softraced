@@ -32,6 +32,7 @@ public final class FeatureSelfTest {
     }
 
     public static void main(String[] a) throws Exception {
+        ShaderIntegrationContractReference.run();
         // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
         check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
             && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
@@ -42,10 +43,30 @@ public final class FeatureSelfTest {
         int[] none = ShapeRaster.rasterize(List.of());
         check(ShapeRaster.isFull(full) && !ShapeRaster.isFull(slab) && ShapeRaster.isEmpty(none), "rasterize full / slab / empty");
         check(ShapeRaster.popcount(slab) == 2048, "slab fills half of 4096 sub-voxels");
+        VoxelGrid tinyGrid = new VoxelGrid(16, 8, 8, 1);
+        tinyGrid.setOrigin(0, 0, 0);
+        check(tinyGrid.setKind(0, 0, 0, 1, VoxelGrid.OPAQUE)
+                && !tinyGrid.setKind(8, 0, 0, 2, VoxelGrid.OPAQUE)
+                && tinyGrid.droppedBricks() == 1 && tinyGrid.usedBricks() == 1,
+            "voxel-brick pool exhaustion is counted and bounded");
+        VoxelGrid denseGrid = new VoxelGrid(64, 64, 64, 32);
+        denseGrid.setOrigin(0, 0, 0);
+        int denseAccepted = 0, denseRejected = 0;
+        for (int bz = 0; bz < 8; bz++) for (int by = 0; by < 8; by++) for (int bx = 0; bx < 8; bx++) {
+            if (denseGrid.setKind(bx * 8, by * 8, bz * 8, 1, VoxelGrid.OPAQUE)) denseAccepted++;
+            else denseRejected++;
+        }
+        check(denseAccepted == 32 && denseRejected == 480 && denseGrid.usedBricks() == 32
+                && denseGrid.droppedBricks() == 480,
+            "dense voxel-window stress respects the fixed brick-pool capacity");
         ShapeTable st = new ShapeTable();
         int s1 = st.register(3, slab), s2 = st.register(3, slab.clone()), s3 = st.register(4, slab);
         check(s1 == 1 && s2 == s1 && s3 == 2, "shape dedupe");
         check(st.bit(s1, 5, 7, 5) && !st.bit(s1, 5, 8, 5), "slab top is at y=8");
+        ShapeTable fullShapes = new ShapeTable();
+        for (int i = 0; i < ShapeTable.MAX_SHAPES; i++) fullShapes.register(i, slab);
+        check(fullShapes.count() == ShapeTable.MAX_SHAPES && fullShapes.droppedRegistrations() == 1,
+            "shape-table exhaustion is counted without writing beyond its fixed buffer");
         int[] plantMask = PlantVoxelizer.mask();
         check(PlantVoxelizer.supports("minecraft:short_grass") && PlantVoxelizer.supports("minecraft:poppy")
             && !PlantVoxelizer.supports("minecraft:oak_sapling") && ShapeRaster.popcount(plantMask) == 512,
@@ -109,6 +130,20 @@ public final class FeatureSelfTest {
         VoxelTracer.transmittance(g, pal, 10.5, 10.75, 7.5, 10.5, 10.75, 13.5, out);
         check(out[0] == 1, "light passes above a slab");
 
+        // Photonics-style transparency controls: opaque, first translucent boundary, or every voxel.
+        g.setKind(11, 10, 10, 1, VoxelGrid.TRANSLUCENT);
+        g.setKind(12, 10, 10, 1, VoxelGrid.TRANSLUCENT);
+        pal[4] = pal[5] = pal[6] = 0.5f; pal[7] = 1.0f;
+        VoxelTracer.transmittance(g, pal, 10.5, 10.5, 10.5, 13.5, 10.5, 10.5,
+            VoxelTracer.TRANSPARENCY_OPAQUE, out);
+        check(out[0] == 0f, "opaque transparency mode blocks translucent blocks");
+        VoxelTracer.transmittance(g, pal, 10.5, 10.5, 10.5, 13.5, 10.5, 10.5,
+            VoxelTracer.TRANSPARENCY_PER_BLOCK, out);
+        check(Math.abs(out[0] - 0.5f) < 1e-6, "per-block mode applies one translucent boundary tint");
+        VoxelTracer.transmittance(g, pal, 10.5, 10.5, 10.5, 13.5, 10.5, 10.5,
+            VoxelTracer.TRANSPARENCY_PER_VOXEL, out);
+        check(Math.abs(out[0] - 0.25f) < 1e-6, "per-voxel mode accumulates every translucent tint");
+
         // ---- .vox round trip ----
         VoxModel m = new VoxModel(); m.sizeX = 16; m.sizeY = 16; m.sizeZ = 16;
         for (int x = 0; x < 16; x++) for (int y = 0; y < 16; y++) m.voxels.add(new int[]{x, y, 0, 1 + (x & 1)});
@@ -126,6 +161,9 @@ public final class FeatureSelfTest {
         check(c.maxLightsPerChunk == 100 && !c.handheldLights, "config clamps lights per chunk to 100");
         check(SrConfig.parse(new StringReader("{}")).maxLightsPerChunk == 8, "config default is 8 lights per chunk");
         check(SrConfig.parse(new StringReader(new SrConfig().toJson())).maxLightsPerChunk == 8, "config toJson -> parse");
+        SettingsModel lightLimitSettings = new SettingsModel(new SrConfig(), false);
+        lightLimitSettings.cycle(SettingsModel.MAX_LIGHTS);
+        check(lightLimitSettings.edited.maxLights == 256, "global light limit can be raised from 128 to 256 in settings");
 
         // ---- light limit per chunk ----
         List<SceneState.LightRec> many = new ArrayList<>();
@@ -162,6 +200,32 @@ public final class FeatureSelfTest {
         var deterministic = LightSelector.select(List.of(tiedHighKey, tiedLowKey), onePerChunk, 0, 70, 0);
         check(deterministic.size() == 1 && deterministic.get(0).key() == tiedLowKey.key(),
             "equal-contribution lights have deterministic key ordering");
+        var withInvalid = new ArrayList<>(many);
+        withInvalid.add(new SceneState.LightRec(9999, 1, 70, 1, 1f, 1, 1, 1, 0f, false, true));
+        var lightStats = LightSelector.selectDetailed(withInvalid, c20, 8, 70, 8);
+        check(lightStats.candidates() == 106 && lightStats.selected().size() == 25
+                && lightStats.perChunkDropped() == 81 && lightStats.globalDropped() == 0
+                && lightStats.invalidCandidates() == 1,
+            "light capacity diagnostics distinguish per-chunk drops and invalid candidates");
+        List<SceneState.LightRec> acrossChunks = new ArrayList<>();
+        for (int i = 0; i < 10; i++) acrossChunks.add(new SceneState.LightRec(3000 + i, i * 16, 70, 0, 1f, 1, 1, 1, 100f, false, true));
+        SrConfig globalCap = new SrConfig(); globalCap.maxLightsPerChunk = 100; globalCap.maxLights = 5; globalCap.perfMode = SrConfig.PERF_OFF;
+        var globalStats = LightSelector.selectDetailed(acrossChunks, globalCap, 0, 70, 0);
+        check(globalStats.selected().size() == 5 && globalStats.perChunkDropped() == 0 && globalStats.globalDropped() == 5,
+            "global light cap drops are counted separately from per-chunk truncation");
+        List<SceneState.LightRec> denseLights = new ArrayList<>();
+        for (int chunk = 0; chunk < 6; chunk++) for (int i = 0; i < 100; i++) {
+            denseLights.add(new SceneState.LightRec(4000 + chunk * 100 + i,
+                    chunk * 16 + (i % 10), 70, 1 + (i / 10), 0.5f, 1, 0.9f, 0.8f, 100f, false, true));
+        }
+        SrConfig denseCap = new SrConfig(); denseCap.maxLightsPerChunk = 100; denseCap.maxLights = 510; denseCap.perfMode = SrConfig.PERF_OFF;
+        var denseSelectionA = LightSelector.selectDetailed(denseLights, denseCap, 48, 70, 5);
+        var denseSelectionB = LightSelector.selectDetailed(denseLights, denseCap, 48, 70, 5);
+        check(denseSelectionA.candidates() == 600 && denseSelectionA.selected().size() == 510
+                && denseSelectionA.perChunkDropped() == 0 && denseSelectionA.globalDropped() == 90
+                && denseSelectionA.selected().stream().map(SceneState.LightRec::key).toList()
+                    .equals(denseSelectionB.selected().stream().map(SceneState.LightRec::key).toList()),
+            "dense 600-light scene remains capped and selects deterministically");
 
         // ---- stable slots ----
         SceneState sc = new SceneState();
@@ -468,7 +532,7 @@ public final class FeatureSelfTest {
         check(!SrConfig.parse(new StringReader("{\"multiThread\":true}")).multiThread, "unsafe worker-thread scanning remains disabled when requested");
         SettingsModel smt = new SettingsModel(new SrConfig(), false);
         smt.cycle(SettingsModel.MULTI);
-        check(!smt.edited.multiThread && SettingsModel.COUNT == 8, "unsafe worker-thread toggle is hidden from settings");
+        check(!smt.edited.multiThread && SettingsModel.MULTI == SettingsModel.COUNT, "unsafe worker-thread toggle is hidden from settings");
         SrWorker wk = new SrWorker(5);
         java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
         wk.start(runs::incrementAndGet);
@@ -498,6 +562,16 @@ public final class FeatureSelfTest {
         boolean blueLight = false;
         for (var sl : efl.scene.slots) if (sl != null && sl.b() > sl.r() * 2) blueLight = true;
         check(blueLight, "modded emitter without definition still lights the scene in its own colour");
+        SrEngine diagnosticsEngine = new SrEngine();
+        for (int i = 0; i < SrLayout.MAX_PALETTE; i++) diagnosticsEngine.paletteIdFor("test:palette_" + i);
+        SrEngine.CapacityDiagnostics capacity = diagnosticsEngine.capacityDiagnostics();
+        check(capacity.lightSlotCapacity() == SrLayout.MAX_LIGHTS
+                && capacity.paletteCapacity() == SrLayout.MAX_PALETTE - 1
+                && capacity.shapeCapacity() == ShapeTable.MAX_SHAPES - 1
+                && capacity.brickCapacity() == SrLayout.MAX_SLOTS
+                && capacity.paletteEntries() == SrLayout.MAX_PALETTE - 1 && capacity.paletteOverflow() == 1
+                && capacity.lightSlotsUsed() == 0 && capacity.droppedBricks() == 0,
+            "engine exposes a consistent snapshot of GPU resource capacities");
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         if (fails > 0) System.exit(1);
     }

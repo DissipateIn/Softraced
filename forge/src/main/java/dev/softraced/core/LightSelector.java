@@ -6,19 +6,33 @@ import java.util.*;
 public final class LightSelector {
     private LightSelector() {}
 
+    public record Selection(List<SceneState.LightRec> selected, int candidates, int perChunkDropped, int globalDropped, int invalidCandidates) {}
+
     public static List<SceneState.LightRec> select(Collection<SceneState.LightRec> all, SrConfig cfg, double eyeX, double eyeY, double eyeZ) {
+        return selectDetailed(all, cfg, eyeX, eyeY, eyeZ).selected();
+    }
+
+    public static Selection selectDetailed(Collection<SceneState.LightRec> all, SrConfig cfg, double eyeX, double eyeY, double eyeZ) {
         Map<Long, List<SceneState.LightRec>> byChunk = new HashMap<>();
+        int invalid = 0;
+        for (var l : all) if (score(l, eyeX, eyeY, eyeZ) <= 0.0) invalid++;
         for (var l : all) {
             long ck = (((long) Math.floorDiv((int) Math.floor(l.x()), 16)) << 32) ^ (Math.floorDiv((int) Math.floor(l.z()), 16) & 0xFFFFFFFFL);
             byChunk.computeIfAbsent(ck, k -> new ArrayList<>()).add(l);
         }
         List<SceneState.LightRec> kept = new ArrayList<>();
+        int perChunkDropped = 0;
         for (var list : byChunk.values()) {
             list.sort((a, b) -> compare(a, b, eyeX, eyeY, eyeZ));
-            kept.addAll(list.subList(0, Math.min(list.size(), cfg.effMaxLightsPerChunk())));
+            int limit = Math.min(list.size(), cfg.effMaxLightsPerChunk());
+            perChunkDropped += list.size() - limit;
+            kept.addAll(list.subList(0, limit));
         }
         kept.sort((a, b) -> compare(a, b, eyeX, eyeY, eyeZ));
-        return kept.size() > cfg.effMaxLights() ? new ArrayList<>(kept.subList(0, cfg.effMaxLights())) : kept;
+        int globalDropped = Math.max(0, kept.size() - cfg.effMaxLights());
+        List<SceneState.LightRec> selected = globalDropped > 0
+                ? new ArrayList<>(kept.subList(0, cfg.effMaxLights())) : kept;
+        return new Selection(selected, all.size(), perChunkDropped, globalDropped, invalid);
     }
 
     private static int compare(SceneState.LightRec a, SceneState.LightRec b, double ex, double ey, double ez) {

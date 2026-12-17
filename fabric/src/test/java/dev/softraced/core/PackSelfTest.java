@@ -21,6 +21,13 @@ public final class PackSelfTest {
         if (lamp == null || lamp.radius() != 12f || lamp.intensity() != 200f || !lamp.traced()
             || lamp.r() != 1f || lamp.g() != 128 / 255f || lamp.b() != 64 / 255f) System.exit(1);
         System.out.println("native light format: ok");
+        if (!"example:machines/coil".equals(VoxResourcePath.key("example", "softraced_models/machines/coil.vox"))) System.exit(1);
+        if (!"example:machines/coil-1".equals(VoxResourcePath.key("example", "softraced_models/machines/coil-1.vox"))) System.exit(1);
+        if (VoxResourcePath.key("example", "softraced_models/../coil.vox") != null
+                || VoxResourcePath.key("bad namespace", "softraced_models/coil.vox") != null
+                || VoxResourcePath.key("example", "textures/coil.vox") != null
+                || VoxResourcePath.key("example", "softraced_models/coil.VOX") != null) System.exit(1);
+        System.out.println("native resource-pack .vox path mapping: ok");
         boolean legacyRejected = false;
         try {
             LightDefinitions.parse(new StringReader("{\"lights\":{\"minecraft\":{\"overrides\":{}}}}"));
