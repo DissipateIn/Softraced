@@ -174,9 +174,12 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
   classifies the shader by its logical path, and asynchronously polls a bounded
   RenderPearl query pool. Device timestamp ticks are converted using the GPU's
   reported timestamp period. CI and in-game hook/query validation remain pending.
-- [ ] Validate Oculus/Forge independently. A backend without a safe dispatch
-  hook must report profiling unavailable rather than substitute CPU submission
-  durations.
+- [x] Add the Oculus 1.8.0 / Forge 1.20.1 OpenGL timestamp-query adapter.
+  It captures logical names when `ProgramBuilder.buildCompute` creates a
+  program, wraps `ComputeProgram.dispatch`, and polls a bounded 96-pair query
+  ring asynchronously. Only Softraced passes are sampled; unsupported timer
+  queries disable profiling without affecting rendering. CI and in-game hook/
+  query validation remain pending.
 - [x] Document a repeatable external GPU-capture protocol with warm-up, fixed
   camera/scene conditions, frame-time percentiles (p50/p95/p99), pass timing,
   active-light count, resolution, and hardware/driver metadata.
