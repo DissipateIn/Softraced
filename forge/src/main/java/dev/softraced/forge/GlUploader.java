@@ -112,6 +112,12 @@ final class GlUploader {
     }
 
     private boolean resolveBuffers(Object holder) {
+        ShaderIntegrationContract.Assessment contract = ShaderIntegrationContract.parse(
+                PackFiles.read("shaders/softraced_integration.json").orElse(null));
+        if (!contract.compatible()) { SoftracedForge.LOGGER.warn("Softraced shader contract rejected: {}", contract.reason()); return false; }
+        if (contract.legacy()) { SoftracedForge.LOGGER.info("Legacy shader pack: optional capabilities are unknown; using legacy ABI gates."); }
+        else contract.missingOptionalCapabilities().forEach((name, fallback) -> SoftracedForge.LOGGER.info(
+                "Shader pack does not declare optional capability '{}'; fallback: {}", name, fallback));
         int[] idx = {SrLayout.BUF_FACES, SrLayout.BUF_SHAPES, SrLayout.BUF_BRICK_INDEX, SrLayout.BUF_OCCUPANCY, SrLayout.BUF_BLOCK_IDS, SrLayout.BUF_SCENE, SrLayout.BUF_PALETTE};
         long[] want = {SrLayout.SIZE_FACES, SrLayout.SIZE_SHAPES, SrLayout.SIZE_BRICK_INDEX, SrLayout.SIZE_OCCUPANCY, SrLayout.SIZE_BLOCK_IDS, SrLayout.SIZE_SCENE, SrLayout.SIZE_PALETTE};
         for (int i = 0; i < idx.length; i++) {
