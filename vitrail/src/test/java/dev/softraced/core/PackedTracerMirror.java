@@ -84,9 +84,12 @@ public final class PackedTracerMirror {
             }
             int[] brk = {v[0] >> 3, v[1] >> 3, v[2] >> 3};
             do {
-                int ax = tMax[0] <= tMax[1] ? (tMax[0] <= tMax[2] ? 0 : 2) : (tMax[1] <= tMax[2] ? 1 : 2);
-                t = tMax[ax]; tMax[ax] += tDelta[ax]; v[ax] += stp[ax];
-                n[0] = n[1] = n[2] = 0; n[ax] = -stp[ax];
+                float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
+                float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
+                boolean[] crossed = {tMax[0] <= nextT + tieEpsilon, tMax[1] <= nextT + tieEpsilon, tMax[2] <= nextT + tieEpsilon};
+                t = nextT;
+                n[0] = n[1] = n[2] = 0;
+                for (int ax = 0; ax < 3; ax++) if (crossed[ax]) { tMax[ax] += tDelta[ax]; v[ax] += stp[ax]; n[ax] = -stp[ax]; }
                 i++;
                 if (t > maxT) return null;
             } while (skip && (v[0] >> 3) == brk[0] && (v[1] >> 3) == brk[1] && (v[2] >> 3) == brk[2] && i < 768);
