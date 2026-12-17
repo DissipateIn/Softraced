@@ -165,14 +165,29 @@ public final class CoreSelfTest {
         BlockPalette waterPalette = new BlockPalette();
         waterPalette.set(7, waterSigma[0], waterSigma[1], waterSigma[2], -1f, 0, 0, 0);
         VoxelGrid waterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
-        waterGrid.setKind(10, 5, 5, 7, VoxelGrid.TRANSLUCENT);
-        waterGrid.setKind(11, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        for (int wy = 5; wy <= 10; wy++) {
+            waterGrid.setKind(10, wy, 5, 7, VoxelGrid.TRANSLUCENT);
+            waterGrid.setKind(11, wy, 5, 7, VoxelGrid.TRANSLUCENT);
+        }
         float[] waterTr = new float[3];
         VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, waterTr);
-        check(Math.abs(waterTr[0] - (float)Math.exp(-waterSigma[0] * 2f)) < 1e-5
-                && Math.abs(waterTr[1] - (float)Math.exp(-waterSigma[1] * 2f)) < 1e-5
-                && Math.abs(waterTr[2] - (float)Math.exp(-waterSigma[2] * 2f)) < 1e-5,
-                "water transmission accumulates Beer-Lambert absorption by in-water distance");
+        double waterF0Base = (1.333 - 1.0) / (1.333 + 1.0);
+        double waterF0 = waterF0Base * waterF0Base;
+        float normalInterfaceT = (float)(1.0 - waterF0);
+        check(Math.abs(waterTr[0] - (float)Math.exp(-waterSigma[0] * 2f) * normalInterfaceT * normalInterfaceT) < 1e-5
+                && Math.abs(waterTr[1] - (float)Math.exp(-waterSigma[1] * 2f) * normalInterfaceT * normalInterfaceT) < 1e-5
+                && Math.abs(waterTr[2] - (float)Math.exp(-waterSigma[2] * 2f) * normalInterfaceT * normalInterfaceT) < 1e-5,
+                "normal-incidence water transmission includes entry and exit Fresnel losses plus Beer-Lambert absorption");
+        float[] angledWaterTr = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity,
+                5.5, 5.5, 5.5, 15.5, 10.5, 5.5, angledWaterTr);
+        double angledCos = 2.0 / Math.sqrt(5.0);
+        double angledF = waterF0 + (1.0 - waterF0) * Math.pow(1.0 - angledCos, 5.0);
+        double angledWaterLength = 2.0 / angledCos;
+        double angledInterfaceT = 1.0 - angledF;
+        check(Math.abs(angledWaterTr[0] - (float)Math.exp(-waterSigma[0] * angledWaterLength)
+                        * (float)(angledInterfaceT * angledInterfaceT)) < 2e-5,
+                "oblique water transmission increases Fresnel loss and preserves physical path length");
         float[] waterBlockMode = new float[3];
         VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
                 VoxelTracer.TRANSPARENCY_PER_BLOCK, waterBlockMode);
@@ -196,6 +211,12 @@ public final class CoreSelfTest {
                 && Math.abs(packedWaterTr[1] - waterPartialPath[1]) < 1e-5
                 && Math.abs(packedWaterTr[2] - waterPartialPath[2]) < 1e-5,
                 "packed water transmission mirror matches the CPU Beer-Lambert reference");
+        float[] packedInterfaceTr = new float[3];
+        waterMirror.transmittance(packedWaterPalette, 5.5f, 5.5f, 5.5f, 15.5f, 10.5f, 5.5f, packedInterfaceTr);
+        check(Math.abs(packedInterfaceTr[0] - angledWaterTr[0]) < 2e-5
+                && Math.abs(packedInterfaceTr[1] - angledWaterTr[1]) < 2e-5
+                && Math.abs(packedInterfaceTr[2] - angledWaterTr[2]) < 2e-5,
+                "packed water mirror matches oblique Fresnel interface transmission");
 
         // Axis-aligned Y/Z rays and a corner-crossing diagonal exercise all DDA axes.
         VoxelGrid axisGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
