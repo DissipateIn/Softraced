@@ -90,6 +90,7 @@ public final class OculusGpuProfiler {
             Slot slot = new Slot();
             slot.beginQuery = GL15C.glGenQueries();
             slot.endQuery = GL15C.glGenQueries();
+            if (slot.beginQuery == 0 || slot.endQuery == 0) throw new IllegalStateException("OpenGL timestamp query allocation failed");
             SLOTS[i] = slot;
         }
         initialized = true;
