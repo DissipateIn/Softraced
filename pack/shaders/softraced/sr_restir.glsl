@@ -77,8 +77,10 @@ SrReservoir srResInitial(vec3 pos, vec3 N, int candidates, float handheldScale) 
 	int n = min(int(srHeader.y), SR_MAX_LIGHTS);
 	if (n <= 0) return r;
 	for (int i = 0; i < candidates; i++) {
-		int s = min(int(srRand() * float(n)), n - 1);
-		srResUpdate(r, s, srTarget(s, pos, N, handheldScale) * float(n), 1.0);
+		float proposalPdf;
+		int s = srSampleLight(proposalPdf);
+		if (s < 0 || proposalPdf <= 0.0) continue;
+		srResUpdate(r, s, srTarget(s, pos, N, handheldScale) / proposalPdf, 1.0);
 	}
 	float t = srTarget(int(r.y), pos, N, handheldScale);
 	r.W = t > 0.0 ? r.wSum / (max(r.M, 1.0) * t) : 0.0;

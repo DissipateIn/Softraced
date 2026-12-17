@@ -22,7 +22,7 @@ layout(std430, binding = 4) readonly buffer SrBrickIndex { int  srBrickIndex[]; 
 layout(std430, binding = 5) readonly buffer SrOccupancy  { uint srOccupancy[];  };   // 48 uints / slot: opaque[16], translucent[16], partial[16]
 layout(std430, binding = 6) readonly buffer SrBlockIds   { uint srBlockIds[];   };   // 256 uints / slot, two u16 per uint (PARTIAL voxels store a shape id)
 
-struct SrLight { vec4 posRadius; vec4 colorIntensity; vec4 flags; };                  // pos in grid-local space; flags.x handheld, flags.y traced
+struct SrLight { vec4 posRadius; vec4 colorIntensity; vec4 flags; };                  // flags.x handheld, flags.y traced, flags.z proposal CDF, flags.w proposal PDF
 layout(std430, binding = 7) readonly buffer SrScene {
     uvec4 srHeader;                                                                    // magic, lightCount, frame, light identity epoch
     ivec4 srOrigin;                                                                    // world position of the window corner

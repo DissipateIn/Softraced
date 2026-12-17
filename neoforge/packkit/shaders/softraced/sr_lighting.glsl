@@ -45,6 +45,25 @@ vec3 srLightIrradiance(SrLight l, vec3 pos, out vec3 dir, out float dist) {
 	return l.colorIntensity.rgb * (l.colorIntensity.a * SR_LIGHT_UNIT * window * window / (d2 + r * r));
 }
 
+
+ // Sample the compact scene-wide proposal stored in each light's flags.zw.
+ // Fixed-depth binary search avoids a linear scan over up to 512 lights.
+int srSampleLight(out float pdf) {
+    int n = min(int(srHeader.y), SR_MAX_LIGHTS);
+    if (n <= 0) { pdf = 0.0; return -1; }
+    float u = min(srRand(), 0.99999994);
+    int lo = 0, hi = n;
+    for (int step = 0; step < 10; step++) {
+        if (lo >= hi) break;
+        int mid = (lo + hi) >> 1;
+        if (srLights[mid].flags.z <= u) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo >= n) { pdf = 0.0; return -1; }
+    pdf = srLights[lo].flags.w;
+    return pdf > 0.0 ? lo : -1;
+}
+
 // Direct light at a surface: pick `samples` lights proportional to their unshadowed contribution, trace shadow rays.
 // handheldScale scales lights flagged handheld (0 disables them).
 #ifndef SR_SIMPLE_MAX
@@ -122,10 +141,12 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 		int cand = min(SR_BLOCKLIGHT_GI_SAMPLES, n);
 		float sumP = 0.0, selP = 0.0; int sel = -1;
 		for (int c = 0; c < cand; c++) {
-			int i = min(int(srRand() * float(n)), n - 1);
+			float proposalPdf;
+			int i = srSampleLight(proposalPdf);
+			if (i < 0 || proposalPdf <= 0.0) continue;
 			vec3 d; float ds;
 			vec3 ec = srLightIrradiance(srLights[i], P, d, ds) * max(dot(N, d), 0.0);
-			float pc = ec.r + ec.g + ec.b;
+			float pc = (ec.r + ec.g + ec.b) / proposalPdf;
 			if (pc <= 0.0) continue;
 			sumP += pc;
 			if (srRand() * sumP < pc) { sel = i; selP = pc; }
@@ -135,7 +156,7 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 			SrLight l = srLights[sel];
 			vec3 e = srLightIrradiance(l, P, dir, dist) * max(dot(N, dir), 0.0);
 			// estimate = f / p_hat(sel) * (n * sum(p_hat) / candidates)
-			float w = float(n) * sumP / (float(cand) * selP);
+			float w = sumP / (float(cand) * selP);
 			rad += albedo * e * srTransmittance(P, l.posRadius.xyz) * w * lightScale;
 		}
 	}

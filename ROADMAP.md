@@ -36,7 +36,7 @@ The current ReSTIR GI implementation is one-bounce. Improve it in stages:
 4. Reduce light leaks and temporal ghosting.
 5. Test energy conservation.
 6. [x] Add a deterministic CPU reference comparing uniform and PDF-corrected power proposals; the mixed proposal retains a uniform floor and demonstrates lower variance on a synthetic colored-light set.
-7. Implement the validated power proposal in the GPU light-sampling path, with a compact per-scene distribution and runtime profiling.
+7. [x] Implement the PDF-corrected power proposal in the GPU light-sampling path. A compact per-scene CDF/PDF is packed into the existing light flags; ReSTIR direct and one-bounce blocklight RIS use the stored PDF. Runtime GPU profiling and visual validation remain pending.
 8. Add better importance sampling and indirect-light sampling.
 9. Add material-aware sampling.
 10. Improve emissive surface handling.

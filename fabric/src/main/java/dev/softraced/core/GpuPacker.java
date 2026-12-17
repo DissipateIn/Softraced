@@ -52,18 +52,66 @@ public final class GpuPacker {
         return b;
     }
 
+    /** Per-scene proposal CDF/PDF is stored in the unused z/w components of each light's flags vec4. */
+    public record LightProposal(float[] cdf, float[] pdf, int activeCount) {}
+
+    public static LightProposal lightProposal(SceneState.LightRec[] slots) {
+        float[] cdf = new float[slots.length], pdf = new float[slots.length];
+        double[] power = new double[slots.length];
+        int active = 0;
+        double totalPower = 0.0;
+        for (int i = 0; i < slots.length; i++) {
+            SceneState.LightRec l = slots[i];
+            if (l == null) continue;
+            active++;
+            double intensity = Float.isFinite(l.intensity()) ? Math.max(0.0, l.intensity()) : 0.0;
+            double r = Float.isFinite(l.r()) ? Math.max(0.0, l.r()) : 0.0;
+            double g = Float.isFinite(l.g()) ? Math.max(0.0, l.g()) : 0.0;
+            double bl = Float.isFinite(l.b()) ? Math.max(0.0, l.b()) : 0.0;
+            power[i] = intensity * (0.2126 * r + 0.7152 * g + 0.0722 * bl);
+            if (!Double.isFinite(power[i]) || power[i] < 0.0) power[i] = 0.0;
+            totalPower += power[i];
+        }
+        if (active == 0) return new LightProposal(cdf, pdf, 0);
+
+        double cumulative = 0.0;
+        float previousCdf = 0.0f;
+        int remaining = active;
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i] == null) {
+                cdf[i] = previousCdf;
+                continue;
+            }
+            double powerPdf = totalPower > 0.0 ? power[i] / totalPower : 1.0 / active;
+            double q = 0.10 / active + 0.90 * powerPdf;
+            cumulative += q;
+            remaining--;
+            float nextCdf = remaining == 0 ? 1.0f : (float) cumulative;
+            cdf[i] = nextCdf;
+            pdf[i] = nextCdf - previousCdf;
+            previousCdf = nextCdf;
+        }
+        return new LightProposal(cdf, pdf, active);
+    }
+
     /** header: uvec4(magic, slotCount, frame, lightEpoch), ivec4(origin, 0), vec4(eye, 0), then light slots. */
     public static ByteBuffer scene(SceneState s) {
         ByteBuffer b = alloc(SrLayout.SIZE_SCENE);
         b.putInt(SrLayout.SCENE_MAGIC).putInt(s.slotCount).putInt(s.frame).putInt(s.lightEpoch);
         b.putInt(s.originX).putInt(s.originY).putInt(s.originZ).putInt(0);
         b.putFloat(s.eyeX - s.originX).putFloat(s.eyeY - s.originY).putFloat(s.eyeZ - s.originZ).putFloat(0f);
+        LightProposal proposal = lightProposal(s.slots);
         for (int i = 0; i < SrLayout.MAX_LIGHTS; i++) {
             var l = s.slots[i];
-            if (l == null) { for (int k = 0; k < 12; k++) b.putFloat(0f); continue; }
+            if (l == null) {
+                for (int k = 0; k < 8; k++) b.putFloat(0f);
+                b.putFloat(0f).putFloat(0f).putFloat(proposal.cdf()[i]).putFloat(proposal.pdf()[i]);
+                continue;
+            }
             b.putFloat(l.x() - s.originX).putFloat(l.y() - s.originY).putFloat(l.z() - s.originZ).putFloat(l.radius());
             b.putFloat(l.r()).putFloat(l.g()).putFloat(l.b()).putFloat(l.intensity());
-            b.putFloat(l.handheld() ? 1f : 0f).putFloat(l.traced() ? 1f : 0f).putFloat(0f).putFloat(0f);
+            b.putFloat(l.handheld() ? 1f : 0f).putFloat(l.traced() ? 1f : 0f)
+                    .putFloat(proposal.cdf()[i]).putFloat(proposal.pdf()[i]);
         }
         b.clear();
         return b;
