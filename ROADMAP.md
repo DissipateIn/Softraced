@@ -170,9 +170,11 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
   fixed 96-dispatch ring. This supports the active RenderPearl OpenGL and
   Vulkan backends without issuing API-specific query calls. CI and in-game
   runtime validation are still required.
-- [ ] Implement and validate Vitrail 26.2 native timestamp-query instrumentation
-  at its actual dispatch/submission boundary. Keep unsupported backends explicit
-  until their native query path is implemented.
+- [x] Implement a Vitrail 26.2 native-Vulkan timestamp-query adapter. It
+  brackets the actual `vkCmdDispatch` instruction in Vitrail's compute pass,
+  classifies the shader by its logical path, and asynchronously polls a bounded
+  RenderPearl query pool. Device timestamp ticks are converted using the GPU's
+  reported timestamp period. CI and in-game hook/query validation remain pending.
 - [ ] Validate Oculus/Forge independently. A backend without a safe dispatch
   hook must report profiling unavailable rather than substitute CPU submission
   durations.
