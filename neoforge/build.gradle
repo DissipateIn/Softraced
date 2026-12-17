@@ -15,8 +15,8 @@ neoForge {
     mods { "${mod_id}" { sourceSet sourceSets.main } }
 }
 
-// Iris and Sodium are reached only through reflection at runtime -> no compile dependency, no libs/ jar needed to BUILD.
-// Put iris-neoforge-1.8.14-beta.1_mc1.21.1.jar and sodium-neoforge-0.8.15-mc1.21.1.jar in run/mods/ to test in the dev client.
+// Iris is a runtime dependency. Optional Mixin targets use string names so Iris itself is not a compile dependency.
+// Put iris-neoforge-1.8.14-beta.1_mc1.21.1.jar and sodium-neoforge-0.8.15-mc1.21.1.jar in run/mods/ to test the dev client.
 
 tasks.named('processResources', ProcessResources).configure {
     from('../pack/shaders/softraced_lights.json') { rename { 'softraced_lights.json' } }
@@ -30,7 +30,15 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.
 // Plain-main tests (no JUnit): ./gradlew selfTest (includes bundled light definitions)
 sourceSets { test { java { srcDir 'src/test/java' } } }
 repositories { mavenCentral() }
-dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
+dependencies {
+    compileOnly 'org.spongepowered:mixin:0.8.7'
+    annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+tasks.named('jar', Jar).configure {
+    manifest.attributes(['MixinConfigs': 'softraced.neoforge.mixins.json'])
+}
 ['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference', 'GpuPassProfilerReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
