@@ -151,6 +151,7 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - Adaptive GI resolution.
 - Better acceleration structures.
 - [x] Skip redundant receiver-visibility traversal when the selected ReSTIR GI sample is the fresh cosine sample already traced from the current receiver; reused samples remain visibility-validated, and occlusion fallback reuses the already-traced sample. GPU timing and in-game validation remain pending.
+- [x] Disable Softraced compute passes while Minecraft renders an in-game GUI over the world, using a flag in the existing scene SSBO eye vector; resume on screen close without reallocating buffers. In-game validation remains pending.
 - [ ] Add GPU timing instrumentation for the ReSTIR candidate, spatial reuse,
   visibility/shading, GI, and SVGF passes. Use asynchronous timer-query
   retrieval where the active rendering backend supports it; do not stall the
