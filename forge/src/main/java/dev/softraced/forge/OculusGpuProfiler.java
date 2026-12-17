@@ -94,14 +94,10 @@ public final class OculusGpuProfiler {
         // is not part of core OpenGL ES 3.2, so do not issue desktop timer queries
         // against that context.
         String version = GL11C.glGetString(GL11C.GL_VERSION);
-        if (version == null || version.toUpperCase(Locale.ROOT).contains("OPENGL ES")) {
+        var capabilities = GL.getCapabilities();
+        if (!supportsDesktopTimerQueries(version, capabilities.OpenGL33, capabilities.GL_ARB_timer_query)) {
             throw new UnsupportedOperationException(
                     "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query; active context: " + version);
-        }
-        var capabilities = GL.getCapabilities();
-        if (!(capabilities.OpenGL33 || capabilities.GL_ARB_timer_query)) {
-            throw new UnsupportedOperationException(
-                    "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query");
         }
         for (int i = 0; i < SLOTS.length; i++) {
             Slot slot = new Slot();
@@ -111,6 +107,13 @@ public final class OculusGpuProfiler {
             SLOTS[i] = slot;
         }
         initialized = true;
+    }
+
+    static boolean supportsDesktopTimerQueries(String version, boolean openGl33, boolean arbTimerQuery) {
+        if (version == null) return false;
+        String normalized = version.toUpperCase(Locale.ROOT);
+        boolean openGlEsContext = normalized.contains("OPENGL ES") || normalized.contains("GLES");
+        return !openGlEsContext && (openGl33 || arbTimerQuery);
     }
 
     private static void pollCompleted() {

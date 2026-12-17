@@ -94,8 +94,9 @@ public final class NeoForgeGpuPassProfiler {
     private static void initialize() {
         if (initialized) return;
 
-        // Iris may run through an OpenGL ES context (for example, mobile/translation
-        // layers). GL_TIMESTAMP and the desktop query API are not portable to GLES.
+        // Translation layers can advertise a desktop GL version while using GLES.
+        // Reject both canonical OpenGL ES strings and backend markers such as
+        // "4.6.0 MobileGL ... Direct (GLES) Backend" before allocating queries.
         String version = GL11C.glGetString(GL11C.GL_VERSION);
         var capabilities = GL.getCapabilities();
         if (!supportsDesktopTimerQueries(version, capabilities.OpenGL33, capabilities.GL_ARB_timer_query)) {
@@ -130,9 +131,10 @@ public final class NeoForgeGpuPassProfiler {
     }
 
     static boolean supportsDesktopTimerQueries(String version, boolean openGl33, boolean arbTimerQuery) {
-        return version != null
-                && !version.toUpperCase(Locale.ROOT).contains("OPENGL ES")
-                && (openGl33 || arbTimerQuery);
+        if (version == null) return false;
+        String normalized = version.toUpperCase(Locale.ROOT);
+        boolean openGlEsContext = normalized.contains("OPENGL ES") || normalized.contains("GLES");
+        return !openGlEsContext && (openGl33 || arbTimerQuery);
     }
 
     private static int acquireSlot() {
