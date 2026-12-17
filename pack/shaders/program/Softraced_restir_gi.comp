@@ -73,7 +73,6 @@ void main() {
 	acc.y = own;
 	acc.M = 1.0;
 	acc.wSum = srGiTarget(own, local, N) * own.W;                       // == lum(Lo) for the fresh sample
-	bool selectedIsFresh = true;
 
 	// ------------------------------------------------------------------ temporal reuse
 	vec3 worldPos = local + vec3(srOrigin.xyz);
@@ -107,8 +106,7 @@ void main() {
 					+ previousCameraPosition;
 				float J = srGiJacobian(t, prevReceiverWorld, worldPos);
 				if (J > 0.0) {
-					if (srGiAccAdd(acc, t, srGiTarget(t, local, N) * t.W * m * J, m))
-						selectedIsFresh = false;
+					srGiAccAdd(acc, t, srGiTarget(t, local, N) * t.W * m * J, m);
 					hasTemporal = true;
 				}
 			}
@@ -148,8 +146,7 @@ void main() {
 		// rejection belongs in the surface validation above, not an energy fade.
 		float m = min(n.M, SR_RESTIR_GI_MCAP);
 		float J = srGiJacobian(n, sourceWorld, worldPos);
-		if (J > 0.0 && srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m))
-			selectedIsFresh = false;
+		if (J > 0.0) srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m);
 	}
 
 	// ------------------------------------------------------------------ disocclusion repair (wide search when history is weak)
@@ -169,8 +166,7 @@ void main() {
 			if (n.M <= 0.0 || n.W <= 0.0) continue;
 			float m = min(n.M, SR_RESTIR_GI_MCAP);
 			float J = srGiJacobian(n, sourceWorld, worldPos);
-			if (J > 0.0 && srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m))
-				selectedIsFresh = false;
+			if (J > 0.0) srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m);
 		}
 	}
 	#endif
@@ -179,20 +175,16 @@ void main() {
 	// Reused reservoirs may be valid at their source receiver but occluded from this one.
 	// Validate only the selected sample (at most one voxel traversal per pixel), not every candidate.
 	vec3 selectedHitLocal = acc.y.hit - vec3(srOrigin.xyz);
-	vec3 selectedVisibility = vec3(1.0);
-	// Pass A already traced the fresh sample and includes its segment transmittance.
-	// Reused samples need target-receiver visibility. Evaluate visibility after
-	// reservoir selection, then multiply the selected contribution; do not replace
-	// a blocked selection with the fresh sample, which biases the reservoir result.
-	if (!selectedIsFresh) {
-		vec3 visibilityEnd = selectedHitLocal;
-		if (dot(acc.y.hitNormal, acc.y.hitNormal) < 0.5) {
-			// Sky reservoirs represent a direction (their stored endpoint is distant),
-			// so validate only the configured GI ray range from this receiver.
-			visibilityEnd = local + normalize(selectedHitLocal - local) * float(SR_GI_DISTANCE);
-		}
-		selectedVisibility = srTransmittance(local + N * 0.02, visibilityEnd);
+	vec3 visibilityEnd = selectedHitLocal;
+	if (dot(acc.y.hitNormal, acc.y.hitNormal) < 0.5) {
+		// Sky reservoirs represent a direction (their stored endpoint is distant),
+		// so validate only the configured GI ray range from this receiver.
+		visibilityEnd = local + normalize(selectedHitLocal - local) * float(SR_GI_DISTANCE);
 	}
+	// Evaluate the selected path's visibility and translucent throughput exactly once
+	// from the destination receiver. Reservoir Lo stores outgoing hit radiance only,
+	// so reusing it never double-applies the source receiver's path attenuation.
+	vec3 selectedVisibility = srTransmittance(local + N * 0.02, visibilityEnd);
 
 	// ------------------------------------------------------------------ final weight & store
 	float tgt = srGiTarget(acc.y, local, N);
