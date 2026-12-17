@@ -99,7 +99,7 @@ public final class OculusGpuProfiler {
         var capabilities = GL.getCapabilities();
         if (!supportsDesktopTimerQueries(version, renderer, vendor, capabilities.OpenGL33, capabilities.GL_ARB_timer_query)) {
             throw new UnsupportedOperationException(
-                    "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query; active context: " + version);
+                    "Oculus GPU timestamp profiling requires desktop OpenGL 3.3 / ARB_timer_query; active context: version=" + version + ", renderer=" + renderer + ", vendor=" + vendor);
         }
         for (int i = 0; i < SLOTS.length; i++) {
             Slot slot = new Slot();
