@@ -95,6 +95,15 @@ public final class PackedTracerMirror {
     }
 
     /** Float transcription of srTransmittance over the packed SSBO buffers. */
+    private static float waterInterfaceTransmission(float cosTheta) {
+        float c = Math.max(0f, Math.min(1f, cosTheta));
+        float f0 = (1.333f - 1f) / (1.333f + 1f);
+        f0 *= f0;
+        float m = 1f - c;
+        float reflectance = f0 + (1f - f0) * m * m * m * m * m;
+        return 1f - reflectance;
+    }
+
     public void transmittance(ByteBuffer palette, float ax, float ay, float az, float bx, float by, float bz, float[] out) {
         out[0] = out[1] = out[2] = 1f;
         float dx = bx - ax, dy = by - ay, dz = bz - az;
@@ -114,13 +123,16 @@ public final class PackedTracerMirror {
         float t = 0f;
         int[] n = {0, 0, 0};
         boolean wasInside = false;
-        for (int i = 0; i < 768 && t <= len; i++) {
+        boolean waterStateKnown = false, insideWater = false;
+        float entryCosTheta = 1f;
+        for (int i = 0; i < 768 && t < len; i++) {
             boolean inside = inWindow(v[0], v[1], v[2]);
             if (!inside && wasInside) break;
             wasInside |= inside;
             float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
             boolean ends = (v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
                     || (v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2]);
+            boolean water = false;
             if (inside) {
                 int slot = slotOf(v[0], v[1], v[2]);
                 if (slot >= 0) {
@@ -136,7 +148,8 @@ public final class PackedTracerMirror {
                         int id = blockId(v[0], v[1], v[2]) & 0xFFF;
                         int base = id * 32;
                         float opacity = palette.getFloat(base + 12);
-                        if (opacity < 0f) {
+                        water = opacity < 0f;
+                        if (water) {
                             float segmentLength = Math.max(0f, Math.min(len, nextT) - t);
                             if (segmentLength > 0f) for (int channel = 0; channel < 3; channel++) {
                                 float sigma = palette.getFloat(base + channel * 4);
@@ -152,9 +165,28 @@ public final class PackedTracerMirror {
                     }
                 }
             }
+            if (!waterStateKnown) {
+                insideWater = water;
+                waterStateKnown = true;
+            } else if (water != insideWater) {
+                float interfaceTransmission = waterInterfaceTransmission(entryCosTheta);
+                out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
+                insideWater = water;
+            }
             float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
+            boolean crossX = tMax[0] <= nextT + tieEpsilon;
+            boolean crossY = tMax[1] <= nextT + tieEpsilon;
+            boolean crossZ = tMax[2] <= nextT + tieEpsilon;
+            int crossingCount = (crossX ? 1 : 0) + (crossY ? 1 : 0) + (crossZ ? 1 : 0);
+            if (crossingCount > 0) {
+                float cosineNumerator = (crossX ? Math.abs(d[0]) : 0f)
+                        + (crossY ? Math.abs(d[1]) : 0f) + (crossZ ? Math.abs(d[2]) : 0f);
+                entryCosTheta = Math.min(1f, cosineNumerator / (float)Math.sqrt(crossingCount));
+            }
             for (int axis = 0; axis < 3; axis++) {
-                if (tMax[axis] <= nextT + tieEpsilon) { tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; }
+                if ((axis == 0 && crossX) || (axis == 1 && crossY) || (axis == 2 && crossZ)) {
+                    tMax[axis] += tDelta[axis]; v[axis] += stp[axis];
+                }
             }
             t = nextT;
         }
