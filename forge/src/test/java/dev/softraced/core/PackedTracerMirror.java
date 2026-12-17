@@ -118,30 +118,40 @@ public final class PackedTracerMirror {
             boolean inside = inWindow(v[0], v[1], v[2]);
             if (!inside && wasInside) break;
             wasInside |= inside;
-            if (inside && !(v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
-                    && !(v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2])) {
+            float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
+            boolean ends = (v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
+                    || (v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2]);
+            if (inside) {
                 int slot = slotOf(v[0], v[1], v[2]);
                 if (slot >= 0) {
                     int k = kind(v[0], v[1], v[2], slot);
-                    if (k == 1) { out[0] = out[1] = out[2] = 0f; return; }
-                    if (k == 3) {
+                    if (k == 1 && !ends) { out[0] = out[1] = out[2] = 0f; return; }
+                    if (k == 3 && !ends) {
                         int[] hn = n.clone();
                         float th = partialHit(blockId(v[0], v[1], v[2]), o, d, v,
-                                t, Math.min(Math.min(tMax[0], tMax[1]), tMax[2]), hn);
+                                t, nextT, hn);
                         if (th >= 0f && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
                     }
                     if (k == 2) {
                         int id = blockId(v[0], v[1], v[2]) & 0xFFF;
                         int base = id * 32;
-                        for (int c = 0; c < 3; c++) {
-                            float color = palette.getFloat(base + c * 4);
-                            float opacity = palette.getFloat(base + 12);
-                            out[c] *= (1f - opacity) + color * opacity;
+                        float opacity = palette.getFloat(base + 12);
+                        if (opacity < 0f) {
+                            float segmentLength = Math.max(0f, Math.min(len, nextT) - t);
+                            if (segmentLength > 0f) for (int channel = 0; channel < 3; channel++) {
+                                float sigma = palette.getFloat(base + channel * 4);
+                                if (Float.isFinite(sigma) && sigma > 0f)
+                                    out[channel] *= (float) Math.exp(-sigma * segmentLength);
+                            }
+                        } else if (!ends) {
+                            for (int channel = 0; channel < 3; channel++) {
+                                float color = palette.getFloat(base + channel * 4);
+                                out[channel] *= (1f - opacity) + color * opacity;
+                            }
                         }
                     }
                 }
             }
-            float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
             float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
             for (int axis = 0; axis < 3; axis++) {
                 if (tMax[axis] <= nextT + tieEpsilon) { tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; }
