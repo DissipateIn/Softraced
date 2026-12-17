@@ -38,9 +38,9 @@ The current ReSTIR GI implementation is one-bounce. Improve it in stages:
 6. [x] Add a deterministic CPU reference comparing uniform and PDF-corrected power proposals; the mixed proposal retains a uniform floor and demonstrates lower variance on a synthetic colored-light set.
 7. Implement the validated power proposal in the GPU light-sampling path, with a compact per-scene distribution and runtime profiling.
 8. Add better importance sampling and indirect-light sampling.
-7. Add material-aware sampling.
-8. Improve emissive surface handling.
-9. Improve disocclusion recovery.
+9. Add material-aware sampling.
+10. Improve emissive surface handling.
+11. Improve disocclusion recovery.
 
 Multi-bounce indirect illumination should be added only after the
 single-bounce implementation is visually and numerically stable.
