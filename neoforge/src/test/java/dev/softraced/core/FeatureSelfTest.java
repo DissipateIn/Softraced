@@ -32,6 +32,7 @@ public final class FeatureSelfTest {
     }
 
     public static void main(String[] a) throws Exception {
+        ShaderIntegrationContractReference.run();
         // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
         check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
             && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
