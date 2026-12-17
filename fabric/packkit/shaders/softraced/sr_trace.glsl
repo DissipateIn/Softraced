@@ -104,9 +104,14 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
         }
         ivec3 brick = v >> 3;
         do {                                                       // inside an empty brick: ALU-only stepping, no memory reads
-            int ax = tMax.x <= tMax.y ? (tMax.x <= tMax.z ? 0 : 2) : (tMax.y <= tMax.z ? 1 : 2);
-            t = tMax[ax]; tMax[ax] += tDelta[ax]; v[ax] += stp[ax];
-            n = ivec3(0); n[ax] = -stp[ax];
+            float nextT = min(min(tMax.x, tMax.y), tMax.z);
+            float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
+            bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
+            t = nextT;
+            n = ivec3(0);
+            for (int ax = 0; ax < 3; ax++) {
+                if (crossed[ax]) { tMax[ax] += tDelta[ax]; v[ax] += stp[ax]; n[ax] = -stp[ax]; }
+            }
             i++;
             if (t > maxT) return h;
         } while (skipEmptyBrick && (v >> 3) == brick && i < SR_MAX_STEPS);
