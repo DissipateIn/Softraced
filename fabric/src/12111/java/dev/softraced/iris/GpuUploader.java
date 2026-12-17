@@ -50,7 +50,7 @@ public final class GpuUploader {
     private int originX, originY, originZ;
 
     public boolean isLive() { return everUploaded && !disabled; }
-    public void invalidate() { pending.set(null); everUploaded = false; epoch++; }
+    public void invalidate() { pending.set(null); everUploaded = false; ready = false; disabled = false; lastHolder = null; epoch++; }
 
     public boolean syncHolder() {
         Object holder = IrisBridge.holder();
