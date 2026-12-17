@@ -202,3 +202,8 @@ is open; `srActive()` checks that flag so Softraced trace, ReSTIR, GI, and
 denoising passes take their inactive fast paths. The flag is restored when
 gameplay resumes. This does not pause Derivative's unrelated shader passes.
 Confirm the behavior with an in-game GUI open/close capture.
+
+
+## Oculus / Forge 1.20.1 adapter
+
+The Forge adapter targets Oculus 1.8.0 (Iris fork) through optional Mixin hooks. It captures logical compute-program names at program link, then brackets the actual `ComputeProgram.dispatch(float,float)` method with OpenGL timestamp queries. A bounded 96-pair query ring is polled on later dispatches; samples are submitted only when both timestamp results are available. If query creation or polling fails, the adapter disables itself and does not substitute CPU submission timings. Oculus remains a runtime dependency and is compile-only for this adapter. CI can validate source and linkage, but an in-game Forge/Oculus session is still required to prove the hooks fire and timestamps are valid.

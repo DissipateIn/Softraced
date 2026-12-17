@@ -1,0 +1,130 @@
+package dev.softraced.forge;
+
+import dev.softraced.core.GpuPassProfiler;
+import org.lwjgl.opengl.GL15C;
+import org.lwjgl.opengl.GL33C;
+
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+
+/**
+ * Oculus 1.8.x / Minecraft 1.20.1 OpenGL timestamp adapter.
+ *
+ * Called only from Oculus' render-thread ComputeProgram.dispatch hooks.
+ * Uses a bounded query ring, polls availability without waiting, and submits
+ * only completed GPU timestamp deltas to the backend-neutral collector.
+ */
+public final class OculusGpuProfiler {
+    private static final int RING_SIZE = 96;
+    private static final System.Logger LOG = System.getLogger("Softraced/oculus-gpu");
+    private static final GpuPassProfiler COLLECTOR = new GpuPassProfiler();
+    private static final ConcurrentMap<Integer, String> PROGRAM_NAMES = new ConcurrentHashMap<>();
+    private static final Slot[] SLOTS = new Slot[RING_SIZE];
+    private static final ThreadLocal<Integer> ACTIVE = ThreadLocal.withInitial(() -> -1);
+    private static boolean initialized;
+    private static boolean disabled;
+
+    private OculusGpuProfiler() {}
+
+    private static final class Slot {
+        int beginQuery;
+        int endQuery;
+        boolean inUse;
+        boolean submitted;
+        GpuPassProfiler.Pass pass;
+    }
+
+    /** Called after Iris links a program. Unknown/non-Softraced programs are harmless. */
+    public static void registerProgram(String name, int programId) {
+        if (name != null && programId > 0) PROGRAM_NAMES.put(programId, name);
+    }
+
+    /** Called when Iris destroys a compute program. */
+    public static void unregisterProgram(int programId) {
+        if (programId > 0) PROGRAM_NAMES.remove(programId);
+    }
+
+    /** Brackets the actual dispatch method, not CPU frame or render-pass time. */
+    public static void beforeDispatch(int programId) {
+        if (disabled || ACTIVE.get() != -1) return;
+        GpuPassProfiler.Pass pass = classify(PROGRAM_NAMES.get(programId));
+        if (pass == null) return;
+        try {
+            initialize();
+            pollCompleted();
+            Slot slot = null;
+            int index = -1;
+            for (int i = 0; i < SLOTS.length; i++) {
+                if (!SLOTS[i].inUse) { slot = SLOTS[i]; index = i; break; }
+            }
+            if (slot == null) return; // bounded: drop rather than wait or allocate
+            slot.inUse = true;
+            slot.submitted = false;
+            slot.pass = pass;
+            ACTIVE.set(index);
+            GL33C.glQueryCounter(slot.beginQuery, GL33C.GL_TIMESTAMP);
+        } catch (Throwable t) {
+            disable(t);
+            ACTIVE.set(-1);
+        }
+    }
+
+    /** Called on normal return from ComputeProgram.dispatch. */
+    public static void afterDispatch() {
+        int index = ACTIVE.get();
+        ACTIVE.set(-1);
+        if (index < 0 || disabled) return;
+        try {
+            Slot slot = SLOTS[index];
+            GL33C.glQueryCounter(slot.endQuery, GL33C.GL_TIMESTAMP);
+            slot.submitted = true;
+        } catch (Throwable t) {
+            SLOTS[index].inUse = false;
+            disable(t);
+        }
+    }
+
+    private static void initialize() {
+        if (initialized) return;
+        for (int i = 0; i < SLOTS.length; i++) {
+            Slot slot = new Slot();
+            slot.beginQuery = GL15C.glGenQueries();
+            slot.endQuery = GL15C.glGenQueries();
+            if (slot.beginQuery == 0 || slot.endQuery == 0) throw new IllegalStateException("OpenGL timestamp query allocation failed");
+            SLOTS[i] = slot;
+        }
+        initialized = true;
+    }
+
+    private static void pollCompleted() {
+        for (Slot slot : SLOTS) {
+            if (!slot.inUse || !slot.submitted) continue;
+            if (GL15C.glGetQueryObjecti(slot.beginQuery, GL15C.GL_QUERY_RESULT_AVAILABLE) == 0
+                    || GL15C.glGetQueryObjecti(slot.endQuery, GL15C.GL_QUERY_RESULT_AVAILABLE) == 0) continue;
+            long start = GL33C.glGetQueryObjecti64(slot.beginQuery, GL15C.GL_QUERY_RESULT);
+            long end = GL33C.glGetQueryObjecti64(slot.endQuery, GL15C.GL_QUERY_RESULT);
+            if (end >= start) COLLECTOR.recordGpuTimeNanos(slot.pass, end - start);
+            slot.inUse = false;
+            slot.submitted = false;
+            slot.pass = null;
+        }
+    }
+
+    private static GpuPassProfiler.Pass classify(String name) {
+        if (name == null) return null;
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        if (n.contains("voxel") || n.contains("trace")) return GpuPassProfiler.Pass.VOXEL_TRACE;
+        if (n.contains("restir") && (n.contains("spatial") || n.contains("reuse"))) return GpuPassProfiler.Pass.RESTIR_SPATIAL;
+        if (n.contains("restir") && (n.contains("_gi") || n.contains("gi_"))) return GpuPassProfiler.Pass.RESTIR_GI;
+        if (n.contains("restir") || n.contains("lighting")) return GpuPassProfiler.Pass.RESTIR_DIRECT;
+        if (n.contains("svgf") || n.contains("atrous") || n.contains("a_trous")) return GpuPassProfiler.Pass.SVGF_ATROUS;
+        return null;
+    }
+
+    private static void disable(Throwable cause) {
+        if (disabled) return;
+        disabled = true;
+        LOG.log(System.Logger.Level.WARNING,
+                "Oculus GPU timestamp profiling disabled; rendering continues without CPU-time fallback", cause);
+    }
+}
