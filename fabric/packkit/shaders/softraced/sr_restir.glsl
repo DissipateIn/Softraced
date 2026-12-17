@@ -11,12 +11,16 @@
 #ifndef SR_RESTIR_MCAP
 	#define SR_RESTIR_MCAP 12.0
 #endif
+#ifndef SR_RESTIR_MAX_AGE
+	#define SR_RESTIR_MAX_AGE 32
+#endif
 
-struct SrReservoir { float y; float wSum; float M; float W; };
+struct SrReservoir { float y; float wSum; float M; float W; float age; };
 
-SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0); }
-SrReservoir srResLoad(vec4 v) { return SrReservoir(v.x, v.y, v.z, v.w); }
-vec4 srResStore(SrReservoir r) { return vec4(r.y, r.wSum, r.M, r.W); }
+SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0, 0.0); }
+// Stored y is age; wSum is only needed while constructing the current-frame reservoir.
+SrReservoir srResLoad(vec4 v) { return SrReservoir(v.x, 0.0, v.z, v.w, v.y); }
+vec4 srResStore(SrReservoir r) { return vec4(r.y, r.age, r.M, r.W); }
 
 // unshadowed target at (pos, N) for light slot s
 float srTarget(int s, vec3 pos, vec3 N, float handheldScale) {
@@ -68,11 +72,13 @@ SrReservoir srResInitial(vec3 pos, vec3 N, int candidates, float handheldScale) 
 }
 
 // merge reservoir `o` (built at another pixel / last frame) into `r`, re-evaluating its sample at the current pixel
-void srResMerge(inout SrReservoir r, SrReservoir o, vec3 pos, vec3 N, float handheldScale, float mCap) {
-	if (o.y < 0.0 || o.M <= 0.0) { return; }
+bool srResMerge(inout SrReservoir r, SrReservoir o, vec3 pos, vec3 N, float handheldScale, float mCap) {
+	if (o.y < 0.0 || o.M <= 0.0 || o.age > float(SR_RESTIR_MAX_AGE)) return false;
 	float m = min(o.M, mCap);
 	float tHat = srTarget(int(o.y), pos, N, handheldScale);
-	srResUpdate(r, int(o.y), tHat * o.W * m, m);
+	bool selected = srResUpdate(r, int(o.y), tHat * o.W * m, m);
+	if (selected) r.age = o.age;
+	return selected;
 }
 
 void srResFinish(inout SrReservoir r, vec3 pos, vec3 N, float handheldScale) {
