@@ -168,7 +168,13 @@ def main() -> None:
             wrapper = include_root / ("__ci_armor_glint." + stage)
             shader_source = (include_root / "program" / "Gbuffers" / source).read_text(encoding="utf-8")
             settings_source_for_glint = (include_root / "Settings.glsl").read_text(encoding="utf-8")
+            lighting_source_for_glint = (include_root / "softraced" / "sr_lighting.glsl").read_text(encoding="utf-8")
+            trace_source_for_glint = (include_root / "softraced" / "sr_trace.glsl").read_text(encoding="utf-8")
+            buffers_source_for_glint = (include_root / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
+            trace_source_for_glint = trace_source_for_glint.replace('#include "softraced/sr_buffers.glsl"', buffers_source_for_glint)
+            lighting_source_for_glint = lighting_source_for_glint.replace('#include "softraced/sr_trace.glsl"', trace_source_for_glint)
             shader_source = shader_source.replace('#include "Settings.glsl"', settings_source_for_glint)
+            shader_source = shader_source.replace('#include "softraced/sr_lighting.glsl"', lighting_source_for_glint)
             wrapper.write_text(
                 "#version 450 compatibility\n"
                 "#extension GL_GOOGLE_include_directive : require\n"
