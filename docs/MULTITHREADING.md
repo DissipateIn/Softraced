@@ -8,7 +8,7 @@ Softraced uses a two-stage CPU preparation pipeline:
 2. A low-priority coordinator worker takes the engine lock and prepares upload data. Independent SSBO byte-buffer packing operations (faces, shapes, brick index, occupancy, block IDs, and palette) are dispatched to a bounded CPU task pool.
 3. The render thread polls and uploads completed buffers. Iris/Oculus/Vitrail bridge calls and all GL/Vulkan-facing operations remain on the render thread.
 
-This is deliberately narrower than parallelizing world scanning or shader execution. The first milestone moves expensive independent CPU serialization off the render thread while preserving Minecraft and graphics API thread ownership. Parallel world scanning requires a separate immutable world-snapshot design and is not enabled by this change.
+This is deliberately narrower than parallelizing world scanning or shader execution. The first milestone moves expensive independent CPU serialization off the render thread while preserving Minecraft and graphics API thread ownership. Parallel world scanning requires a separate immutable world-snapshot design and is not enabled by this change. The legacy `multiThread` JSON field remains forced off because it represented unsafe live-world scanning; it is not the switch for this safe CPU packing pool.
 
 ## Worker policy
 
