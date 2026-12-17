@@ -81,6 +81,16 @@ Iris 1.10.8 OpenGL timer-query adapter. It wraps Iris' actual compute dispatch,
 captures logical program names, and polls timestamp-query availability
 asynchronously using a bounded 96-entry ring. It never waits for query results.
 
+The NeoForge 1.21.1 / Iris 1.8.14-beta.1 profile now has a separate OpenGL
+timestamp adapter. Optional client mixins capture Iris' logical compute-program
+name at link time and bracket `ComputeProgram.dispatch(float,float)` with
+OpenGL timestamp queries. A bounded 96-pair ring polls availability on later
+dispatches; only completed GPU durations are submitted to the shared collector.
+The interval includes Iris' dispatch method and its pre-dispatch memory barrier,
+so it is a dispatch-call GPU interval rather than an isolated kernel duration.
+The mixins are optional and profiling disables itself if query setup or polling
+fails. Runtime mixin activation and GPU result validation remain required.
+
 The Fabric 26.3 / Iris 1.12.3 profile has separate backend adapters.
 For OpenGL, a bounded OpenGL timestamp-query ring brackets Iris' compute call
 and asynchronously polls query availability. It only activates when
@@ -113,9 +123,9 @@ wall-clock submission time as GPU execution.
 These are initial integrations—not yet end-to-end validated features. CI
 compilation does not prove the mixins fire or that timestamps correspond to
 the expected GPU work on a running client. In-game validation remains
-required. Oculus/Forge remains separate adapter work. A renderer without a
-safe dispatch hook must report profiling unavailable rather than silently
-falling back to CPU timings.
+required. Oculus/Forge remains a separate adapter. A renderer without a safe
+dispatch hook must report profiling unavailable rather than silently falling
+back to CPU timings.
 
 ## CPU-side profiling
 
