@@ -124,7 +124,7 @@
         "stage": "svgf_reconstruction",
         "shader": "Softraced_filter.comp",
         "wrapper": "deferred4_e.csh",
-        "condition": "SR_DENOISE"
+        "condition": "SOFTRACED_ENABLED"
       },
       {
         "stage": "svgf_atrous",
