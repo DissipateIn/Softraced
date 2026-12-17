@@ -116,6 +116,25 @@ public final class CoreSelfTest {
         VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
         check(Math.abs(tr[0] - 1f) < 1e-5 && Math.abs(tr[1] - 0.2f) < 1e-5, "red glass tints light (r=1, g=0.2)");
         check(!tg.isSolid(10, 5, 5) && tg.kindAt(10, 5, 5) == VoxelGrid.TRANSLUCENT, "translucent is not opaque");
+
+        // Glass tint comes from the block state's map colour, including unknown modded glass IDs.
+        float[] moddedGlass = SrEngine.glassTransmissionColor(
+                new BlockData("example:amber_glass", null, 0, false, false, false, 0xFF8000, null), "amber_glass");
+        check(moddedGlass != null && Math.abs(moddedGlass[0] - 1f) < 1e-5
+                && Math.abs(moddedGlass[1] - (float)Math.pow(128 / 255f, 2.2)) < 1e-5
+                && moddedGlass[2] == 0f, "modded glass tint uses its map colour in linear-light space");
+        float[] fallbackGlass = SrEngine.glassTransmissionColor(
+                new BlockData("minecraft:red_stained_glass", null, 0, false, false, false, -1, null), "red_stained_glass");
+        check(fallbackGlass != null && Math.abs(fallbackGlass[0] - .8f) < 1e-5
+                && Math.abs(fallbackGlass[1] - .15f) < 1e-5, "vanilla dye tint remains available when map colour is absent");
+        BlockPalette glassPalette = new BlockPalette();
+        glassPalette.set(6, moddedGlass[0], moddedGlass[1], moddedGlass[2], .7f, 0, 0, 0);
+        VoxelGrid glassGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        glassGrid.setKind(10, 5, 5, 6, VoxelGrid.TRANSLUCENT);
+        VoxelTracer.transmittance(glassGrid, glassPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
+        check(Math.abs(tr[0] - 1f) < 1e-5
+                && Math.abs(tr[1] - (.3f + moddedGlass[1] * .7f)) < 1e-5
+                && Math.abs(tr[2] - .3f) < 1e-5, "modded glass map tint reaches the RGB transmission estimator");
         check(!VoxelTracer.trace(tg, 5.5, 5.5, 5.5, 1, 0, 0, 30).hit, "opaque tracer passes through glass");
         tg.setKind(12, 5, 5, 1, VoxelGrid.OPAQUE);
         VoxelTracer.transmittance(tg, pal.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, tr);
