@@ -519,6 +519,10 @@ option.SR_RESTIR_GI_RADIUS_SCALE=GI Spatial Radius Scale
 option.SR_RESTIR_DISOCC=ReSTIR Disocclusion Reuse
 option.SR_GI_SHARP=Sharp GI
 option.SR_RESTIR_GI=ReSTIR GI
+option.SR_RESTIR_GI_MCAP=GI Temporal History Cap
+option.SR_RESTIR_GI_MCAP.comment=Maximum represented samples retained in a temporal GI reservoir. Lower values react faster; higher values can reduce noise but preserve stale history longer.
+option.SR_SVGF_PASSES=SVGF À-Trous Passes
+option.SR_SVGF_PASSES.comment=Number of edge-aware SVGF filtering passes. One is fastest, three is the existing quality default.
 option.SR_BLOCKLIGHT_GI=Blocklight GI
 option.SR_BLOCKLIGHT_GI_SAMPLES=Blocklight GI Samples
 option.SR_BLOCKLIGHT_GI_SAMPLES.comment=Light candidates resampled per GI bounce (considers every light in range, not just 32). Higher = cleaner, slower.
