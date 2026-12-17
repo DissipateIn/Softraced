@@ -46,6 +46,7 @@ public final class IrisVulkanGpuProfiler263 {
         Entry entry = acquire();
         if (entry == null) return;
         try {
+            VK10.vkCmdResetQueryPool(command, nativeQueryPool, entry.firstQuery, QUERIES_PER_ENTRY);
             VK10.vkCmdWriteTimestamp(command, VK10.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                 nativeQueryPool, entry.firstQuery);
             active = entry;
