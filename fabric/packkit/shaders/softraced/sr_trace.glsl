@@ -12,10 +12,10 @@
 
 bool srInWindow(ivec3 v) { return all(greaterThanEqual(v, ivec3(0))) && all(lessThan(v, SR_WINDOW)); }
 
-// Four representable float steps cover arithmetic rounding without a distance-scaled world-space epsilon.
+// A one-ULP bound avoids merging distinct crossings at long ray distances.
 float srDdaTieEpsilon(float t) {
     float a = abs(t);
-    return 4.0 * (uintBitsToFloat(floatBitsToUint(a) + 1u) - a);
+    return uintBitsToFloat(floatBitsToUint(a) + 1u) - a;
 }
 
 int srSlotOf(ivec3 v) {                      // pool slot of the brick containing v, or -1
