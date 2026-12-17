@@ -82,11 +82,12 @@ public final class SrEngine {
             columnsAvg += columns[n]; visitedAvg += visited[n]; missesAvg += misses[n];
         }
         PERF_LOG.log(System.Logger.Level.INFO,
-                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}",
+                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}, pendingSnapshots={13}, cpuQueueDepth={14}",
                 SCAN_METRIC_WINDOW,
                 loop[59] / 1000L, loop[113] / 1000L, loop[118] / 1000L, loopAvg / SCAN_METRIC_WINDOW / 1000L,
                 column[59] / 1000L, column[113] / 1000L, column[118] / 1000L, columnAvg / SCAN_METRIC_WINDOW / 1000L,
-                columnsAvg / SCAN_METRIC_WINDOW, visitedAvg / SCAN_METRIC_WINDOW, blockAvg / SCAN_METRIC_WINDOW, missesAvg / SCAN_METRIC_WINDOW);
+                columnsAvg / SCAN_METRIC_WINDOW, visitedAvg / SCAN_METRIC_WINDOW, blockAvg / SCAN_METRIC_WINDOW, missesAvg / SCAN_METRIC_WINDOW,
+                pendingSnapshots.size(), SrTaskPool.shared().queuedTaskCount());
         scanMetricSize = 0;
     }
 
@@ -343,8 +344,14 @@ public final class SrEngine {
             if (snapshot.generation() != snapshotGeneration
                     || snapshot.originY() != grid.originY()
                     || !grid.contains(snapshot.blockX(), grid.originY(), snapshot.blockZ())) continue;
-            scanColumn(snapshot, snapshot.blockX(), snapshot.blockZ());
-            processed++;
+            try {
+                scanColumn(snapshot, snapshot.blockX(), snapshot.blockZ());
+                processed++;
+            } catch (RuntimeException failure) {
+                clearColumn(snapshot.blockX(), snapshot.blockZ());
+                PERF_LOG.log(System.Logger.Level.WARNING,
+                        "Failed to process voxel snapshot at {0},{1}; column will be retried", snapshot.blockX(), snapshot.blockZ());
+            }
         }
         return processed;
     }
