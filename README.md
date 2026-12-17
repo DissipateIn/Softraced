@@ -80,6 +80,8 @@ For a useful compatibility report, include the launcher and version, Minecraft
 version, loader, shader pipeline and version, renderer name/version, GPU/driver,
 Softraced JAR and shader-pack ZIP versions, and a fresh `latest.log`.
 
+Use the [runtime test matrix](docs/MOBILE_RENDERER_TEST_MATRIX.md) to run and record reproducible launcher, loader, and renderer checks.
+
 ## Installation
 
 1. Use the JAR for the loader and Minecraft version you are testing.
