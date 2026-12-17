@@ -70,6 +70,7 @@ public final class RestirReference {
         boolean age32Rejected = !temporalEligible(history, false, true, true, 32);
         history.age = 63;
         boolean saturatedAgeRejected = !temporalEligible(history, false, true, true, 32);
+        history.age = 0;
         boolean cutRejected = !temporalEligible(history, true, true, true, 32);
         boolean outOfBoundsRejected = !temporalEligible(history, false, false, true, 32);
         boolean invalidSurfaceRejected = !temporalEligible(history, false, true, false, 32);
