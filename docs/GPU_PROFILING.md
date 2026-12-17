@@ -120,3 +120,16 @@ to identify expensive first-seen block descriptions.
 These are CPU timings, not GPU execution or frame-presentation measurements.
 The metrics are emitted in rolling 120-tick windows and do not alter scan
 budgets or scheduling.
+
+
+## ReSTIR GI selected-sample visibility
+
+The initial cosine GI sample is traced from the current receiver in the trace
+pass, so that sample already has receiver visibility. The GI reuse pass now
+skips a second voxel traversal when that fresh sample remains selected. It
+still traces visibility for a temporally or spatially reused sample, and if
+that reused sample is fully occluded it falls back to the already-traced fresh
+sample without tracing it again. This removes redundant traversal work without
+weakening visibility validation for reused reservoirs. GLSL compilation and
+in-game GPU profiling are still required; no frame-time improvement is claimed
+until measured on target hardware.
