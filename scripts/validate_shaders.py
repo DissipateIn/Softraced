@@ -31,6 +31,16 @@ def main() -> None:
     gi_source = (SHADERS / "program" / "Softraced_restir_gi.comp").read_text(encoding="utf-8")
     lighting_source = (SHADERS / "softraced" / "sr_lighting.glsl").read_text(encoding="utf-8")
     reservoir_source = (SHADERS / "softraced" / "sr_restir_gi.glsl").read_text(encoding="utf-8")
+    settings_source = (SHADERS / "Settings.glsl").read_text(encoding="utf-8")
+    atrous_source = (SHADERS / "program" / "Softraced_atrous.comp").read_text(encoding="utf-8")
+    if "#define SR_RESTIR_GI_MCAP 20" not in settings_source or "#define SR_SVGF_PASSES 3" not in settings_source:
+        raise SystemExit("ReSTIR GI history cap and SVGF pass count must have documented shader-pack defaults")
+    if "defined SR_ATROUS_FINAL_SECOND" not in atrous_source:
+        raise SystemExit("Two-pass SVGF must write its second iteration directly to the final history buffer")
+    for dimension in ("world0", "world-1", "world1"):
+        second_pass = (SHADERS / dimension / "deferred4_f.csh").read_text(encoding="utf-8")
+        if "#if SR_SVGF_PASSES == 2" not in second_pass or "#define SR_ATROUS_FINAL_SECOND" not in second_pass:
+            raise SystemExit(f"{dimension} must support a final second SVGF pass")
     trace_source = (SHADERS / "program" / "Softraced_trace.comp").read_text(encoding="utf-8")
     if "return srCosineHemisphere(Ng);" not in lighting_source or "float gcos = dot(Ng, gRayDir);" not in trace_source:
         raise SystemExit("ReSTIR GI initial reservoir weight must match its geometric-normal cosine proposal PDF")
@@ -71,7 +81,11 @@ def main() -> None:
         for shader in PASSES:
             variants = [("", "")]
             if shader == "Softraced_atrous.comp":
-                variants = [("", ""), ("_final", "#define SR_ATROUS_FINAL\n#define SR_ATROUS_RADIUS 4\n")]
+                variants = [
+                    ("", ""),
+                    ("_final_second", "#define SR_ATROUS_FINAL_SECOND\n#define SR_ATROUS_RADIUS 2\n"),
+                    ("_final", "#define SR_ATROUS_FINAL\n#define SR_ATROUS_RADIUS 4\n"),
+                ]
             for suffix, defines in variants:
                 wrapper = include_root / "program" / f"__ci_{shader}{suffix}"
                 wrapper.write_text(
