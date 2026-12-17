@@ -11,6 +11,11 @@ public final class NeoForgeGpuPassProfilerReference {
                 "desktop OpenGL with ARB_timer_query");
         check(NeoForgeGpuPassProfiler.supportsDesktopTimerQueries("OpenGL ES 3.2 MobileGL", true, true), false,
                 "OpenGL ES must never use desktop timestamp queries");
+        check(NeoForgeGpuPassProfiler.supportsDesktopTimerQueries(
+                "4.6.0 MobileGL 26.11-alpha.2, Direct (GLES) Backend, GIT@a54c7b4", true, true), false,
+                "desktop-version compatibility string with GLES backend must be rejected");
+        check(NeoForgeGpuPassProfiler.supportsDesktopTimerQueries("4.6.0 ANGLE (OpenGL ES 3.2)", true, true), false,
+                "ANGLE OpenGL ES compatibility string must be rejected");
         check(NeoForgeGpuPassProfiler.supportsDesktopTimerQueries(null, true, true), false,
                 "missing context version");
         check(NeoForgeGpuPassProfiler.supportsDesktopTimerQueries("3.2 Mesa", false, false), false,
