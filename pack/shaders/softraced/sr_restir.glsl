@@ -2,7 +2,7 @@
 // (Bitterli et al. 2020). Mirrors test/RestirReference.java, which verifies the estimator is unbiased.
 //
 // Stored reservoir layout (rgba32f): x = light slot + identity epoch, y = packed surface normal,
-// z = M (sample count), w = W (unbiased contribution weight). wSum is only needed before storage.
+// z = integer M plus age/64, w = W (unbiased contribution weight). wSum is only needed before storage.
 // Target function p^ = luminance of the UNSHADOWED contribution; visibility is applied when shading (and zeroes W after the
 // initial/temporal stage, as in the paper).
 #ifndef SR_RESTIR_INCLUDED
