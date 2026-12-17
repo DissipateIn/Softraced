@@ -116,7 +116,7 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
             t = nextT;
             n = ivec3(0);
             for (int ax = 0; ax < 3; ax++) {
-                if (crossed[ax]) { tMax[ax] += tDelta[ax]; v[ax] += stp[ax]; n[ax] = -stp[ax]; }
+                if (crossed[ax]) { v[ax] += stp[ax]; n[ax] = -stp[ax]; tMax[ax] = (d[ax] > 0.0 ? float(v[ax] + 1) - o[ax] : o[ax] - float(v[ax])) * tDelta[ax]; }
             }
             i++;
             if (t > maxT) return h;
