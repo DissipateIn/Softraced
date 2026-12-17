@@ -18,7 +18,7 @@ in vec3 glintViewNormal;
         int samples = max(SR_DIRECT_SAMPLES, 1);
         for (int sampleIndex = 0; sampleIndex < samples; sampleIndex++) {
             float pdf;
-            int slot = srSampleReceiverLight(pos, N, 1.0, pdf);
+            int slot = srSampleLight(pdf);
             if (slot < 0 || pdf <= 0.0) continue;
             SrLight light = srLights[slot];
             vec3 dir; float dist;
