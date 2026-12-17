@@ -231,6 +231,40 @@ public final class RestirGiReference {
         check(allSelectedWeightsPreserved,
                 "composed GI estimator preserves every selected sample's next-frame reuse weight after M-cap storage");
 
+        // Energy-conservation stress case: all Jacobians are inside the documented
+        // [0.1, 10] range, so the estimator should remain linear in outgoing RGB
+        // radiance and invariant to candidate enumeration order.
+        GiCandidate[] energyCandidates = {
+            new GiCandidate(new double[]{0.15, 0.80, 0.25}, 0.35, 0.5, 0.25),
+            new GiCandidate(new double[]{1.20, 0.10, 0.45}, 0.90, 4.0, 0.75),
+            new GiCandidate(new double[]{0.05, 0.30, 1.60}, 0.55, 33.0, 1.80),
+            new GiCandidate(new double[]{0.70, 0.65, 0.20}, 0.20, 12.0, 3.25)
+        };
+        GiCandidate[] reversedEnergyCandidates = {
+            energyCandidates[3], energyCandidates[2], energyCandidates[1], energyCandidates[0]
+        };
+        double[] energyEstimate = giEnumeratedExpectedEstimate(energyCandidates, giMCap);
+        double[] reversedEnergyEstimate = giEnumeratedExpectedEstimate(reversedEnergyCandidates, giMCap);
+        check(closeError(energyEstimate, reversedEnergyEstimate) < 1e-12,
+                "GI expected RGB energy is invariant to candidate enumeration order");
+        GiCandidate[] scaledEnergyCandidates = new GiCandidate[energyCandidates.length];
+        for (int i = 0; i < energyCandidates.length; i++) {
+            GiCandidate candidate = energyCandidates[i];
+            scaledEnergyCandidates[i] = new GiCandidate(scale(candidate.contribution, 2.5),
+                    candidate.W, candidate.M, candidate.J);
+        }
+        double[] scaledEnergyEstimate = giEnumeratedExpectedEstimate(scaledEnergyCandidates, giMCap);
+        check(closeError(scaledEnergyEstimate, scale(energyEstimate, 2.5)) < 1e-12,
+                "GI expected RGB energy scales linearly with outgoing radiance");
+        GiCandidate singleEnergyCandidate =
+                new GiCandidate(new double[]{0.4, 1.1, 0.2}, 0.4, 7.0, 2.5);
+        double[] singleEnergyEstimate =
+                giEnumeratedExpectedEstimate(new GiCandidate[]{singleEnergyCandidate}, giMCap);
+        check(closeError(singleEnergyEstimate, scale(singleEnergyCandidate.contribution,
+                        singleEnergyCandidate.W * singleEnergyCandidate.J)) < 1e-12,
+                "single-candidate GI energy equals its radiance times reservoir weight and Jacobian");
+
+
 
 
         check(shouldUseReusedSample(true), "visible reused GI samples are retained");
