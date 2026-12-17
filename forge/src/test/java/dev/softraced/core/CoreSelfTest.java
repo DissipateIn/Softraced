@@ -213,6 +213,15 @@ public final class CoreSelfTest {
             check(pool.workerCount() == 2 && ordered.equals(java.util.List.of(17, 23, 42)),
                     "bounded CPU pool executes independent tasks and preserves result order");
             check(pool.queuedTaskCount() >= 0, "CPU pool exposes bounded queue telemetry");
+            java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(2);
+            var threadNames = pool.invokeAll(java.util.List.of(
+                    () -> { barrier.await(2, java.util.concurrent.TimeUnit.SECONDS); return Thread.currentThread().getName(); },
+                    () -> { barrier.await(2, java.util.concurrent.TimeUnit.SECONDS); return Thread.currentThread().getName(); }
+            ));
+            check(!threadNames.get(0).equals(threadNames.get(1))
+                    && threadNames.get(0).startsWith("Softraced-CPU-")
+                    && threadNames.get(1).startsWith("Softraced-CPU-"),
+                    "CPU pool executes independent packing work on distinct background workers");
         }
 
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
