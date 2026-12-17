@@ -31,10 +31,10 @@ def main() -> None:
     gi_source = (SHADERS / "program" / "Softraced_restir_gi.comp").read_text(encoding="utf-8")
     lighting_source = (SHADERS / "softraced" / "sr_lighting.glsl").read_text(encoding="utf-8")
     reservoir_source = (SHADERS / "softraced" / "sr_restir_gi.glsl").read_text(encoding="utf-8")
-    if "bool selectedIsFresh = true;" not in gi_source or "if (!selectedIsFresh)" not in gi_source:
-        raise SystemExit("ReSTIR GI must distinguish the fresh sample from reused samples before visibility validation")
-    if "srTransmittance(o, hitPos)" not in lighting_source or "srTransmittance(o, o + dir * maxDist)" not in lighting_source:
-        raise SystemExit("Fresh ReSTIR GI paths must include translucent-segment throughput")
+    if "vec3 selectedVisibility = srTransmittance(local + N * 0.02, visibilityEnd);" not in gi_source:
+        raise SystemExit("ReSTIR GI must evaluate the selected path's visibility from the destination receiver")
+    if "srTransmittance(o, hitPos)" in lighting_source or "srTransmittance(o, o + dir * maxDist)" in lighting_source:
+        raise SystemExit("ReSTIR GI reservoirs must store outgoing radiance without source-receiver visibility baked in")
     if "srGiSoftClampW" in gi_source or "clamp(J, 0.1, 10.0)" in reservoir_source:
         raise SystemExit("ReSTIR GI must not hard-clamp reservoir weights or area Jacobians")
     if "float storedW = W;" not in gi_source:
