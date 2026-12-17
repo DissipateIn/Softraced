@@ -72,8 +72,9 @@ bool srResUpdate(inout SrReservoir r, int slot, float w, float mAdd) {
 }
 
 // initial candidates: first candidate uses a receiver-aware PDF; remaining candidates retain the scene-wide proposal
+// Keep the per-pixel 512-slot scan opt-in until GPU captures establish its cost.
 #ifndef SR_RESTIR_RECEIVER_CANDIDATE
-    #define SR_RESTIR_RECEIVER_CANDIDATE 1
+    #define SR_RESTIR_RECEIVER_CANDIDATE 0
 #endif
 SrReservoir srResInitial(vec3 pos, vec3 N, int candidates, float handheldScale) {
     SrReservoir r = srResEmpty();
