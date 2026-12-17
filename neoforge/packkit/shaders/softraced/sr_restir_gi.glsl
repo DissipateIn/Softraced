@@ -77,12 +77,8 @@ float srGiJacobian(SrGiRes r, vec3 sourceWorld, vec3 targetWorld) {
 
 struct SrGiAcc { SrGiRes y; float wSum; float M; };
 
-bool srGiAccAdd(inout SrGiAcc a, SrGiRes cand, float w, float m) {
+void srGiAccAdd(inout SrGiAcc a, SrGiRes cand, float w, float m) {
 	a.wSum += w; a.M += m;
-	if (w > 0.0 && srRand() * a.wSum < w) {
-		a.y = cand;
-		return true;
-	}
-	return false;
+	if (w > 0.0 && srRand() * a.wSum < w) a.y = cand;
 }
 #endif
