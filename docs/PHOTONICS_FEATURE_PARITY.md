@@ -49,8 +49,9 @@ These changes address identified estimator errors, but they do not make Softrace
 - Keep the existing two reserved handheld light slots and avoid changing the SSBO ABI without a versioned migration.
 
 ### ReSTIR and denoising
-- Add a configurable temporal accumulation-frame cap with explicit history reset/rejection behavior.
-- Make the number of SVGF à-trous passes configurable while preserving the existing three-pass quality default.
+- [x] Expose the ReSTIR GI represented-history cap as `SR_RESTIR_GI_MCAP` (default 20, bounded by the 5-bit reservoir metadata range).
+- [x] Make the SVGF à-trous pass count configurable with `SR_SVGF_PASSES`: one pass skips both extra compute stages, two passes run the second stage as final, and three passes preserve the existing quality default.
+- Add explicit temporal history aging/reset behavior beyond the represented-sample cap.
 - Add tests for radius limits, history aging, and temporal reset after camera cuts/disocclusion.
 - Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
 
