@@ -133,3 +133,15 @@ sample without tracing it again. This removes redundant traversal work without
 weakening visibility validation for reused reservoirs. GLSL compilation and
 in-game GPU profiling are still required; no frame-time improvement is claimed
 until measured on target hardware.
+
+
+## GUI rendering pause
+
+Minecraft keeps rendering the 3D world behind inventory and other in-game
+screens. Skipping world scans and buffer uploads alone leaves the last active
+scene SSBO in place and does not stop the shader's compute passes. The client
+now clears an enabled flag in the existing scene-eye vec4 while a GUI screen
+is open; `srActive()` checks that flag so Softraced trace, ReSTIR, GI, and
+denoising passes take their inactive fast paths. The flag is restored when
+gameplay resumes. This does not pause Derivative's unrelated shader passes.
+Confirm the behavior with an in-game GUI open/close capture.
