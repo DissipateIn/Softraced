@@ -35,6 +35,27 @@ def main() -> None:
     atrous_source = (SHADERS / "program" / "Softraced_atrous.comp").read_text(encoding="utf-8")
     if "#define SR_RESTIR_GI_MCAP 20" not in settings_source or "#define SR_SVGF_PASSES 3" not in settings_source:
         raise SystemExit("ReSTIR GI history cap and SVGF pass count must have documented shader-pack defaults")
+    for option in ("SR_MOD_MAIN_HAND_SHADOW 1", "SR_MOD_OFF_HAND_SHADOW 1", "SR_MOD_GLINT_LIGHTING 1", "SR_MOD_GLINT_STRENGTH 4.0"):
+        if f"#define {option}" not in settings_source:
+            raise SystemExit(f"Missing handheld/glint option default: {option}")
+    restir_direct = (SHADERS / "softraced" / "sr_restir.glsl").read_text(encoding="utf-8")
+    glint_source = (SHADERS / "program" / "Gbuffers" / "ArmorGlint.frag").read_text(encoding="utf-8")
+    glint_vertex = (SHADERS / "program" / "Gbuffers" / "ArmorGlint.vert").read_text(encoding="utf-8")
+    if "bool srLightCastsShadow(int slot, SrLight l)" not in lighting_source:
+        raise SystemExit("Handheld shadow policy must distinguish stable main/offhand slots")
+    if "srLightCastsShadow(pick, l)" not in lighting_source or "srLightCastsShadow(sel, l)" not in lighting_source:
+        raise SystemExit("SIMPLE direct and GI block-light paths must use the handheld shadow policy")
+    if "srLightCastsShadow(int(r.y), l)" not in restir_direct:
+        raise SystemExit("ReSTIR direct visibility must use the handheld shadow policy")
+    if "srDirect(" not in glint_source or "SR_MOD_GLINT_STRENGTH" not in glint_source:
+        raise SystemExit("Armor enchantment glint must receive configurable Softraced dynamic lighting")
+    if "glintViewPos" not in glint_vertex or "glintViewNormal" not in glint_vertex:
+        raise SystemExit("Armor glint vertex shader must provide position and normal for lighting")
+    for module in ("fabric", "forge", "neoforge", "vitrail"):
+        module_lighting = (ROOT / module / "packkit" / "shaders" / "softraced" / "sr_lighting.glsl").read_text(encoding="utf-8")
+        module_restir = (ROOT / module / "packkit" / "shaders" / "softraced" / "sr_restir.glsl").read_text(encoding="utf-8")
+        if "bool srLightCastsShadow(int slot, SrLight l)" not in module_lighting or "srLightCastsShadow(int(r.y), l)" not in module_restir:
+            raise SystemExit(f"{module} packkit is missing per-hand ReSTIR/direct shadow policy")
     if "defined SR_ATROUS_FINAL_SECOND" not in atrous_source:
         raise SystemExit("Two-pass SVGF must write its second iteration directly to the final history buffer")
     for dimension in ("world0", "world-1", "world1"):
@@ -109,6 +130,18 @@ def main() -> None:
                     check=True,
                     cwd=ROOT,
                 )
+        # Compile the armor-glint shaders too: they share the voxel tracer and SSBO lighting path.
+        for stage, source in (("vert", "ArmorGlint.vert"), ("frag", "ArmorGlint.frag")):
+            wrapper = include_root / "program" / ("__ci_armor_glint." + stage)
+            wrapper.write_text(
+                "#version 450 compatibility\\n"
+                "#extension GL_GOOGLE_include_directive : require\\n"
+                "#define IS_OVERWORLD\\n"
+                + "#include \"program/Gbuffers/" + source + "\"\\n",
+                encoding="utf-8",
+            )
+            print("Compiling armor glint " + stage, flush=True)
+            subprocess.run([compiler, "-S", stage, f"-I{include_root}", str(wrapper)], check=True, cwd=ROOT)
 
 
 if __name__ == "__main__":
