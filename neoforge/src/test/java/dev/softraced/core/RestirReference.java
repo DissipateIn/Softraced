@@ -7,6 +7,10 @@ public final class RestirReference {
     static final class Res { int y = -1; double wSum, M, W; }
     static Random rnd = new Random(11);
 
+    static boolean materialSignaturesMatch(double[] a, double[] b) {
+        double delta = Math.max(Math.abs(a[0] - b[0]), Math.max(Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])));
+        return (int) a[3] == (int) b[3] && delta <= 0.08;
+    }
     static double target(double[] contrib, int s) { return s < 0 ? 0 : contrib[s]; }
     static void update(Res r, int slot, double w, double mAdd) { r.wSum += w; r.M += mAdd; if (w > 0 && rnd.nextDouble() * r.wSum < w) r.y = slot; }
     static Res initial(double[] c, int cands) {
@@ -23,6 +27,18 @@ public final class RestirReference {
 
     public static void main(String[] a) {
         int fails = 0;
+        double[] receiver = {0.2, 0.4, 0.6, 12.0};
+        boolean[] materialChecks = {
+            materialSignaturesMatch(receiver, new double[]{0.2, 0.4, 0.6, 12.0}),
+            !materialSignaturesMatch(receiver, new double[]{0.2, 0.4, 0.6, 13.0}),
+            materialSignaturesMatch(receiver, new double[]{0.279, 0.4, 0.6, 12.0}),
+            !materialSignaturesMatch(receiver, new double[]{0.281, 0.4, 0.6, 12.0})
+        };
+        String[] materialLabels = {"accepts matching material signatures", "rejects different material classes", "accepts albedo delta at 0.08 threshold", "rejects albedo delta above 0.08 threshold"};
+        for (int i = 0; i < materialChecks.length; i++) {
+            System.out.println((materialChecks[i] ? "ok:   " : "FAIL: ") + "direct ReSTIR " + materialLabels[i]);
+            if (!materialChecks[i]) fails++;
+        }
         // 64 lights with very different contributions; the estimate of the total must converge to the exact sum
         int n = 64; double[] c = new double[n]; double exact = 0;
         for (int i = 0; i < n; i++) { c[i] = Math.pow(rnd.nextDouble(), 4) * 10; exact += c[i]; }
