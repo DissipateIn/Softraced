@@ -104,7 +104,7 @@ if (!target12111) {
 // Plain-main tests (no JUnit): ./gradlew selfTest (includes bundled light definitions)
 sourceSets { test { java { srcDir 'src/test/java' } } }
 dependencies { testImplementation 'com.google.code.gson:gson:2.10.1' }
-['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference', 'GpuPassProfilerReference'].each { name ->
+['CoreSelfTest', 'FeatureSelfTest', 'PackSelfTest', 'RestirReference', 'RestirGiReference', 'TemporalFilterReference', 'TemporalMomentReference', 'ProposalSamplingReference', 'ReceiverProposalReference', 'GpuPassProfilerReference', 'GraphicsBackendSupportReference'].each { name ->
     tasks.register("self${name}", JavaExec) {
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.softraced.core.${name}"
