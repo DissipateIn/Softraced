@@ -421,6 +421,21 @@ public final class SrEngine {
             Map.entry("black", new float[]{.08f, .08f, .08f}));
 
     /**
+     * RGB attenuation tint for glass, in linear-light space. Prefer the block state's
+     * actual Minecraft map colour so modded glass and custom dye variants do not
+     * collapse to the vanilla name table. The table is only a fallback for adapters
+     * that cannot provide a map colour.
+     */
+    static float[] glassTransmissionColor(BlockData data, String path) {
+        if (path.equals("tinted_glass")) return new float[]{.15f, .15f, .15f};
+        if (data.mapColor() >= 0) return linRgb(data.mapColor());
+        for (var entry : DYES.entrySet()) {
+            if (path.startsWith(entry.getKey() + "_stained_glass")) return entry.getValue().clone();
+        }
+        return null;
+    }
+
+    /**
      * Light colour (sRGB 0..1, brightest channel = 1) of an emitter that has no light definition: average of its texture face colours
      * (or the map colour), saturation boosted a little so glowing blocks keep their hue; orange when nothing is known.
      */
@@ -484,8 +499,9 @@ public final class SrEngine {
         if (water) { r = .1f; g = .3f; b = .45f; opacity = .55f; }
         else if (kind == VoxelGrid.TRANSLUCENT) {
             opacity = path.equals("glass") || path.equals("glass_pane") ? 0f : .7f;
-            for (var e : DYES.entrySet()) if (path.startsWith(e.getKey() + "_stained_glass")) { r = e.getValue()[0]; g = e.getValue()[1]; b = e.getValue()[2]; }
-            if (path.equals("tinted_glass")) { r = g = b = .15f; opacity = .9f; }
+            float[] glassTint = glassTransmissionColor(d, path);
+            if (glassTint != null) { r = glassTint[0]; g = glassTint[1]; b = glassTint[2]; }
+            if (path.equals("tinted_glass")) opacity = .9f;
         }
 
         // 3D shape: custom .vox model wins, otherwise the block's own outline (stairs, slabs, fences, lanterns...)
