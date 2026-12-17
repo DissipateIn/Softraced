@@ -43,7 +43,7 @@ public final class SrEngine {
     public CapacityDiagnostics capacityDiagnostics() {
         return new CapacityDiagnostics(lastLightCandidates, lastLightsSelected, lastLightPerChunkDropped,
                 lastLightGlobalDropped, lastInvalidLights, lastLightRangeCulled,
-                scene.activeLights(), scene.slots.length, paletteOverflowCount, paletteIds.size(),
+                scene.activeLights(), scene.slots.length, paletteOverflowCount, Math.min(paletteIds.size(), SrLayout.MAX_PALETTE - 1),
                 SrLayout.MAX_PALETTE - 1, grid.shapes.droppedRegistrations(),
                 Math.max(0, grid.shapes.count() - 1), ShapeTable.MAX_SHAPES - 1,
                 grid.droppedBricks(), grid.usedBricks(), SrLayout.MAX_SLOTS);
@@ -109,7 +109,7 @@ public final class SrEngine {
                 pendingSnapshots.size(), SrTaskPool.shared().queuedTaskCount(),
                 scene.activeLights(), scene.slots.length, lastLightCandidates,
                 lastLightPerChunkDropped, lastLightGlobalDropped, lastInvalidLights, lastLightRangeCulled,
-                paletteIds.size(), SrLayout.MAX_PALETTE - 1, paletteOverflowCount,
+                Math.min(paletteIds.size(), SrLayout.MAX_PALETTE - 1), SrLayout.MAX_PALETTE - 1, paletteOverflowCount,
                 Math.max(0, grid.shapes.count() - 1), ShapeTable.MAX_SHAPES - 1, grid.shapes.droppedRegistrations(),
                 grid.usedBricks(), SrLayout.MAX_SLOTS, grid.droppedBricks());
         scanMetricSize = 0;
