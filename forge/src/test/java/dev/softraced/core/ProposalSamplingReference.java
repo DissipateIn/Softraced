@@ -94,6 +94,12 @@ public final class ProposalSamplingReference {
         check(Math.abs(packed.getFloat(holeFlagsOffset + 8) - d.cdf()[1]) < 1e-7
                 && packed.getFloat(holeFlagsOffset + 12) == 0.0f,
                 "scene SSBO preserves CDF across an unused stable slot");
+
+        check(packed.getFloat(44) == 1.0f, "scene SSBO enables Softraced compute by default");
+        scene.enabled = false;
+        java.nio.ByteBuffer paused = GpuPacker.scene(scene);
+        check(paused.getFloat(44) == 0.0f, "scene SSBO disables Softraced compute while a GUI screen is open");
+        scene.enabled = true;
     }
 
     public static void main(String[] args) {
