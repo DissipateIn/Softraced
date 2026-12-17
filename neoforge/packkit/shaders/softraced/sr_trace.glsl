@@ -109,7 +109,13 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
     return h;
 }
 
-// Light transmittance from a to b. Opaque voxel -> 0, translucent voxels tint the light. The voxels holding a and b are ignored.
+// 0 = opaque; 1 = first translucent boundary only; 2 = tint every translucent voxel.
+// Mode 1 is a low-cost approximation: the current grid stores one material entry per block.
+#ifndef SR_TRANSPARENCY_MODE
+    #define SR_TRANSPARENCY_MODE 2
+#endif
+
+// Light transmittance from a to b. The voxels holding a and b are ignored.
 vec3 srTransmittance(vec3 a, vec3 b) {
     vec3 dv = b - a;
     float len = length(dv);
@@ -125,6 +131,7 @@ vec3 srTransmittance(vec3 a, vec3 b) {
     float t = 0.0;
     ivec3 nn = ivec3(0);
     bool wasInside = false;
+    bool translucentSeen = false;
     for (int i = 0; i < SR_MAX_STEPS && t <= len; i++) {
         bool inside = srInWindow(v);
         if (!inside && wasInside) break;
@@ -139,8 +146,18 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                     if (th >= 0.0 && th <= len) return vec3(0.0);
                 }
                 if (k == SR_KIND_TRANSLUCENT) {
-                    SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                    tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                    #if SR_TRANSPARENCY_MODE == 0
+                        return vec3(0.0);
+                    #elif SR_TRANSPARENCY_MODE == 1
+                        if (!translucentSeen) {
+                            SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
+                            tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                            translucentSeen = true;
+                        }
+                    #else
+                        SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
+                        tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                    #endif
                 }
             }
         }
