@@ -1,7 +1,7 @@
 // Softraced ReSTIR DI (reservoir-based direct lighting) - original implementation from the published ReSTIR papers
 // (Bitterli et al. 2020). Mirrors test/RestirReference.java, which verifies the estimator is unbiased.
 //
-// Reservoir layout (rgba32f): x = light slot (-1 = none), y = wSum, z = M (sample count), w = W (unbiased contribution weight)
+// Packkit reservoir layout (rgba32f): x = light slot (-1 = none), y = reserved, z = integer M plus age/64, w = W
 // Target function p^ = luminance of the UNSHADOWED contribution; visibility is applied when shading (and zeroes W after the
 // initial/temporal stage, as in the paper).
 #ifndef SR_RESTIR_INCLUDED
