@@ -218,6 +218,7 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SOFTRACED_ENABLED // Use the Softraced mod's voxel ray tracing for block lights, tinted shadows and global illumination (needs the Softraced mod + Iris, otherwise the normal lighting is used).
 #define SR_LIGHT_SCALE 1.0 // Scales Softraced's ray-traced block light. [0.25 0.5 0.75 1.0 1.5 2.0 3.0 4.0 6.0 8.0 12.0 16.0]
 #define SR_DIRECT_SAMPLES 2 // Shadow rays per pixel for block light. More = less noise, slower. [1 2 3 4]
+#define SR_TRANSPARENCY_MODE 2 // 0 = opaque (fastest), 1 = first translucent boundary, 2 = accumulate all translucent voxels. [0 1 2]
 #define SR_GI_ENABLED // Path-traced one-bounce global illumination.
 #define SR_GI_DISTANCE 64 // Maximum GI ray length in blocks. [16 32 48 64 96 128]
 #define SR_GI_BRIGHTNESS 1.0 // Brightness of Softraced's indirect light. [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.5 2.0 3.0 4.0 5.0]
