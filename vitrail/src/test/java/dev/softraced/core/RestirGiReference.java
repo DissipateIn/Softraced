@@ -94,6 +94,71 @@ public final class RestirGiReference {
         return materialClassesMatch((int) a[3], (int) b[3]) && delta <= 0.08;
     }
 
+
+    private static final class GiCandidate {
+        final double[] contribution;
+        final double target, W, M, J;
+
+        GiCandidate(double[] contribution, double W, double M, double J) {
+            this.contribution = contribution;
+            this.target = luminance(contribution);
+            this.W = W;
+            this.M = M;
+            this.J = J;
+        }
+    }
+
+    private static double luminance(double[] rgb) {
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    }
+
+    private static double giCandidateWeight(GiCandidate candidate, double mCap) {
+        return candidate.target * candidate.W * Math.min(candidate.M, mCap) * candidate.J;
+    }
+
+    private static double[] giSelectedEstimate(GiCandidate selected, double weightSum, double totalM) {
+        double scale = weightSum / (Math.max(totalM, 1.0) * selected.target);
+        return scale(selected.contribution, scale);
+    }
+
+    private static double[] giEnumeratedExpectedEstimate(GiCandidate[] candidates, double mCap) {
+        double weightSum = 0.0, totalM = 0.0;
+        for (GiCandidate candidate : candidates) {
+            weightSum += giCandidateWeight(candidate, mCap);
+            totalM += Math.min(candidate.M, mCap);
+        }
+        double[] expected = new double[3];
+        for (GiCandidate candidate : candidates) {
+            double weight = giCandidateWeight(candidate, mCap);
+            if (weight <= 0.0) continue;
+            double probability = weight / weightSum;
+            double[] selected = giSelectedEstimate(candidate, weightSum, totalM);
+            for (int channel = 0; channel < 3; channel++) expected[channel] += probability * selected[channel];
+        }
+        return expected;
+    }
+
+    private static double[] giReferenceExpectedEstimate(GiCandidate[] candidates, double mCap) {
+        double totalM = 0.0;
+        double[] expected = new double[3];
+        for (GiCandidate candidate : candidates) {
+            double m = Math.min(candidate.M, mCap);
+            totalM += m;
+            double scale = candidate.W * m * candidate.J / Math.max(candidate.target, 1e-12);
+            for (int channel = 0; channel < 3; channel++) {
+                expected[channel] += scale * candidate.contribution[channel];
+            }
+        }
+        for (int channel = 0; channel < 3; channel++) expected[channel] /= Math.max(totalM, 1.0);
+        return expected;
+    }
+
+    private static double closeError(double[] a, double[] b) {
+        double error = 0.0;
+        for (int channel = 0; channel < 3; channel++) error = Math.max(error, Math.abs(a[channel] - b[channel]));
+        return error;
+    }
+
     private static void check(boolean ok, String message) {
         if (!ok) throw new AssertionError(message);
         System.out.println("ok: " + message);
@@ -120,6 +185,41 @@ public final class RestirGiReference {
                 "GI reservoir weights remain unchanged below the M cap");
         check(Math.abs(nextTarget * sourceWeight * sourceM - nextTarget * storedWeight * storedM) < 1e-12,
                 "GI reused candidate weight is invariant under reservoir M compression");
+
+        // Compose fresh, temporal, and spatial reservoirs so target re-evaluation,
+        // source W/M, Jacobian weighting, selection probability, and M-cap all
+        // participate in one deterministic expectation check.
+        double giMCap = 20.0;
+        GiCandidate[] giCandidates = {
+            new GiCandidate(new double[]{1.2, 0.8, 0.4}, 1.0, 1.0, 1.0),
+            new GiCandidate(new double[]{0.3, 1.4, 0.7}, 0.45, 37.0, 1.35),
+            new GiCandidate(new double[]{1.8, 0.2, 0.1}, 0.80, 7.0, 0.65)
+        };
+        double giWeightSum = 0.0, giTotalM = 0.0;
+        for (GiCandidate candidate : giCandidates) {
+            giWeightSum += giCandidateWeight(candidate, giMCap);
+            giTotalM += Math.min(candidate.M, giMCap);
+        }
+        double[] enumeratedGi = giEnumeratedExpectedEstimate(giCandidates, giMCap);
+        double[] referenceGi = giReferenceExpectedEstimate(giCandidates, giMCap);
+        check(closeError(enumeratedGi, referenceGi) < 1e-12,
+                "composed GI reservoir selection reproduces the weighted RGB estimator across fresh, temporal, and spatial candidates");
+        check(giTotalM > giMCap && giWeightSum > 0.0,
+                "composed GI estimator exercises Jacobian-weighted reuse and the reservoir M cap");
+
+        double nextReceiverTarget = 0.73, nextReceiverJacobian = 1.2;
+        double storedGiM = Math.min(giTotalM, giMCap);
+        boolean allSelectedWeightsPreserved = true;
+        for (GiCandidate selected : giCandidates) {
+            double selectedW = giWeightSum / (Math.max(giTotalM, 1.0) * selected.target);
+            double storedSelectedW = selectedW * giTotalM / Math.max(storedGiM, 1.0);
+            double beforeCompression = nextReceiverTarget * selectedW * giTotalM * nextReceiverJacobian;
+            double afterCompression = nextReceiverTarget * storedSelectedW * storedGiM * nextReceiverJacobian;
+            allSelectedWeightsPreserved &= Math.abs(beforeCompression - afterCompression) < 1e-12;
+        }
+        check(allSelectedWeightsPreserved,
+                "composed GI estimator preserves every selected sample's next-frame reuse weight after M-cap storage");
+
 
         double[] hitNormal = normalize(new double[]{0.2, 0.7, -0.5});
         long packed = packMeta(17, hitNormal);
