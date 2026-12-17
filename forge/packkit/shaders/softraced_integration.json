@@ -1,5 +1,4 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "contract": "org.softraced.shader-integration",
   "version": "1.0.0",
   "abi": {
@@ -96,14 +95,44 @@
     "cameraCutInvalidatesPreviousFrame": true
   },
   "dispatch": {
-    "requiredPasses": [
-      "Softraced_trace.comp",
-      "Softraced_restir_a.comp",
-      "Softraced_restir_b.comp",
-      "Softraced_restir_gi.comp",
-      "Softraced_filter.comp",
-      "Softraced_atrous.comp"
+    "entrypointFiles": [
+      {
+        "stage": "voxel_trace",
+        "shader": "Softraced_trace.comp",
+        "wrapper": "deferred4_a.csh",
+        "condition": "SOFTRACED_ENABLED"
+      },
+      {
+        "stage": "direct_temporal_reservoir",
+        "shader": "Softraced_restir_a.comp",
+        "wrapper": "deferred4_b.csh",
+        "condition": "SR_RESTIR"
+      },
+      {
+        "stage": "direct_spatial_shading",
+        "shader": "Softraced_restir_b.comp",
+        "wrapper": "deferred4_c.csh",
+        "condition": "SR_RESTIR"
+      },
+      {
+        "stage": "indirect_reservoir",
+        "shader": "Softraced_restir_gi.comp",
+        "wrapper": "deferred4_d.csh",
+        "condition": "SR_RESTIR_GI && SR_GI_ENABLED"
+      },
+      {
+        "stage": "svgf_reconstruction",
+        "shader": "Softraced_filter.comp",
+        "wrapper": "deferred4_e.csh",
+        "condition": "SR_DENOISE"
+      },
+      {
+        "stage": "svgf_atrous",
+        "shader": "Softraced_atrous.comp",
+        "wrapper": "deferred4_f.csh and deferred4_g.csh",
+        "condition": "SR_SVGF_PASSES"
+      }
     ],
-    "ordering": "trace_then_direct_initial_temporal_then_direct_spatial_shading_then_GI_then_SVGF"
+    "ordering": "world deferred4 compute wrappers are scheduled in suffix order a through g; disabled stages are omitted by the shaderpack's program conditions"
   }
 }
