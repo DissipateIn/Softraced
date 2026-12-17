@@ -63,6 +63,10 @@ public final class RestirGiReference {
                 && dot(historyNormal, currentNormal) >= 0.85;
     }
 
+    private static double temporalReuseM(double historyM, double mCap, double motionPixels) {
+        return Math.min(historyM, mCap) * Math.exp(-0.02 * Math.max(0.0, motionPixels));
+    }
+
     private static double[] normalize(double[] v) {
         return scale(v, 1.0 / Math.sqrt(dot(v, v)));
     }
@@ -278,5 +282,14 @@ public final class RestirGiReference {
         check(!historySurfaceMatches(0.0, 10.0, decodedReceiverNormal, normal, true), "temporal GI history rejects missing history");
         check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, normal, false),
                 "temporal GI history rejects invalid direct-reservoir history");
+        check(Math.abs(temporalReuseM(20.0, 20.0, 0.0) - 20.0) < 1e-12,
+                "GI temporal reuse retains full history at zero reprojection motion");
+        check(Math.abs(temporalReuseM(20.0, 20.0, 50.0) - 20.0 / Math.E) < 1e-12,
+                "GI temporal reuse confidence decays exponentially with reprojection motion");
+        check(temporalReuseM(20.0, 20.0, 100.0) < temporalReuseM(20.0, 20.0, 50.0),
+                "GI temporal reuse confidence decreases monotonically during rapid camera motion");
+        check(Math.abs(temporalReuseM(8.0, 20.0, 0.0) - 8.0) < 1e-12,
+                "GI motion weighting preserves uncapped history M at zero motion");
+
     }
 }

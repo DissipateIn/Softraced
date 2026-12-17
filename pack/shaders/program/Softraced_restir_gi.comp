@@ -100,7 +100,11 @@ void main() {
 			SrGiRes t = loadPrev(pq, even);
 			vec3 hitLocal = t.hit - vec3(srOrigin.xyz);
 			if (t.M > 0.0 && t.W > 0.0) {
-				float m = min(t.M, SR_RESTIR_GI_MCAP);
+				// Reduce stale temporal influence during rapid camera motion. Apply the
+				// same confidence to candidate weight and represented M.
+				float temporalMotionPixels = length((prevUv - (vec2(px) + 0.5) / screenSize) * screenSize);
+				float temporalConfidence = exp(-0.02 * temporalMotionPixels);
+				float m = min(t.M, SR_RESTIR_GI_MCAP) * temporalConfidence;
 				// Reconstruct the previous-frame receiver by undoing the previous model-view
 				// transform. history.a is the stored receiver distance.
 				vec3 prevReceiverView = normalize(prevView) * history.a;
@@ -145,7 +149,11 @@ void main() {
 				|| !srGiHistorySurfaceMatches(sourceHistory.a, sourceExpectedDepth, sourceHistoryNormal, N2)) continue;
 		SrGiRes n = loadPrev(sourcePrevPx, even);
 		if (n.M <= 0.0 || n.W <= 0.0) continue;
-		float m = min(n.M, SR_RESTIR_GI_MCAP);
+		// The source receiver also moved between frames; attenuate its reused
+		// history by its own reprojection distance, not the destination's motion.
+		float sourceMotionPixels = length((sourcePrevUv - (vec2(q) + 0.5) / screenSize) * screenSize);
+		float sourceConfidence = exp(-0.02 * sourceMotionPixels);
+		float m = min(n.M, SR_RESTIR_GI_MCAP) * sourceConfidence;
 		float J = srGiJacobian(n, sourceWorld, worldPos);
 		if (J > 0.0) srGiAccAdd(acc, n, srGiTarget(n, local, N) * n.W * m * J, m);
 	}
