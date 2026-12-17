@@ -26,10 +26,28 @@ public final class SrEngine {
     private volatile boolean asyncSnapshotProcessing;
     private static final int MAX_PENDING_SNAPSHOTS = 16;
     private final Map<String, Integer> paletteIds = new HashMap<>();
+    private long paletteOverflowCount;
+    private int lastLightCandidates, lastLightsSelected, lastLightPerChunkDropped, lastLightGlobalDropped, lastInvalidLights, lastLightRangeCulled;
     private final Map<String, VoxModel> models = new HashMap<>();
     private final Map<Long, SceneState.LightRec> worldLights = new HashMap<>();
     private int scanCursor, tickCounter;
     private int columns() { return (SrLayout.WINDOW_X / 8) * (SrLayout.WINDOW_Z / 8); }
+
+    public record CapacityDiagnostics(
+            int lightCandidates, int lightsSelected, int lightPerChunkDropped, int lightGlobalDropped,
+            int invalidLightCandidates, int lightRangeCulled, int lightSlotsUsed, int lightSlotCapacity,
+            long paletteOverflow, int paletteEntries, int paletteCapacity,
+            long shapeOverflow, int shapesUsed, int shapeCapacity,
+            long droppedBricks, int bricksUsed, int brickCapacity) {}
+
+    public CapacityDiagnostics capacityDiagnostics() {
+        return new CapacityDiagnostics(lastLightCandidates, lastLightsSelected, lastLightPerChunkDropped,
+                lastLightGlobalDropped, lastInvalidLights, lastLightRangeCulled,
+                scene.activeLights(), scene.slots.length, paletteOverflowCount, paletteIds.size(),
+                SrLayout.MAX_PALETTE - 1, grid.shapes.droppedRegistrations(),
+                Math.max(0, grid.shapes.count() - 1), ShapeTable.MAX_SHAPES - 1,
+                grid.droppedBricks(), grid.usedBricks(), SrLayout.MAX_SLOTS);
+    }
 
     /** overflow = shape id placed into the block ABOVE when this block's outline is taller than 1 (fences, walls). */
     private record Info(int id, int kind, SceneState.LightRec lightTemplate, int overflow, int[] spills) {
@@ -83,7 +101,7 @@ public final class SrEngine {
             columnsAvg += columns[n]; visitedAvg += visited[n]; missesAvg += misses[n];
         }
         PERF_LOG.log(System.Logger.Level.INFO,
-                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}, pendingSnapshots={13}, cpuQueueDepth={14}",
+                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}, pendingSnapshots={13}, cpuQueueDepth={14}; capacity lights={15}/{16} candidates={17} dropped(chunk/global/invalid/range)={18}/{19}/{20}/{21}; palette={22}/{23} overflow={24}; shapes={25}/{26} overflow={27}; bricks={28}/{29} dropped={30}",
                 SCAN_METRIC_WINDOW,
                 loop[59] / 1000L, loop[113] / 1000L, loop[118] / 1000L, loopAvg / SCAN_METRIC_WINDOW / 1000L,
                 column[59] / 1000L, column[113] / 1000L, column[118] / 1000L, columnAvg / SCAN_METRIC_WINDOW / 1000L,
@@ -274,8 +292,14 @@ public final class SrEngine {
                 pool = new ArrayList<>();
                 for (var l : worldLights.values()) if (Math.abs(l.x() - p.x()) <= r && Math.abs(l.z() - p.z()) <= r) pool.add(l);
             }
-            var sel = LightSelector.select(pool, config, p.x(), p.eyeY(), p.z());
-            scene.assign(sel);
+            LightSelector.Selection selection = LightSelector.selectDetailed(pool, config, p.x(), p.eyeY(), p.z());
+            lastLightCandidates = worldLights.size();
+            lastLightRangeCulled = Math.max(0, worldLights.size() - selection.candidates());
+            lastLightsSelected = selection.selected().size();
+            lastLightPerChunkDropped = selection.perChunkDropped();
+            lastLightGlobalDropped = selection.globalDropped();
+            lastInvalidLights = selection.invalidCandidates();
+            scene.assign(selection.selected());
         }
         scene.setHandheld(0, handheld(p, p.mainHand(), 0, -1L));
         scene.setHandheld(1, handheld(p, p.offHand(), 1, -2L));
@@ -417,7 +441,17 @@ public final class SrEngine {
     private Info classify(BlockData d) {
         if (d.air()) return new Info(0, VoxelGrid.AIR, null);
         String path = d.key().substring(d.key().indexOf(':') + 1);
-        int id = paletteIds.computeIfAbsent(d.key(), k -> Math.min(paletteIds.size() + 1, SrLayout.MAX_PALETTE - 1));
+        Integer knownPaletteId = paletteIds.get(d.key());
+        int id;
+        if (knownPaletteId != null) id = knownPaletteId;
+        else {
+            id = paletteIds.size() + 1;
+            if (id >= SrLayout.MAX_PALETTE) {
+                id = SrLayout.MAX_PALETTE - 1;
+                paletteOverflowCount++;
+            }
+            paletteIds.put(d.key(), id);
+        }
 
         boolean lava = path.equals("lava");
         boolean water = !lava && d.fluid();
