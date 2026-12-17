@@ -15,7 +15,9 @@ This document defines the boundary between the Softraced client mod and a compat
 - The current ABI is identified by the shared scene magic `0x53520001`. The CPU constant `SrLayout.SCENE_MAGIC` and shader constant `SR_MAGIC` must remain identical.
 - The mod's runtime gate checks that all seven required SSBOs exist and have the exact byte sizes for the selected normal/wide profile. Missing or mismatched buffers disable Softraced uploads and leave the shader pack's ordinary lighting path active.
 - The shader-side `srActive()` additionally checks the scene magic and the active flag in `srEye.w`; a mismatched or inactive scene returns no Softraced contribution.
-- The JSON manifest is the machine-readable contract record and is checked by CI. Runtime compatibility continues to use the existing SSBO-size and scene-magic gates; runtime does not yet parse optional capability declarations from the manifest.
+- The JSON manifest is parsed by each loader's runtime contract reader before uploads begin. Unknown contract IDs, unsupported major versions, missing required capabilities, malformed JSON, and incompatible ABI magic fail closed; the independent seven-buffer size check still applies.
+- A missing manifest is treated as a legacy pack, not as a v1 declaration. Legacy packs may upload only after all existing SSBO-size checks pass; their optional capabilities are reported as unavailable and each documented fallback is logged when the pipeline is first resolved.
+- For v1 manifests, each optional capability has an explicit `enabled` boolean. Missing or false optional declarations do not disable the required voxel-lighting integration; the runtime reports the manifest's fallback text. The shader pack remains responsible for implementing that fallback in its own program conditions.
 
 A future incompatible ABI must use a new magic and major contract version. Do not silently repurpose an existing field.
 
