@@ -27,12 +27,12 @@ def _block_sad(source, target, width, height, x, y, dx, dy, block):
     for oy in range(block):
         sy = y + oy
         ty = sy + dy
-        if sy >= height or ty < 0 or ty >= height:
+        if sy < 0 or sy >= height or ty < 0 or ty >= height:
             return math.inf
         for ox in range(block):
             sx = x + ox
             tx = sx + dx
-            if sx >= width or tx < 0 or tx >= width:
+            if sx < 0 or sx >= width or tx < 0 or tx >= width:
                 return math.inf
             total += abs(source[sy * width + sx] - target[ty * width + tx])
             count += 1
