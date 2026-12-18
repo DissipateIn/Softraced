@@ -57,7 +57,7 @@ bool srSpatialMaterialMatches(vec4 materialA, ivec2 b) {
 		&& max(max(delta.r, delta.g), delta.b) <= 0.08;
 }
 
-vec3 srReconstructGi(ivec2 px, ivec2 size, vec4 receiverRawDir) {
+vec3 srReconstructGi(ivec2 px, vec4 receiverRawDir) {
 #if SR_GI_REDUCED_RESOLUTION
 	if (receiverRawDir.a <= 0.0) return vec3(0.0);
 	if (srGiIsRepresentativePixel(px, screenSize)) return imageLoad(sr_raw_gi_image, px).rgb;
@@ -183,7 +183,7 @@ void main() {
 
 	vec4 rawDir = imageLoad(sr_raw_dir_image, px);
 	vec4 rawGi = imageLoad(sr_raw_gi_image, px);
-	rawGi.rgb = srReconstructGi(px, size, rawDir);
+	rawGi.rgb = srReconstructGi(px, rawDir);
 
 	if (rawDir.a <= 0.0) {                               // inactive (-1) or sky (0): pass the marker through
 		srMaterialStore(px, even, false);
