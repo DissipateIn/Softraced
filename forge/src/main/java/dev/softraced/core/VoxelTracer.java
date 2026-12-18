@@ -203,7 +203,7 @@ public final class VoxelTracer {
             boolean waterEnd = waterVoxel && ay + dy * (segmentEnd - eps) < y + fluidHeight;
             boolean firstWaterState = !waterStateKnown;
             if (firstWaterState) {
-                insideWater = waterVoxel && ay < y + fluidHeight;
+                insideWater = waterVoxel && ay < y + fluidHeight - eps;
                 waterStateKnown = true;
             }
             if (waterStart != insideWater) {
