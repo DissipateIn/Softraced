@@ -46,7 +46,7 @@ float srPartialHit(uint shape, vec3 o, vec3 d, ivec3 v, float tEnter, float tExi
     for (int i = 0; i < 64; i++) {
         if (srShapeBit(shape, c)) return t;
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
-        float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
+        float tieEpsilon = srDdaTieEpsilon(nextT);
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
         t = nextT;
         n = ivec3(0);
@@ -121,6 +121,11 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
 #endif
 
 // Light transmittance from a to b. The voxels holding a and b are ignored.
+float srDdaTieEpsilon(float t) {
+    float a = abs(t);
+    return 4.0 * (uintBitsToFloat(floatBitsToUint(a) + 1u) - a);
+}
+
 struct SrWaterInterfaceHit { bool hit; bool enteringWater; vec3 position; vec3 normal; float t; };
 
 bool srWaterVoxel(ivec3 v) {
@@ -158,7 +163,7 @@ SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
         if (crossed.z) n.z = -float(stp.z);
         t = nextT;
         for (int ax = 0; ax < 3; ax++) {
-            if (crossed[ax]) { tMax[ax] += tDelta[ax]; v[ax] += stp[ax]; }
+            if (crossed[ax]) { v[ax] += stp[ax]; float boundary = stp[ax] > 0 ? float(v[ax] + 1) : float(v[ax]); tMax[ax] = (boundary - o[ax]) / d[ax]; }
         }
         if (!srInWindow(v)) return h;
         uint kind = srKindAt(v);
