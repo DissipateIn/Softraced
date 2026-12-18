@@ -15,6 +15,7 @@ in vec3 tc_minecraftPos[];
 in vec3 tc_viewPos[];
 flat in mat3 tc_tbnMatrix[];
 flat in uint tc_materialIDs[];
+flat in uint tc_temporalReactive[];
 in vec2 tc_lightmap[];
 #if defined PARALLAX || ANISOTROPIC_FILTER > 0
 in vec2 tc_tileCoord[];
@@ -31,6 +32,7 @@ out vec3 minecraftPos;
 out vec3 viewPos;
 flat out mat3 tbnMatrix;
 flat out uint materialIDs;
+flat out uint temporalReactive;
 out vec2 lightmap;
 out float snowCompression;
 out float snowCoverage;
@@ -104,6 +106,7 @@ void main() {
     texcoord = tc_texcoord[0] * bary.x + tc_texcoord[1] * bary.y + tc_texcoord[2] * bary.z;
     lightmap = tc_lightmap[0] * bary.x + tc_lightmap[1] * bary.y + tc_lightmap[2] * bary.z;
     materialIDs = tc_materialIDs[0];
+    temporalReactive = tc_temporalReactive[0];
     tbnMatrix = tc_tbnMatrix[0];
     snowCompression = 0.0;
     snowCoverage = 0.0;
