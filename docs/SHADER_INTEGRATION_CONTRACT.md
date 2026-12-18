@@ -32,6 +32,12 @@ All bindings use `std430` and are read-only in shaders.
 | 4 | Brick index | signed int per 8³ brick; 0 empty, otherwise slot + 1 |
 | 5 | Occupancy | 48 uints per pooled brick: opaque, translucent, partial masks |
 | 6 | Block IDs | 256 uints per pooled brick; two packed u16 IDs per uint |
+
+### Packed block IDs and fluid geometry
+
+Each Block IDs entry remains a 16-bit value. The low 12 bits contain the palette ID for ordinary opaque/translucent voxels, or the shape ID for partial voxels. For water-marked translucent voxels, the upper four bits contain a quantized local fluid height: values 1–15 decode to `height = q / 15`; zero retains the legacy full-cube interpretation. Non-fluid IDs keep the upper nibble clear.
+
+Water is identified by the existing negative palette-opacity sentinel. Its palette RGB stores Beer–Lambert absorption coefficients. All palette lookups mask the low 12 bits, and the CPU reference, packed-buffer mirror, and GLSL readers decode the same upper-nibble height. This uses previously unused ID bits: it does not change bindings, strides, buffer sizes, or the scene ABI magic. Older shader packs that ignore the upper nibble retain their full-cube fluid fallback.
 | 7 | Scene | 3 vec4 header/origin/eye values, followed by 512 light records |
 | 8 | Palette | 2 vec4 values per palette entry: colour/opacity and emission |
 
