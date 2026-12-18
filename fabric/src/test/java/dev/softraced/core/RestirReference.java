@@ -48,8 +48,59 @@ public final class RestirReference {
         return radius >= 0.0 && Math.abs(dx) <= radius && Math.abs(dy) <= radius;
     }
 
+    static int giGridSize(int fullSize, double scale) {
+        return Math.max(1, (int) Math.ceil(fullSize * scale));
+    }
+
+    static int giGridPixel(int fullPixel, int fullSize, double scale) {
+        int gridSize = giGridSize(fullSize, scale);
+        return Math.max(0, Math.min((int) Math.floor((fullPixel + 0.5) * scale), gridSize - 1));
+    }
+
+    static int giFullPixel(int gridPixel, int fullSize, double scale) {
+        int gridSize = giGridSize(fullSize, scale);
+        return Math.max(0, Math.min((int) Math.floor((gridPixel + 0.5) / scale), fullSize - 1));
+    }
+
+    static boolean giIsRepresentativePixel(int x, int y, int width, int height, double scale) {
+        return giFullPixel(giGridPixel(x, width, scale), width, scale) == x
+                && giFullPixel(giGridPixel(y, height, scale), height, scale) == y;
+    }
+
     public static void main(String[] a) {
         int fails = 0;
+        boolean giMappingBounds = true;
+        boolean giRepresentativeRoundTrip = true;
+        boolean giFullResolutionIdentity = true;
+        int[][] giTestSizes = {{1, 1}, {2, 3}, {5, 7}, {1919, 1079}, {1920, 1080}};
+        double[] giScales = {0.5, 0.75, 1.0};
+        for (int[] dimensions : giTestSizes) {
+            int width = dimensions[0], height = dimensions[1];
+            for (double scale : giScales) {
+                int gridWidth = giGridSize(width, scale), gridHeight = giGridSize(height, scale);
+                for (int gy = 0; gy < gridHeight; gy++) for (int gx = 0; gx < gridWidth; gx++) {
+                    int fx = giFullPixel(gx, width, scale), fy = giFullPixel(gy, height, scale);
+                    giMappingBounds &= fx >= 0 && fx < width && fy >= 0 && fy < height;
+                    giRepresentativeRoundTrip &= giGridPixel(fx, width, scale) == gx
+                            && giGridPixel(fy, height, scale) == gy;
+                }
+                for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+                    int gx = giGridPixel(x, width, scale), gy = giGridPixel(y, height, scale);
+                    int fx = giFullPixel(gx, width, scale), fy = giFullPixel(gy, height, scale);
+                    giMappingBounds &= gx >= 0 && gx < gridWidth && gy >= 0 && gy < gridHeight;
+                    giRepresentativeRoundTrip &= giIsRepresentativePixel(fx, fy, width, height, scale);
+                    if (scale == 1.0) giFullResolutionIdentity &= fx == x && fy == y;
+                }
+            }
+        }
+        boolean[] giResolutionChecks = {giMappingBounds, giRepresentativeRoundTrip, giFullResolutionIdentity};
+        String[] giResolutionLabels = {"GI grid mapping remains in bounds for odd, even, and 1-pixel dimensions",
+                "every reduced-grid cell maps to a unique stable full-resolution representative",
+                "full-resolution GI mapping is an exact identity"};
+        for (int i = 0; i < giResolutionChecks.length; i++) {
+            System.out.println((giResolutionChecks[i] ? "ok:   " : "FAIL: ") + "adaptive GI resolution " + giResolutionLabels[i]);
+            if (!giResolutionChecks[i]) fails++;
+        }
         double[] receiver = {0.2, 0.4, 0.6, 12.0};
         boolean[] materialChecks = {
             materialSignaturesMatch(receiver, new double[]{0.2, 0.4, 0.6, 12.0}),
