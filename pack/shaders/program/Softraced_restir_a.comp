@@ -81,7 +81,8 @@ void main() {
 			srResFinish(m, local, N, hs);
 			if (m.y >= 0.0) r = m;
 		}
-	}	srMaterialStore(px, even, hasSurface);
+	}
+	srMaterialStore(px, even, hasSurface);
 	vec4 o = srResStore(r, N);
 	if (even) imageStore(sr_res_image, srPA(px), o); else imageStore(sr_res_image, srPB(px), o);
 }
