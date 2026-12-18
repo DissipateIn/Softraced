@@ -317,9 +317,6 @@ public final class SrEngine {
     }
 
     private SceneState.LightRec handheld(PlayerView p, BlockData held, int hand, long key) {
-    }
-
-    private SceneState.LightRec handheld(PlayerView p, BlockData held, int hand, long key) {
         if (!config.handheld() || held == null) return null;
         var t = templateFor(held);
         if (t == null) return null;
