@@ -411,7 +411,7 @@ public final class CoreSelfTest {
         float expectedObliqueSurface = (float)Math.exp(-waterSigma[0] * surfaceHeight / obliqueCos)
                 * (float)((1.0 - obliqueFEnter) * (1.0 - obliqueFExit));
         VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
-                10.5, exactSurfaceY, 5.5, 11.25, 4.5, 5.5, partialWaterTr);
+                10.5, exactSurfaceY, 5.5, 11.25, exactSurfaceY - 1.0, 5.5, partialWaterTr);
         check(Math.abs(partialWaterTr[0] - expectedObliqueSurface) < 3e-5,
                 "oblique ray starting on the fluid surface uses its actual Fresnel incidence angle");
 
@@ -431,7 +431,7 @@ public final class CoreSelfTest {
                     * (float)(surfaceInterfaceT * surfaceInterfaceT)) < 2e-5,
                 "packed-buffer reference preserves partial-fluid absorption and interface losses");
         surfaceMirror.transmittance(GpuPacker.palette(surfacePalette),
-                10.5f, (float) exactSurfaceY, 5.5f, 11.25f, 4.5f, 5.5f, packedPartialWater);
+                10.5f, (float) exactSurfaceY, 5.5f, 11.25f, (float) exactSurfaceY - 1.0f, 5.5f, packedPartialWater);
         check(Math.abs(packedPartialWater[0] - expectedObliqueSurface) < 3e-5,
                 "packed-buffer mirror preserves oblique exact-surface Fresnel incidence");
 
