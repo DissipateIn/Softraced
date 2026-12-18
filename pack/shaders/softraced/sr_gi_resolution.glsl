@@ -2,7 +2,7 @@
 // Reservoirs and history remain in the existing full-resolution images; only representative
 // receiver pixels run GI ray/reuse work. The filter reconstructs the sparse GI signal at full res.
 #ifndef SR_GI_RENDER_SCALE
-#define SR_GI_RENDER_SCALE 1.0
+#define SR_GI_RENDER_SCALE 100
 #endif
 #if defined SR_RESTIR_GI && defined SR_GI_ENABLED && SR_GI_RENDER_SCALE < 100
 #define SR_GI_EFFECTIVE_SCALE (float(SR_GI_RENDER_SCALE) * 0.01)
