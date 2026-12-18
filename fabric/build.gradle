@@ -133,3 +133,13 @@ tasks.register('benchmarkVoxelUploads', JavaExec) {
     mainClass = 'dev.softraced.core.VoxelUploadBenchmark'
     workingDir = projectDir
 }
+
+
+// Compare compact 8x8 and halo 9x9 client-thread snapshot capture costs.
+tasks.register('benchmarkColumnSnapshots', JavaExec) {
+    group = 'verification'
+    description = 'Compare compact and halo column snapshot capture time and per-cell array payload'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.softraced.core.ColumnSnapshotBenchmark'
+    workingDir = projectDir
+}
