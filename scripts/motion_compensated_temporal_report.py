@@ -49,8 +49,12 @@ def _best_match(source, target, width, height, x, y, block, radius):
                 candidates.append((error, dx * dx + dy * dy, dy, dx))
     if not candidates:
         return best
-    error, _distance, dy, dx = min(candidates)
-    return error, dx, dy
+    candidates.sort()
+    error, _distance, dy, dx = candidates[0]
+    # The gap to the second-best displacement detects repeated/flat textures:
+    # a deterministic tie-break is not evidence that the chosen motion is real.
+    uniqueness = candidates[1][0] - error if len(candidates) > 1 else math.inf
+    return error, dx, dy, uniqueness
 
 
 def _grid(width, height, block):
@@ -60,7 +64,8 @@ def _grid(width, height, block):
 
 
 def estimate_valid_blocks(previous, current, width, height, block, radius,
-                          consistency_tolerance, max_match_error):
+                          consistency_tolerance, max_match_error,
+                          min_match_uniqueness):
     previous_luma = luminance(previous)
     current_luma = luminance(current)
     valid = []
@@ -69,9 +74,10 @@ def estimate_valid_blocks(previous, current, width, height, block, radius,
         "forward_backward": 0,
         "match_error": 0,
         "reverse_match_error": 0,
+        "ambiguous_match": 0,
     }
     for x, y in _grid(width, height, block):
-        error, dx, dy = _best_match(
+        error, dx, dy, uniqueness = _best_match(
             previous_luma, current_luma, width, height, x, y, block, radius
         )
         if not math.isfinite(error):
@@ -80,7 +86,10 @@ def estimate_valid_blocks(previous, current, width, height, block, radius,
         if error > max_match_error:
             rejected["match_error"] += 1
             continue
-        reverse_error, reverse_dx, reverse_dy = _best_match(
+        if uniqueness < min_match_uniqueness:
+            rejected["ambiguous_match"] += 1
+            continue
+        reverse_error, reverse_dx, reverse_dy, reverse_uniqueness = _best_match(
             current_luma, previous_luma, width, height,
             x + dx, y + dy, block, radius
         )
@@ -96,15 +105,19 @@ def estimate_valid_blocks(previous, current, width, height, block, radius,
         if reverse_error > max_match_error:
             rejected["reverse_match_error"] += 1
             continue
+        if reverse_uniqueness < min_match_uniqueness:
+            rejected["ambiguous_match"] += 1
+            continue
         valid.append((x, y, dx, dy, error))
     return valid, rejected
 
 
 def score_transition(previous, current, width, height, block=8, radius=8,
-                     consistency_tolerance=1.5, max_match_error=0.08):
+                     consistency_tolerance=1.5, max_match_error=0.08,
+                     min_match_uniqueness=0.001):
     matches, rejected = estimate_valid_blocks(
         previous, current, width, height, block, radius,
-        consistency_tolerance, max_match_error
+        consistency_tolerance, max_match_error, min_match_uniqueness
     )
     squared = 0.0
     absolute = 0.0
@@ -145,7 +158,8 @@ def sequence_paths(directory: Path):
     return paths
 
 
-def analyze_sequence(directory, background, block, radius, consistency, max_error):
+def analyze_sequence(directory, background, block, radius, consistency, max_error,
+                     min_uniqueness):
     paths = sequence_paths(directory)
     previous_name = None
     previous_pixels = None
@@ -162,7 +176,7 @@ def analyze_sequence(directory, background, block, radius, consistency, max_erro
         if previous_pixels is not None:
             score = score_transition(
                 previous_pixels, pixels, width, height, block, radius,
-                consistency, max_error
+                consistency, max_error, min_uniqueness
             )
             transitions.append({"from": previous_name, "to": path.name, **score})
         previous_name, previous_pixels, previous_size = path.name, pixels, (width, height)
@@ -190,14 +204,17 @@ def main(argv=None):
     parser.add_argument("--consistency-tolerance", type=float, default=1.5)
     parser.add_argument("--max-match-error", type=float, default=0.08,
                         help="maximum mean linear-luminance SAD for accepting a block")
+    parser.add_argument("--min-match-uniqueness", type=float, default=0.001,
+                        help="minimum best-vs-second-best SAD gap; rejects ambiguous repeated/flat texture matches")
     parser.add_argument("--min-coverage", type=float, default=0.25,
                         help="minimum valid pixel coverage per transition (default 0.25)")
     parser.add_argument("--json-out", type=Path)
     args = parser.parse_args(argv)
     if args.block_size < 2 or args.search_radius < 0:
         parser.error("block size must be >=2 and search radius must be non-negative")
-    if args.consistency_tolerance < 0 or args.max_match_error < 0:
-        parser.error("consistency tolerance and max match error must be non-negative")
+    if (args.consistency_tolerance < 0 or args.max_match_error < 0
+            or args.min_match_uniqueness < 0):
+        parser.error("consistency tolerance, max match error, and minimum match uniqueness must be non-negative")
     if not 0 <= args.min_coverage <= 1:
         parser.error("--min-coverage must be between 0 and 1")
     if any(v < 0 or v > 1 for v in args.background):
@@ -205,7 +222,8 @@ def main(argv=None):
     try:
         baseline = analyze_sequence(
             args.baseline, tuple(args.background), args.block_size,
-            args.search_radius, args.consistency_tolerance, args.max_match_error
+            args.search_radius, args.consistency_tolerance, args.max_match_error,
+            args.min_match_uniqueness
         )
         candidate = analyze_sequence(
             args.candidate, tuple(args.background), args.block_size,
@@ -232,12 +250,13 @@ def main(argv=None):
                 "search_radius_pixels": args.search_radius,
                 "forward_backward_consistency_pixels": args.consistency_tolerance,
                 "max_mean_linear_luminance_sad": args.max_match_error,
+                "minimum_best_vs_second_best_sad_gap": args.min_match_uniqueness,
                 "minimum_coverage_for_variant_delta": args.min_coverage,
             },
             "interpretation": (
                 "Lower residual indicates greater frame-to-frame agreement after coarse block translation. "
                 "Forward/backward-inconsistent blocks and high-error blocks in either matching direction are "
-                "rejected. Low coverage means the result is inconclusive; this offline metric cannot distinguish "
+                "rejected, and ambiguous best/second-best matches are rejected. Low coverage means the result is inconclusive; this offline metric cannot distinguish "
                 "all disocclusions, animated content, transparency changes, or complex/deforming motion."
             ),
             "baseline": baseline,
