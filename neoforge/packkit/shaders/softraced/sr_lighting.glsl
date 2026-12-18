@@ -376,7 +376,14 @@ vec3 srGIDir(vec3 N, vec3 Ng) {
 void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo, out vec3 hitNormal) {
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
+	SrWaterInterfaceHit waterHit = srTraceWaterInterface(o, dir, maxDist);
 	SrHit h = srTrace(o, dir, maxDist);
+	if (waterHit.hit && (!h.hit || waterHit.t < h.t)) {
+		hitPos = waterHit.position;
+		hitNormal = waterHit.normal;
+		Lo = srWaterReflectionAlongRay(o, dir, Ng, sky, maxDist, lightScale);
+		return;
+	}
 	if (!h.hit) {
 		hitPos = pos + dir * 1.0e4;
 		Lo = srSkyAt(dir, sky);
