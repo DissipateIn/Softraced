@@ -64,6 +64,20 @@ public final class CoreSelfTest {
                 && Math.abs(frozen.material()[0] - 0.4f) < 1e-6,
                 "column snapshot deep-copies mutable geometry and material metadata");
 
+        BlockData flowingWater = new BlockData("minecraft:water", "minecraft:water[level=4]", 0,
+                false, false, true, 0x3F76E4, null);
+        WorldView flowingWorld = new WorldView() {
+            public int minY() { return 0; }
+            public int maxYExclusive() { return 8; }
+            public Object stateAt(int x, int y, int z) { return y == 5 ? "flowing" : "air"; }
+            public BlockData describe(Object state) { return "flowing".equals(state) ? flowingWater : BlockData.airBlock(); }
+        };
+        ColumnSnapshot flowingSnapshot = ColumnSnapshot.capture(flowingWorld, 0, 0, 0, 8,
+                new java.util.IdentityHashMap<>(), 8L);
+        check(Math.abs(flowingWorld.fluidHeightAt(0, 5, 0) - 4f / 9f) < 1e-6
+                && Math.abs(flowingSnapshot.fluidHeightAt(0, 5, 0) - 4f / 9f) < 1e-6,
+                "flowing-fluid height is state-derived and preserved by immutable snapshots");
+
         LightDefinitions rgbDefs = LightDefinitions.parse(new java.io.StringReader(
                 "{\"format\":\"softraced\",\"lights\":{\"test:emitter\":{\"color\":\"#20a0ff\",\"intensity\":120,\"radius\":8,\"traced\":true}}}"));
         LightDefinitions.Light rgb = rgbDefs.lookup("test:emitter", null);
