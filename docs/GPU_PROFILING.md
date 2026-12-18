@@ -429,9 +429,7 @@ Keep the Minecraft build, loader, Softraced and shader-pack builds, graphics API
 Run the dedicated validation mode:
 
 ```bash
-python scripts/gpu_capture_report.py gi-resolution-capture.csv \\
-  --compare-gi-scales --min-frames 1200 \\
-  --json-out gi-resolution-report.json
+python scripts/gpu_capture_report.py gi-resolution-capture.csv --compare-gi-scales --min-frames 1200 --json-out gi-resolution-report.json
 ```
 
 The mode requires exactly one 100%, 75%, and 50% variant, selects 100% as the baseline regardless of variant names, permits only `gi_render_scale` to differ, and enforces identical frame-index sets and all other metadata. It reports paired full-frame and ReSTIR GI timing deltas. Pair these captures with identical screenshot sequences and image-quality/temporal-stability reports; a faster GI pass is not acceptable if it introduces disocclusion leaks, thin-geometry loss, unstable moving surfaces, or unacceptable reconstruction error. Keep 100% as the default until both performance and image-quality evidence pass on each target renderer.
