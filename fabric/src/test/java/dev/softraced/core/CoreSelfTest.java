@@ -103,6 +103,21 @@ public final class CoreSelfTest {
                 && Math.abs(flowingSnapshot.fluidHeightAt(0, 5, 0) - 4f / 9f) < 1e-6,
                 "flowing-fluid height is state-derived and preserved by immutable snapshots");
 
+        WorldView nativeHeightWorld = new WorldView() {
+            public int minY() { return 0; }
+            public int maxYExclusive() { return 8; }
+            public Object stateAt(int x, int y, int z) { return y == 5 ? "flowing" : "air"; }
+            public BlockData describe(Object state) { return "flowing".equals(state) ? flowingWater : BlockData.airBlock(); }
+            @Override public float fluidHeight(Object state, BlockData data, int x, int y, int z) {
+                return data != null && data.fluid() ? 0.25f : 0f;
+            }
+        };
+        ColumnSnapshot nativeHeightSnapshot = ColumnSnapshot.capture(nativeHeightWorld, 0, 0, 0, 8,
+                new java.util.IdentityHashMap<>(), 10L);
+        check(Math.abs(nativeHeightWorld.fluidHeightAt(0, 5, 0) - 0.25f) < 1e-6
+                && Math.abs(nativeHeightSnapshot.fluidHeightAt(0, 5, 0) - 0.25f) < 1e-6,
+                "native fluid-height override is used by snapshot capture");
+
         LightDefinitions rgbDefs = LightDefinitions.parse(new java.io.StringReader(
                 "{\"format\":\"softraced\",\"lights\":{\"test:emitter\":{\"color\":\"#20a0ff\",\"intensity\":120,\"radius\":8,\"traced\":true}}}"));
         LightDefinitions.Light rgb = rgbDefs.lookup("test:emitter", null);
