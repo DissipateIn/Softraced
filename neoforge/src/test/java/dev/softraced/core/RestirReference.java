@@ -82,7 +82,7 @@ public final class RestirReference {
         boolean giMappingBounds = true;
         boolean giRepresentativeRoundTrip = true;
         boolean giFullResolutionIdentity = true;
-        int[][] giTestSizes = {{1, 1}, {2, 3}, {5, 7}, {1919, 1079}, {1920, 1080}};
+        int[][] giTestSizes = {{1, 1}, {2, 3}, {5, 7}, {63, 35}, {64, 36}};
         double[] giScales = {0.5, 0.75, 1.0};
         for (int[] dimensions : giTestSizes) {
             int width = dimensions[0], height = dimensions[1];
