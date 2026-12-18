@@ -10,9 +10,9 @@ public final class FluidSurface {
 
     public static long corners(VoxelGrid grid, int x, int y, int z, int fluidId) {
         double h00 = corner(grid, x, y, z, fluidId, 0, 0);
-        double h10 = corner(grid, palette, x, y, z, fluidId, 1, 0);
-        double h01 = corner(grid, palette, x, y, z, fluidId, 0, 1);
-        double h11 = corner(grid, palette, x, y, z, fluidId, 1, 1);
+        double h10 = corner(grid, x, y, z, fluidId, 1, 0);
+        double h01 = corner(grid, x, y, z, fluidId, 0, 1);
+        double h11 = corner(grid, x, y, z, fluidId, 1, 1);
         return quantize(h00) | (quantize(h10) << 16) | (quantize(h01) << 32) | (quantize(h11) << 48);
     }
 
