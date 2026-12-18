@@ -387,18 +387,29 @@ vec3 srTransmittance(vec3 a, vec3 b) {
             }
         }
         float segmentEnd = min(len, nextT);
-        float fluidHeight = waterVoxel ? srFluidHeight(v) : 0.0;
-        float surfaceT = abs(d.y) > 1e-8 ? (float(v.y) + fluidHeight - a.y) / d.y : 1e30;
-        bool waterStart = waterVoxel && a.y + d.y * (t + 1e-5) < float(v.y) + fluidHeight;
-        bool waterEnd = waterVoxel && a.y + d.y * (segmentEnd - 1e-5) < float(v.y) + fluidHeight;
+        float surfaceT = segmentEnd;
+        bool hasFluidSurface = waterVoxel
+                && srFluidSurfaceIntersection(v, a, d, t, segmentEnd, surfaceT);
+        vec3 startPosition = a + d * (t + 1e-5);
+        vec3 endPosition = a + d * (segmentEnd - 1e-5);
+        bool waterStart = waterVoxel && srWaterAt(v, startPosition);
+        bool waterEnd = waterVoxel && srWaterAt(v, endPosition);
         bool firstWaterState = !waterStateKnown;
         if (firstWaterState) {
-            insideWater = waterVoxel && a.y < float(v.y) + fluidHeight - 1e-5;
+            insideWater = waterVoxel && srWaterAt(v, a + d * t);
             waterStateKnown = true;
         }
+        vec3 fluidInterfaceNormal = vec3(0.0, 1.0, 0.0);
+        float fluidInterfaceCosine = entryCosTheta;
+        if (hasFluidSurface) {
+            vec3 surfacePosition = a + d * surfaceT;
+            fluidInterfaceNormal = srFluidSurfaceNormal(v, surfacePosition);
+            if (dot(d, fluidInterfaceNormal) > 0.0) fluidInterfaceNormal = -fluidInterfaceNormal;
+            fluidInterfaceCosine = abs(dot(d, fluidInterfaceNormal));
+        }
         if (waterStart != insideWater) {
-            float interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
-                    ? abs(d.y) : entryCosTheta;
+            float interfaceCosTheta = firstWaterState && hasFluidSurface
+                    ? fluidInterfaceCosine : entryCosTheta;
             tint *= srWaterInterfaceTransmission(interfaceCosTheta, !insideWater);
             insideWater = waterStart;
         }
@@ -408,14 +419,14 @@ vec3 srTransmittance(vec3 a, vec3 b) {
             #else
                 float segmentStart = t;
                 float absorptionEnd = segmentEnd;
-                if (!waterStart && waterEnd) segmentStart = max(segmentStart, surfaceT);
-                if (waterStart && !waterEnd) absorptionEnd = min(absorptionEnd, surfaceT);
+                if (!waterStart && waterEnd && hasFluidSurface) segmentStart = max(segmentStart, surfaceT);
+                if (waterStart && !waterEnd && hasFluidSurface) absorptionEnd = min(absorptionEnd, surfaceT);
                 float segmentLength = max(0.0, absorptionEnd - segmentStart);
                 tint *= exp(-max(waterPalette.colorOpacity.rgb, vec3(0.0)) * segmentLength);
             #endif
         }
         if (waterStart != waterEnd) {
-            tint *= srWaterInterfaceTransmission(abs(d.y), !waterStart);
+            tint *= srWaterInterfaceTransmission(hasFluidSurface ? fluidInterfaceCosine : entryCosTheta, !waterStart);
             insideWater = waterEnd;
         }
         float crossingCount = float(crossed.x) + float(crossed.y) + float(crossed.z);
