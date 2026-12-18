@@ -61,3 +61,14 @@ tasks.register('selfTest') { dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest'
 
 // The tests are plain main() programs run by 'selfTest' above, not JUnit tests, so Gradle's own 'test' task has nothing to run.
 tasks.named('test') { enabled = false }
+
+
+// Repeatable CPU-side benchmark comparing full SSBO repacks/copies with dirty-range updates.
+// Copy timings are a direct-buffer simulation, not graphics-driver or GPU timings.
+tasks.register('benchmarkVoxelUploads', JavaExec) {
+    group = 'verification'
+    description = 'Compare full and partial voxel SSBO packing and host-side upload copies'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.softraced.core.VoxelUploadBenchmark'
+    workingDir = projectDir
+}
