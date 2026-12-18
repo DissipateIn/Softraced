@@ -139,7 +139,7 @@ public final class CoreSelfTest {
         int[] collisionB = new int[ShapeTable.MASK_UINTS];
         collisionA[1] = 31;
         collisionB[0] = 1;
-        check(Arrays.hashCode(collisionA) == Arrays.hashCode(collisionB),
+        check(java.util.Arrays.hashCode(collisionA) == java.util.Arrays.hashCode(collisionB),
                 "shape-key regression fixtures have a deliberate hash collision");
         int collisionAId = collisionShapes.register(7, collisionA);
         int collisionBId = collisionShapes.register(7, collisionB);
