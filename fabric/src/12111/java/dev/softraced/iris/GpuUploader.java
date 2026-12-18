@@ -6,9 +6,28 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class GpuUploader {
+    private static final QueueTiming QUEUE_TIMING = new QueueTiming();
+
+    /** Measures publication-to-upload queue delay, not GPU execution time. */
+    private static final class QueueTiming {
+        private static final int WINDOW = 120;
+        private final long[] samples = new long[WINDOW];
+        private int size;
+        synchronized void record(long nanos) {
+            samples[size++] = Math.max(0L, nanos);
+            if (size < WINDOW) return;
+            long[] sorted = java.util.Arrays.copyOf(samples, size);
+            java.util.Arrays.sort(sorted);
+            long sum = 0L;
+            for (long sample : sorted) sum += sample;
+            SoftracedClient.LOG.info("Worker publish-to-render upload queue delay over {} uploads: p50={} us, p95={} us, p99={} us, avg={} us", WINDOW, sorted[59] / 1000L, sorted[113] / 1000L, sorted[118] / 1000L, sum / WINDOW / 1000L);
+            size = 0;
+        }
+    }
+
     public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9];
         final java.util.List<GpuPacker.BufferUpdate> updates = new java.util.ArrayList<>();
-        int epoch; }
+        int epoch; long publishedNanos; }
 
     private static final TimingWindow PACK_TIMING = new TimingWindow("CPU buffer packing");
     private static final TimingWindow UPLOAD_TIMING = new TimingWindow("GPU buffer upload submission");
@@ -159,7 +178,8 @@ if (palette.paletteVersion() != uploadedVersions[5]) { packed.data[SrLayout.BUF_
         if (packed == null || packed.epoch != epoch) return;
         pending.updateAndGet(old -> {
             if (packed.epoch != epoch) return old;
-            if (old == null || old.epoch != packed.epoch) return packed;
+            if (old == null || old.epoch != packed.epoch) { packed.publishedNanos = System.nanoTime(); return packed; }
+            packed.publishedNanos = old.publishedNanos == 0L ? System.nanoTime() : old.publishedNanos;
             for (int i = 0; i < packed.data.length; i++)
                 if (packed.data[i] == null) packed.data[i] = old.data[i];
             java.util.List<GpuPacker.BufferUpdate> merged = new java.util.ArrayList<>();
@@ -178,6 +198,7 @@ if (palette.paletteVersion() != uploadedVersions[5]) { packed.data[SrLayout.BUF_
     }
 
     private void upload(Packed packed) {
+        if (packed.publishedNanos != 0L) QUEUE_TIMING.record(System.nanoTime() - packed.publishedNanos);
         if (packed == null) return;
         long startedNanos = System.nanoTime();
         long bytes = 0L;
