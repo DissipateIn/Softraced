@@ -10,6 +10,7 @@ The project is an independent implementation. It is not affiliated with, or deri
 
 - 256 x 128 x 256 and optional 512 x 128 x 512 voxel windows
 - Opaque, translucent, and partial-block voxel representations
+- Tie-preserving empty-brick DDA skipping for sparse transmittance and shadow rays
 - Collision-outline voxelization for non-cube blocks
 - Sparse crossed-plane voxelization for common non-collidable grasses and flowers
 - State-aware sparse cutout masks for vines and tall aquatic plants

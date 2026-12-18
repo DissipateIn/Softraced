@@ -263,6 +263,30 @@ public final class CoreSelfTest {
         check(tr[0] == 0f && packedTr[0] == 0f && packedTr[1] == 0f && packedTr[2] == 0f,
                 "packed transmittance blocks on opaque voxel");
 
+        // Long empty-brick corridors should preserve the CPU reference while reducing GPU DDA work.
+        VoxelGrid sparseGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        sparseGrid.setKind(40, 5, 5, 5, VoxelGrid.TRANSLUCENT);
+        sparseGrid.setKind(180, 5, 5, 5, VoxelGrid.TRANSLUCENT);
+        PackedTracerMirror sparseMirror = new PackedTracerMirror(sparseGrid);
+        VoxelTracer.transmittance(sparseGrid, pal.colorOpacity, 1.5, 5.5, 5.5, 220.5, 5.5, 5.5, tr);
+        sparseMirror.transmittance(packedPalette, 1.5f, 5.5f, 5.5f, 220.5f, 5.5f, 5.5f, packedTr);
+        check(Math.abs(tr[1] - 0.04f) < 1e-5
+                && Math.abs(tr[1] - packedTr[1]) < 1e-5
+                && Math.abs(tr[2] - packedTr[2]) < 1e-5,
+                "empty-brick skipping preserves two translucent crossings across a sparse corridor");
+        VoxelGrid sparseDiagonal = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        sparseDiagonal.setKind(40, 39, 5, 5, VoxelGrid.TRANSLUCENT);
+        sparseDiagonal.setKind(39, 40, 5, 5, VoxelGrid.TRANSLUCENT);
+        sparseDiagonal.setKind(80, 80, 5, 5, VoxelGrid.TRANSLUCENT);
+        PackedTracerMirror sparseDiagonalMirror = new PackedTracerMirror(sparseDiagonal);
+        VoxelTracer.transmittance(sparseDiagonal, pal.colorOpacity,
+                1.5, 1.5, 5.5, 100.5, 100.5, 5.5, tr);
+        sparseDiagonalMirror.transmittance(packedPalette,
+                1.5f, 1.5f, 5.5f, 100.5f, 100.5f, 5.5f, packedTr);
+        check(Math.abs(tr[1] - 0.2f) < 1e-5
+                && Math.abs(tr[1] - packedTr[1]) < 1e-5,
+                "empty-brick DDA skipping preserves simultaneous diagonal crossings");
+
         // Axis-aligned Y/Z rays and a corner-crossing diagonal exercise all DDA axes.
         VoxelGrid axisGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
         axisGrid.setKind(5, 10, 5, 5, VoxelGrid.TRANSLUCENT);
