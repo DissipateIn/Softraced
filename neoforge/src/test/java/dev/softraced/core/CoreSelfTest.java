@@ -400,6 +400,12 @@ public final class CoreSelfTest {
                 * (float)(surfaceInterfaceT * surfaceInterfaceT);
         check(Math.abs(partialWaterTr[0] - expectedPartialWater) < 2e-5,
                 "vertical transmission integrates only actual fluid height and both interfaces");
+        double exactSurfaceY = 5.0 + surfaceHeight;
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                10.5, exactSurfaceY, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
+        check(Math.abs(partialWaterTr[0] - expectedPartialWater) < 2e-5,
+                "ray starting exactly on the fluid surface still applies entry Fresnel loss");
+
         VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
                 5.5, 5.75, 5.5, 15.5, 5.75, 5.5, partialWaterTr);
         check(Math.abs(partialWaterTr[0] - 1f) < 1e-5
