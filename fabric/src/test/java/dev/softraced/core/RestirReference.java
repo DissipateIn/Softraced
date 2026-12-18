@@ -59,7 +59,7 @@ public final class RestirReference {
     }
 
     static int giGridSize(int fullSize, double scale) {
-        return Math.max(1, (int) Math.ceil(fullSize * scale));
+        return Math.max(1, (int) Math.floor(Math.max(0, fullSize - 1) * scale) + 1);
     }
 
     static int giGridPixel(int fullPixel, int fullSize, double scale) {
