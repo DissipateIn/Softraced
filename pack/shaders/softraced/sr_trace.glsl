@@ -121,13 +121,72 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
 #endif
 
 // Light transmittance from a to b. The voxels holding a and b are ignored.
-float srWaterInterfaceTransmission(float cosTheta) {
+struct SrWaterInterfaceHit { bool hit; vec3 position; vec3 normal; float t; };
+
+bool srWaterVoxel(ivec3 v) {
+    if (!srInWindow(v)) return false;
+    int slot = srSlotOf(v);
+    if (slot < 0 || srKind(v, slot) != SR_KIND_TRANSLUCENT) return false;
+    return srPalette[srBlockId(v) & 0xFFFu].colorOpacity.a < 0.0;
+}
+
+// Finds the first air/water voxel boundary. Solid and non-water translucent
+// materials terminate the search; their interfaces are not treated as water.
+SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
+    SrWaterInterfaceHit h;
+    h.hit = false; h.position = vec3(0.0); h.normal = vec3(0.0); h.t = maxT;
+    vec3 d = normalize(dir);
+    d = mix(d, vec3(1e-7), lessThan(abs(d), vec3(1e-7)));
+    ivec3 v = ivec3(floor(o));
+    if (!srInWindow(v)) return h;
+    uint startKind = srKindAt(v);
+    if (startKind == SR_KIND_OPAQUE || startKind == SR_KIND_PARTIAL
+            || (startKind == SR_KIND_TRANSLUCENT && !srWaterVoxel(v))) return h;
+    bool wasWater = srWaterVoxel(v);
+    ivec3 stp = ivec3(sign(d));
+    vec3 tDelta = abs(1.0 / d);
+    vec3 tMax = mix(o - vec3(v), vec3(v) + 1.0 - o, greaterThan(d, vec3(0.0))) * tDelta;
+    float t = 0.0;
+    for (int i = 0; i < SR_MAX_STEPS && t < maxT; i++) {
+        float nextT = min(min(tMax.x, tMax.y), tMax.z);
+        if (nextT > maxT) return h;
+        float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
+        bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
+        vec3 n = vec3(0.0);
+        if (crossed.x) n.x = -float(stp.x);
+        if (crossed.y) n.y = -float(stp.y);
+        if (crossed.z) n.z = -float(stp.z);
+        t = nextT;
+        for (int ax = 0; ax < 3; ax++) {
+            if (crossed[ax]) { tMax[ax] += tDelta[ax]; v[ax] += stp[ax]; }
+        }
+        if (!srInWindow(v)) return h;
+        uint kind = srKindAt(v);
+        if (kind == SR_KIND_OPAQUE || kind == SR_KIND_PARTIAL
+                || (kind == SR_KIND_TRANSLUCENT && !srWaterVoxel(v))) return h;
+        bool isWater = srWaterVoxel(v);
+        if (isWater != wasWater) {
+            h.hit = true;
+            h.t = t;
+            h.position = o + d * t;
+            h.normal = normalize(n); // oriented toward the incident medium
+            return h;
+        }
+        wasWater = isWater;
+    }
+    return h;
+}
+
+float srWaterInterfaceReflectance(float cosTheta) {
     float c = clamp(cosTheta, 0.0, 1.0);
     float f0 = (1.333 - 1.0) / (1.333 + 1.0);
     f0 *= f0;
     float m = 1.0 - c;
-    float reflectance = f0 + (1.0 - f0) * m * m * m * m * m;
-    return 1.0 - reflectance;
+    return f0 + (1.0 - f0) * m * m * m * m * m;
+}
+
+float srWaterInterfaceTransmission(float cosTheta) {
+    return 1.0 - srWaterInterfaceReflectance(cosTheta);
 }
 
 vec3 srTransmittance(vec3 a, vec3 b) {
