@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_capture_report import CaptureError, analyze, load_capture, summarize
+from gpu_capture_report import CaptureError, analyze, analyze_gi_scales, load_capture, summarize
 
 
 FIELDS = [
@@ -124,6 +124,33 @@ class CaptureReportTests(unittest.TestCase):
         path = self.write_csv([row("A", 1, "nan"), row("B", 1, 9)])
         with self.assertRaisesRegex(CaptureError, "finite and non-negative"):
             load_capture(path)
+
+    def test_gi_scale_comparison_requires_three_scales_and_uses_full_baseline(self):
+        path = self.write_csv([
+            row("half", 1, 7, "50"), row("full", 1, 10, "100"),
+            row("three_quarter", 1, 8, "75"),
+            row("half", 2, 8, "50"), row("full", 2, 12, "100"),
+            row("three_quarter", 2, 9, "75"),
+        ])
+        groups, metadata = load_capture(path)
+        result = analyze_gi_scales(groups, metadata)
+        self.assertEqual(list(result)[0], "full")
+        self.assertEqual(result["three_quarter"]["paired_vs_baseline"]["gpu_frame_us"]["percent_delta"]["mean"], -20.0)
+
+    def test_gi_scale_comparison_rejects_missing_scale(self):
+        path = self.write_csv([row("full", 1, 10, "100"), row("half", 1, 8, "50")])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "requires exactly one variant"):
+            analyze_gi_scales(groups, metadata)
+
+    def test_gi_scale_comparison_rejects_duplicate_scale(self):
+        path = self.write_csv([
+            row("full", 1, 10, "100"), row("full2", 1, 9, "100"),
+            row("three_quarter", 1, 8, "75"), row("half", 1, 7, "50"),
+        ])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "multiple variants use"):
+            analyze_gi_scales(groups, metadata)
 
 
 if __name__ == "__main__":
