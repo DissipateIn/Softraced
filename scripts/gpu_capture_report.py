@@ -143,6 +143,44 @@ def analyze(groups, metadata, allow_mismatch=()):
             "Use --allow-mismatch only for intentionally varied dimensions. " + details
         )
 
+    frame_sets = {variant: {row["frame_index"] for row in groups[variant]} for variant in variants}
+    baseline_frames = frame_sets[baseline]
+    for variant in variants[1:]:
+        if frame_sets[variant] != baseline_frames:
+            missing = sorted(baseline_frames - frame_sets[variant])
+            extra = sorted(frame_sets[variant] - baseline_frames)
+            raise CaptureError(
+                f"variant {variant!r} does not contain the baseline frame-index set; "
+                f"missing={missing[:10]}, extra={extra[:10]}"
+            )
+
+    baseline_rows = {row["frame_index"]: row for row in groups[baseline]}
+    paired = {}
+    for variant in variants:
+        if variant == baseline:
+            paired[variant] = {}
+            continue
+        candidate_rows = {row["frame_index"]: row for row in groups[variant]}
+        paired_metrics = {}
+        for metric in METRIC_COLUMNS:
+            deltas = []
+            percent_deltas = []
+            for frame_index in sorted(baseline_frames):
+                base_value = baseline_rows[frame_index][metric]
+                candidate_value = candidate_rows[frame_index][metric]
+                if base_value is None or candidate_value is None:
+                    continue
+                delta = candidate_value - base_value
+                deltas.append(delta)
+                if base_value > 0:
+                    percent_deltas.append(100.0 * delta / base_value)
+            if deltas:
+                paired_metrics[metric] = {
+                    "delta_us": summarize(deltas),
+                    "percent_delta": summarize(percent_deltas),
+                }
+        paired[variant] = paired_metrics
+
     results = {}
     for variant in variants:
         rows = groups[variant]
@@ -156,9 +194,14 @@ def analyze(groups, metadata, allow_mismatch=()):
             "frame_index_min": min(row["frame_index"] for row in rows),
             "frame_index_max": max(row["frame_index"] for row in rows),
             "metrics": metrics,
+            "paired_vs_baseline": paired[variant],
             "metadata": metadata[variant],
         }
     return results
+
+
+def variants_baseline(results):
+    return next(iter(results))
 
 
 def render_text(results, min_frames):
@@ -181,6 +224,12 @@ def render_text(results, min_frames):
                 f"  WARNING: {variant} has {result['frames']} frames; "
                 f"protocol target is at least {min_frames}."
             )
+        if result["paired_vs_baseline"]:
+            for metric in ("gpu_frame_us", "cpu_frame_us"):
+                paired_stats = result["paired_vs_baseline"].get(metric)
+                if paired_stats and paired_stats["percent_delta"]:
+                    delta = paired_stats["percent_delta"]["mean"]
+                    lines.append(f"  paired {metric} mean delta: {delta:+.2f}% vs {variants_baseline(results)}")
         for metric, stats in result["metrics"].items():
             if metric in ("gpu_frame_us", "cpu_frame_us"):
                 continue

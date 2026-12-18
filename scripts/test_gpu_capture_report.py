@@ -54,6 +54,18 @@ class CaptureReportTests(unittest.TestCase):
         result = analyze(groups, metadata)
         self.assertEqual(result["A"]["metrics"]["gpu_frame_us"]["p95"], 20.0)
         self.assertEqual(result["B"]["metrics"]["restir_gi_us"]["samples"], 2)
+        paired = result["B"]["paired_vs_baseline"]["gpu_frame_us"]
+        self.assertEqual(paired["delta_us"]["mean"], -3.0)
+        self.assertEqual(paired["percent_delta"]["mean"], -20.0)
+
+    def test_frame_index_set_mismatch_is_rejected(self):
+        path = self.write_csv([
+            row("A", 1, 10), row("A", 2, 20),
+            row("B", 1, 8), row("B", 3, 16),
+        ])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "frame-index set"):
+            analyze(groups, metadata)
 
     def test_metadata_mismatch_is_rejected_by_default(self):
         path = self.write_csv([
