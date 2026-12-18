@@ -17,6 +17,25 @@ import java.util.Arrays;
  */
 public final class GpuUploader {
     private static final QueueTiming QUEUE_TIMING = new QueueTiming();
+    private static final PipelineTiming PIPELINE_TIMING = new PipelineTiming();
+
+    /** End-to-end CPU latency from the oldest captured snapshot in a completed batch to render-thread upload submission. */
+    private static final class PipelineTiming {
+        private static final int WINDOW = 120;
+        private final long[] samples = new long[WINDOW];
+        private int size;
+        synchronized void record(long nanos) {
+            samples[size++] = Math.max(0L, nanos);
+            if (size < WINDOW) return;
+            long[] sorted = java.util.Arrays.copyOf(samples, size);
+            java.util.Arrays.sort(sorted);
+            long sum = 0L;
+            for (long sample : sorted) sum += sample;
+            LOG.info("Snapshot capture-to-render-upload latency over {} uploads: p50={} ms, p95={} ms, p99={} ms, avg={} ms", WINDOW, sorted[59] / 1_000_000L, sorted[113] / 1_000_000L, sorted[118] / 1_000_000L, sum / WINDOW / 1_000_000L);
+            size = 0;
+        }
+    }
+
 
     /** Measures publication-to-upload queue delay, not GPU execution time. */
     private static final class QueueTiming {
@@ -40,7 +59,7 @@ public final class GpuUploader {
     /** Packed buffers by SSBO index; null entries are unchanged. */
     public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9];
         final java.util.List<GpuPacker.BufferUpdate> updates = new java.util.ArrayList<>();
-        int epoch; long publishedNanos; }
+        int epoch; long publishedNanos; long snapshotStartedNanos; }
 
     private static final TimingWindow PACK_TIMING = new TimingWindow("CPU buffer packing");
     private static final TimingWindow UPLOAD_TIMING = new TimingWindow("GPU buffer upload submission");
@@ -193,7 +212,10 @@ if (palette.paletteVersion() != uploadedVersions[5]) {
                 packedBuffers++;
                 packedBytes += update.data().remaining();
             }
-            if (p != null) p.epoch = packingEpoch;
+            if (p != null) {
+                p.epoch = packingEpoch;
+                p.snapshotStartedNanos = engine.consumeProcessedSnapshotBatchStartedNanos();
+            }
             return p;
         } catch (Throwable t) {
             disableOnce("packing failed: " + t);
@@ -210,6 +232,7 @@ if (palette.paletteVersion() != uploadedVersions[5]) {
             if (p.epoch != epoch) return old;
             if (old == null || old.epoch != p.epoch) { p.publishedNanos = System.nanoTime(); return p; }
             p.publishedNanos = old.publishedNanos == 0L ? System.nanoTime() : old.publishedNanos;
+            if (old.snapshotStartedNanos != 0L) p.snapshotStartedNanos = p.snapshotStartedNanos == 0L ? old.snapshotStartedNanos : Math.min(p.snapshotStartedNanos, old.snapshotStartedNanos);
             for (int i = 0; i < p.data.length; i++)
                 if (p.data[i] == null) p.data[i] = old.data[i];
             java.util.List<GpuPacker.BufferUpdate> merged = new java.util.ArrayList<>();
@@ -229,6 +252,7 @@ if (palette.paletteVersion() != uploadedVersions[5]) {
     }
 
     private void upload(Packed p) {
+        if (p.snapshotStartedNanos != 0L) PIPELINE_TIMING.record(System.nanoTime() - p.snapshotStartedNanos);
         if (p.publishedNanos != 0L) QUEUE_TIMING.record(System.nanoTime() - p.publishedNanos);
         long startedNanos = System.nanoTime();
         long bytes = 0L;
