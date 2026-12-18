@@ -201,7 +201,7 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - [ ] Include camera movement and menu transitions in regression captures to
   detect the previously reported frame-time spikes; distinguish GPU pass time
   from CPU voxel scanning and upload time.
-- [x] Add machine-readable GPU-capture and paired screenshot comparison tools with CI regression tests; collect actual target-device captures before interpreting the metrics.\n- [ ] Record GPU vendor/model, driver, API/backend, shader-pack version, loader,
+- [x] Add machine-readable GPU-capture and paired screenshot comparison tools with CI regression tests; collect actual target-device captures before interpreting the metrics.\n- [x] Add an explicitly static-camera temporal image-change analyzer with paired sequence validation and CI tests; moving-camera flicker analysis remains unsupported.\n- [ ] Record GPU vendor/model, driver, API/backend, shader-pack version, loader,
   and Minecraft version with every benchmark.
 - Memory-budget-aware history buffers.
 - Separate low-, medium-, and high-performance quality presets.
