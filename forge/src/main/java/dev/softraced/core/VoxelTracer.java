@@ -201,12 +201,15 @@ public final class VoxelTracer {
             double eps = 1e-8;
             boolean waterStart = waterVoxel && ay + dy * (t + eps) < y + fluidHeight;
             boolean waterEnd = waterVoxel && ay + dy * (segmentEnd - eps) < y + fluidHeight;
-            if (!waterStateKnown) {
+            boolean firstWaterState = !waterStateKnown;
+            if (firstWaterState) {
                 insideWater = waterVoxel && ay < y + fluidHeight;
                 waterStateKnown = true;
             }
             if (waterStart != insideWater) {
-                float interfaceTransmission = waterInterfaceTransmission(entryCosTheta, !insideWater);
+                float interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
+                        ? (float) Math.abs(dy) : entryCosTheta;
+                float interfaceTransmission = waterInterfaceTransmission(interfaceCosTheta, !insideWater);
                 out[0] *= interfaceTransmission;
                 out[1] *= interfaceTransmission;
                 out[2] *= interfaceTransmission;
