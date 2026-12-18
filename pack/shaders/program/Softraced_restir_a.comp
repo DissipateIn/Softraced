@@ -67,10 +67,14 @@ void main() {
 			reusableHistory = sameSurface && prev.M > 0.0 && prev.W > 0.0
 					&& prev.age < float(SR_RESTIR_MAX_AGE);
 		}
-		int candidateBudget = srAdaptiveCandidateCount(SR_RESTIR_CANDIDATES,
-			reusableHistory ? prev.M : 0.0,
-			reusableHistory ? prev.age : float(SR_RESTIR_MAX_AGE),
-			float(SR_RESTIR_MAX_AGE));
+		#ifdef SR_RESTIR_ADAPTIVE_CANDIDATES
+			int candidateBudget = srAdaptiveCandidateCount(SR_RESTIR_CANDIDATES,
+				reusableHistory ? prev.M : 0.0,
+				reusableHistory ? prev.age : float(SR_RESTIR_MAX_AGE),
+				float(SR_RESTIR_MAX_AGE));
+		#else
+			int candidateBudget = SR_RESTIR_CANDIDATES;
+		#endif
 		r = srResInitial(local, N, candidateBudget, hs);
 		if (srResVisible(r, local, N) < 0.5) r.W = 0.0;
 
