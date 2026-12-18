@@ -430,6 +430,11 @@ public final class CoreSelfTest {
                 && Math.abs(packedPartialWater[1] - (float)Math.exp(-waterSigma[1] * surfaceHeight)
                     * (float)(surfaceInterfaceT * surfaceInterfaceT)) < 2e-5,
                 "packed-buffer reference preserves partial-fluid absorption and interface losses");
+        surfaceMirror.transmittance(GpuPacker.palette(surfacePalette),
+                10.5f, (float) exactSurfaceY, 5.5f, 11.25f, 4.5f, 5.5f, packedPartialWater);
+        check(Math.abs(packedPartialWater[0] - expectedObliqueSurface) < 3e-5,
+                "packed-buffer mirror preserves oblique exact-surface Fresnel incidence");
+
 
         VoxelGrid waterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
         for (int wy = 5; wy <= 10; wy++) {
