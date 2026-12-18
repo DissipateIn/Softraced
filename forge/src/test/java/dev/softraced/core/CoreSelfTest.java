@@ -200,6 +200,14 @@ public final class CoreSelfTest {
                 && Math.abs(flowingSnapshot.fluidHeightAt(0, 5, 0) - 4f / 9f) < 1e-6,
                 "flowing-fluid height is state-derived and preserved by immutable snapshots");
 
+        ColumnSnapshot compactFlowingSnapshot = ColumnSnapshot.capture(flowingWorld, 0, 0, 0, 8,
+                new java.util.IdentityHashMap<>(), 9L, false);
+        check(compactFlowingSnapshot.capturedCellCount() == 8 * 8 * 8
+                && compactFlowingSnapshot.describe(compactFlowingSnapshot.stateAt(7, 5, 7)).fluid()
+                && compactFlowingSnapshot.describe(compactFlowingSnapshot.stateAt(-1, 5, 0)).air()
+                && Math.abs(compactFlowingSnapshot.fluidHeightAt(7, 5, 7) - 4f / 9f) < 1e-6,
+                "compact snapshots cover the active 8x8 column, exclude the halo, and preserve fluid heights");
+
         WorldView nativeHeightWorld = new WorldView() {
             public int minY() { return 0; }
             public int maxYExclusive() { return 8; }
