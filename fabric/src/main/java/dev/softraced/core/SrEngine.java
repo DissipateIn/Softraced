@@ -24,6 +24,9 @@ public final class SrEngine {
     private final IdentityHashMap<Object, BlockData> snapshotDescriptions = new IdentityHashMap<>();
     private final IdentityHashMap<BlockData, Info> snapshotInfoCache = new IdentityHashMap<>();
     private final ArrayDeque<ColumnSnapshot> pendingSnapshots = new ArrayDeque<>();
+    // Timestamp of the oldest snapshot in the current pending batch and last completed batch.
+    private long pendingSnapshotBatchStartedNanos;
+    private long processedSnapshotBatchStartedNanos;
     private long snapshotGeneration;
     private volatile boolean asyncSnapshotProcessing;
     private static final int MAX_PENDING_SNAPSHOTS = 16;
@@ -316,6 +319,7 @@ public final class SrEngine {
             ColumnSnapshot snapshot = ColumnSnapshot.capture(world, cx, cz, grid.originY(), top,
                     snapshotDescriptions, snapshotGeneration, bigModels > 0);
             snapshotCaptureNanosThisTick.addAndGet(System.nanoTime() - captureStarted);
+            if (pendingSnapshots.isEmpty()) pendingSnapshotBatchStartedNanos = captureStarted;
             pendingSnapshots.addLast(snapshot);
             snapshotQueueHighWater.accumulateAndGet(pendingSnapshots.size(), Math::max);
             colActive[col] = true;
@@ -436,6 +440,7 @@ public final class SrEngine {
      */
     public int processPendingSnapshots() {
         int processed = 0;
+        long batchStartedNanos = pendingSnapshotBatchStartedNanos;
         while (!pendingSnapshots.isEmpty()) {
             ColumnSnapshot snapshot = pendingSnapshots.removeFirst();
             if (snapshot.generation() != snapshotGeneration
@@ -454,7 +459,18 @@ public final class SrEngine {
                 snapshotProcessingNanosThisTick.addAndGet(System.nanoTime() - processStarted);
             }
         }
+        if (pendingSnapshots.isEmpty()) {
+            if (processed > 0 && batchStartedNanos > 0L) processedSnapshotBatchStartedNanos = processedSnapshotBatchStartedNanos == 0L ? batchStartedNanos : Math.min(processedSnapshotBatchStartedNanos, batchStartedNanos);
+            pendingSnapshotBatchStartedNanos = 0L;
+        }
         return processed;
+    }
+
+    /** Returns and clears the oldest capture timestamp for the last fully processed batch. */
+    public long consumeProcessedSnapshotBatchStartedNanos() {
+        long started = processedSnapshotBatchStartedNanos;
+        processedSnapshotBatchStartedNanos = 0L;
+        return started;
     }
 
     public int pendingSnapshotCount() { return pendingSnapshots.size(); }

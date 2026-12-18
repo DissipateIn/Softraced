@@ -156,8 +156,8 @@ Each line reports p50/p95/p99 and mean duration in microseconds, plus average
 bytes and buffer count per sample. Packing and upload samples are independent:
 the worker can prepare data separately from the render thread submitting it.
 Use these logs alongside Java Flight Recorder to diagnose CPU-side stalls.
-They do not measure world scanning, shader dispatch duration, GPU execution,
-or frame presentation latency. For those, use the GPU capture procedure above.
+They do not measure shader dispatch duration, GPU execution,
+or frame presentation latency. The uploaders separately report publication-to-upload queue delay and oldest-snapshot-capture-to-render-upload-submission latency in rolling 120-upload windows; these are CPU-side wall-clock intervals and must not be treated as GPU timings. For GPU execution, use the capture procedure above.
 
 ## In-game world-scan metrics
 
