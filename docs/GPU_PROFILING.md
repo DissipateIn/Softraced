@@ -352,8 +352,12 @@ then applies forward/backward displacement consistency and independent
 maximum mean luminance-SAD gates in both matching directions. Accepted block
 translations are used to compute linear-RGB RMSE/MAE over matched pixels. It
 reports per-transition motion vectors, rejected-block reasons, valid-pixel
-coverage, and distributions for each variant. Candidate-minus-baseline deltas
-are included only when both variants meet the minimum coverage threshold.
+coverage. Per-variant RMSE distributions include only transitions whose
+coverage meets `--min-coverage`; low-coverage transitions remain visible in
+detailed output and the coverage distribution but are counted as inconclusive
+and excluded from aggregate RMSE. Candidate-minus-baseline deltas use the same
+threshold and are included only when both variants meet it. The report
+separates measured, scored, low-coverage, and inconclusive transition counts.
 
 The synthetic regression suite covers static scenes, integer translation,
 uncompensated image changes, forward/backward-inconsistent correspondences,
