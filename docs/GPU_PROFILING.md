@@ -13,9 +13,9 @@ measurements. Never report CPU submission duration as GPU execution time.
 - **A — scene-wide baseline:** leave the default
   `SR_RESTIR_RECEIVER_CANDIDATE 0`.
 - **B — receiver-aware:** define `SR_RESTIR_RECEIVER_CANDIDATE 1` before
-  `/softraced/sr_restir.glsl` is included. The experimental path is disabled by
-  default because it scans active light slots once per shaded receiver; enable
-  it only for controlled captures until the measured cost is acceptable.
+  `/softraced/sr_restir.glsl` is included. The experimental path is disabled
+  by default because it scans active light slots once per shaded receiver;
+  enable it only for controlled captures until the measured cost is acceptable.
 
 Both variants use the same scene-wide PDF-corrected proposal for all remaining
 initial candidates. Variant B changes only the first candidate per receiver.
@@ -79,7 +79,7 @@ independent per-pass windows, and reset after a complete reporting window.
 **Iris adapter status:** the Fabric Minecraft 1.21.11 profile has an
 Iris 1.10.8 OpenGL timer-query adapter. It wraps Iris' actual compute dispatch,
 captures logical program names, and polls timestamp-query availability
-asynchronously using a bounded 96-entry ring. It never waits for query results.
+asynchronously using a bounded 96-entry ring.
 
 The NeoForge 1.21.1 / Iris 1.8.14-beta.1 profile has a separate OpenGL
 timestamp adapter. Optional client mixins capture Iris' logical compute-program
@@ -110,15 +110,16 @@ into the same `VkCommandBuffer` immediately before and after the dispatch,
 using the RenderPearl `VulkanQueryPool` created by the active device. The query
 pool handle is accessed through a narrowly scoped Mixin invoker; each query
 pair is reset before reuse, and results are polled through the public
-`TimestampQueryPool` API in a separate 96-dispatch ring without waiting. Both Vulkan adapters convert device timestamp ticks to
-nanoseconds using the device's reported timestamp period.
+`TimestampQueryPool` API in a separate 96-dispatch ring without waiting. Both
+Vulkan adapters convert device timestamp ticks to nanoseconds using the
+device's reported timestamp period.
 
 The Iris 26.3 OpenGL interval includes the compute call's queued GL work and
 barriers; the Vulkan interval brackets the native dispatch command. These
-should not be interpreted as isolated shader-kernel time when commands overlap
-or the backend schedules concurrent compute. The Vitrail hook also brackets
-the native dispatch instruction itself. None of these paths reports CPU
-wall-clock submission time as GPU execution.
+should not be interpreted as isolated shader-kernel time when commands
+overlap or the backend schedules concurrent compute. The Vitrail hook also
+brackets the native dispatch instruction itself. None of these paths reports
+CPU wall-clock submission time as GPU execution.
 
 These are initial integrations—not yet end-to-end validated features. CI
 compilation does not prove the mixins fire or that timestamps correspond to
@@ -136,9 +137,9 @@ packing, and upload submission. A suitable launch option is:
 ```
 
 Inspect the recording with JDK Mission Control or `jfr` tooling. CPU timings
-must remain separate from GPU pass timings. The dispatch adapters can provide automatic GPU pass percentiles when their
-runtime hooks and query pools are available; external GPU captures remain the
-independent validation reference.
+must remain separate from GPU pass timings. The dispatch adapters can provide
+automatic GPU pass percentiles when their runtime hooks and query pools are
+available; external GPU captures remain the independent validation reference.
 
 ## In-game CPU upload metrics
 
@@ -187,7 +188,6 @@ These are CPU timings, not GPU execution or frame-presentation measurements.
 The metrics are emitted in rolling 120-tick windows and do not alter scan
 budgets or scheduling.
 
-
 ## ReSTIR GI selected-sample visibility
 
 The initial cosine GI sample is traced from the current receiver in the trace
@@ -200,7 +200,6 @@ weakening visibility validation for reused reservoirs. GLSL compilation and
 in-game GPU profiling are still required; no frame-time improvement is claimed
 until measured on target hardware.
 
-
 ## GUI rendering pause
 
 Minecraft keeps rendering the 3D world behind inventory and other in-game
@@ -212,11 +211,9 @@ denoising passes take their inactive fast paths. The flag is restored when
 gameplay resumes. This does not pause Derivative's unrelated shader passes.
 Confirm the behavior with an in-game GUI open/close capture.
 
-
 ## Oculus / Forge 1.20.1 adapter
 
 The Forge adapter targets Oculus 1.8.0 (Iris fork) through optional Mixin hooks. It captures logical compute-program names at program link, then brackets the actual `ComputeProgram.dispatch(float,float)` method with OpenGL timestamp queries. A bounded 96-pair query ring is polled on later dispatches; samples are submitted only when both timestamp results are available. If query creation or polling fails, the adapter disables itself and does not substitute CPU submission timings. Oculus remains a runtime dependency and is compile-only for this adapter. CI can validate source and linkage, but an in-game Forge/Oculus session is still required to prove the hooks fire and timestamps are valid.
-
 
 ## Android / OpenGL ES limitation
 
@@ -233,7 +230,6 @@ When diagnosing shader-pack behavior, record the exact shader-pack ZIP version
 as well as the mod JAR version. The mod and shader pack must be from matching
 Softraced releases; a stale pack can expose missing settings and unrelated
 shader preprocessing errors.
-
 
 ## Paired screenshot image-quality comparison
 
@@ -268,14 +264,11 @@ motion sequences alongside numeric results; do not accept a faster variant
 when it introduces structured bias, light leaks, flicker, or unacceptable
 detail loss.
 
-
 ## Paired frame validation
 
 The GPU capture analyzer requires every A/B variant to contain exactly the same `frame_index` set. Missing or extra frames are rejected. JSON output includes paired candidate-minus-baseline timing deltas and percentage deltas for each metric, with nearest-rank p50/p95/p99 summaries. Percentage deltas are omitted where the baseline sample is zero. A negative GPU timing delta indicates lower measured time for that paired sample, not proof of a visual or overall performance win.
 
-
 The screenshot report's aggregate section summarizes the distribution across paired frames, not just a single mean: linear-RGB RMSE and 8x8 luminance SSIM each include nearest-rank p50/p95/p99, mean, minimum, maximum, and sample count. For RMSE, higher values indicate larger image differences; for SSIM, lower values indicate weaker structural similarity. These frame-wise percentiles do not replace per-frame inspection or temporal analysis.
-
 
 ## Static-camera temporal stability analysis
 
@@ -300,7 +293,6 @@ signal and can be mistaken for rendering instability. Do not use this metric
 for camera-motion sequences or describe it as motion-compensated flicker
 detection. Moving-camera analysis remains a separate future task requiring
 motion compensation or trusted camera metadata.
-
 
 ## Camera-motion-aware temporal gating
 
@@ -342,3 +334,42 @@ non-camera content changes; a stale identifier can invalidate the interpretation
 The thresholds are in world units and degrees and must match the coordinate
 scale and capture precision. The report returns null summaries when no
 stationary transitions are available.
+
+## Offline block-motion-compensated temporal diagnostic
+
+Use `scripts/motion_compensated_temporal_report.py` to estimate coarse image
+motion between consecutive PNG frames and compare residual temporal change
+after block translation:
+
+```sh
+python3 scripts/motion_compensated_temporal_report.py captures/motion-A captures/motion-B \
+  --block-size 8 --search-radius 8 --min-coverage 0.25 \
+  --json-out captures/motion-temporal.json
+```
+
+The tool performs deterministic block matching in linear-light luminance,
+then applies forward/backward displacement consistency and independent
+maximum mean luminance-SAD gates in both matching directions. Accepted block
+translations are used to compute linear-RGB RMSE/MAE over matched pixels. It
+reports per-transition motion vectors, rejected-block reasons, valid-pixel
+coverage, and distributions for each variant. Candidate-minus-baseline deltas
+are included only when both variants meet the minimum coverage threshold.
+
+The synthetic regression suite covers static scenes, integer translation,
+uncompensated image changes, forward/backward-inconsistent correspondences,
+high-error reverse matches, a localized animated region, non-divisible image
+dimensions, and motion beyond the configured search radius. These tests verify
+specific failure gates; they do not demonstrate that the estimator accurately
+models real camera rotation, depth-dependent parallax, transparency, or
+deforming geometry.
+
+This is deliberately a coarse offline diagnostic, not renderer motion-vector
+validation. It uses integer-pixel block translations; it does not perform
+subpixel optical flow, depth-aware reprojection, camera calibration, or robust
+object/geometry segmentation. Repetitive textures, large motion beyond the
+search radius, disocclusions, transparency, particles, and deforming/animated
+geometry can cause incorrect matches or low coverage. Inspect motion vectors
+and coverage, compare with camera metadata, and treat low-coverage transitions
+as inconclusive. Do not use this metric alone to certify temporal stability or
+unbiased lighting. The script is CPU-intensive at large resolutions and is
+intended for offline captures, not an in-game/mobile workload.
