@@ -204,7 +204,7 @@ public final class CoreSelfTest {
         float[] normalRefracted = VoxelTracer.waterRefractDirection(0, -1, 0, 0, 1, 0, true);
         float[] obliqueRefracted = VoxelTracer.waterRefractDirection(0.5, -Math.sqrt(0.75), 0, 0, 1, 0, true);
         float[] packedObliqueRefracted = PackedTracerMirror.waterRefractDirection(0.5f, (float)-Math.sqrt(0.75), 0f, 0f, 1f, 0f, true);
-        float[] totalInternalRefracted = VoxelTracer.waterRefractDirection(0.8660254, -0.5, 0, 0, -1, 0, false);
+        float[] totalInternalRefracted = VoxelTracer.waterRefractDirection(0.8660254, 0.5, 0, 0, -1, 0, false);
         check(normalRefracted != null && Math.abs(normalRefracted[1] + 1f) < 1e-6
                 && obliqueRefracted != null && obliqueRefracted[0] < 0.5f
                 && Math.abs(obliqueRefracted[0] - packedObliqueRefracted[0]) < 1e-6
