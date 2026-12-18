@@ -110,8 +110,6 @@ public final class VoxelTracer {
     public static final int TRANSPARENCY_PER_BLOCK = 1;
     public static final int TRANSPARENCY_PER_VOXEL = 2;
 
-    /** Backwards-compatible default: tint every translucent block crossed. */
-    /** Schlick dielectric transmission for an air/water interface (water IOR ~= 1.333). */
     /** Snell refraction; interface normal points back into the incident medium. Null means total internal reflection. */
     static float[] waterRefractDirection(double dx, double dy, double dz,
                                          double nx, double ny, double nz, boolean enteringWater) {
