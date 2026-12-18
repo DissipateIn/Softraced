@@ -48,10 +48,10 @@ uint srGiPackMeta(float M, vec3 hitNormal, float age) {
 }
 
 SrGiRes srGiResLoad(vec4 a, vec4 b) {
-	uint packed = floatBitsToUint(b.w);
-	uint exponent = (packed >> 23u) & 255u;
+	uint packedBits = floatBitsToUint(b.w);
+	uint exponent = (packedBits >> 23u) & 255u;
 	bool validMetadata = exponent == 128u || exponent == 129u;
-	uint meta = packed & 0x00FFFFFFu;
+	uint meta = packedBits & 0x00FFFFFFu;
 	uint qx = (meta >> 12u) & 63u, qy = (meta >> 6u) & 63u;
 	vec3 n = vec3(0.0);
 	if ((meta & (1u << 23u)) == 0u) {
