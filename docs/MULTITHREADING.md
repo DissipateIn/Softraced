@@ -40,6 +40,8 @@ No worker task may call Minecraft world APIs, resource managers, OpenGL, Vulkan,
 
 Core self-tests validate snapshot token isolation, deep copies of mutable geometry/material arrays, halo dimensions, generation tags, bounded task-pool construction, concurrent worker execution, deterministic result order, and packed-buffer layouts across Fabric, Forge, NeoForge, and Vitrail.
 
-The snapshot pipeline's actual performance benefit still needs measurement. Capture time remains on the client thread; classification, shape rasterization, grid mutation, and packing move to workers. Benchmark client-thread capture p50/p95/p99, worker processing p50/p95/p99, queue depth, frame-time p50/p95/p99, and end-to-end scan-to-upload latency on identical scenes.
+The Fabric test source set provides `./gradlew benchmarkColumnSnapshots`, a synthetic-world microbenchmark that compares compact 8×8 capture with the 9×9 halo layout. It reports capture p50/p95, world-state reads, captured cells, and the exact primitive payload of the per-cell `int[]` and `float[]` arrays. The byte count excludes JVM headers, object references, copied `BlockData`, and allocator effects; synthetic timings are not representative of Minecraft frame time.
+
+The full snapshot pipeline's real-scene performance still needs measurement. Capture time remains on the client thread; classification, shape rasterization, grid mutation, and packing move to workers. Record client-thread capture p50/p95/p99, worker processing p50/p95/p99, queue depth, frame-time p50/p95/p99, and end-to-end scan-to-upload latency on identical in-game scenes.
 
 MobileGL/MobileGlues and Vulkan still require in-game testing. The renderer upload path remains on the render thread to preserve compatibility constraints.
