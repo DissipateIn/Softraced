@@ -51,6 +51,12 @@ The scene header is `uvec4(magic, lightCount, frame, lightIdentityEpoch)`. It is
 
 Normal profile covers 256×128×256 blocks with 6,144 pooled bricks. Wide profile covers 512×128×512 blocks with 20,480 pooled bricks. The selected mod option and shader-pack option must agree.
 
+### Packed block IDs and fluid geometry
+
+Each Block IDs entry remains a 16-bit value. The low 12 bits contain the palette ID for ordinary opaque/translucent voxels, or the shape ID for partial voxels. For water-marked translucent voxels, the upper four bits contain a quantized local fluid height: values 1–15 decode to `height = q / 15`; zero retains the legacy full-cube interpretation. Non-fluid IDs keep the upper nibble clear.
+
+Water is identified by the existing negative palette-opacity sentinel. Its palette RGB stores Beer–Lambert absorption coefficients. All palette lookups mask the low 12 bits, and the CPU reference, packed-buffer mirror, and GLSL readers decode the same upper-nibble height. This uses previously unused ID bits: it does not change bindings, strides, buffer sizes, or the scene ABI magic. Older shader packs that ignore the upper nibble retain their full-cube fluid fallback.
+
 ## Buffer lifecycle and threading
 
 1. The render thread resolves the active pipeline's SSBO holder.

@@ -18,6 +18,7 @@ public final class ColumnSnapshot implements WorldView {
     private final Object[] tokens;
     private final BlockData[] states;
     private final int[] stateIds;
+    private final float[] fluidHeights;
 
     private static final StateToken AIR_TOKEN = new StateToken(-1);
 
@@ -27,7 +28,7 @@ public final class ColumnSnapshot implements WorldView {
     }
 
     private ColumnSnapshot(int blockX, int blockZ, int originY, int minY, int maxYExclusive,
-                           long generation, Object[] tokens, BlockData[] states, int[] stateIds) {
+                           long generation, Object[] tokens, BlockData[] states, int[] stateIds, float[] fluidHeights) {
         this.blockX = blockX;
         this.blockZ = blockZ;
         this.originY = originY;
@@ -38,6 +39,7 @@ public final class ColumnSnapshot implements WorldView {
         this.tokens = tokens;
         this.states = states;
         this.stateIds = stateIds;
+        this.fluidHeights = fluidHeights;
     }
 
     public static ColumnSnapshot capture(WorldView world, int blockX, int blockZ, int originY,
@@ -48,6 +50,7 @@ public final class ColumnSnapshot implements WorldView {
         int y0 = Math.max(minY, originY - 1);
         int height = Math.max(0, top - y0);
         int[] ids = new int[WIDTH * WIDTH * height];
+        float[] heights = new float[ids.length];
         IdentityHashMap<Object, Integer> localIds = new IdentityHashMap<>();
         List<BlockData> descriptions = new ArrayList<>();
         int index = 0;
@@ -66,14 +69,21 @@ public final class ColumnSnapshot implements WorldView {
                         }
                         descriptions.add(data);
                     }
-                    ids[index++] = id;
+                    ids[index] = id;
+                    BlockData captured = descriptions.get(id);
+                    String stateKey = captured == null ? null : captured.stateKey();
+                    boolean embeddedFluid = stateKey != null
+                            && (stateKey.contains("waterlogged=true") || stateKey.contains("fluidlogged=true"));
+                    heights[index] = captured != null && captured.fluid() && !embeddedFluid
+                            ? Math.max(0f, Math.min(1f, world.fluidHeight(state, captured, x, y, z))) : 0f;
+                    index++;
                 }
             }
         }
         Object[] tokens = new Object[descriptions.size()];
         for (int i = 0; i < tokens.length; i++) tokens[i] = new StateToken(i);
         return new ColumnSnapshot(blockX, blockZ, originY, minY, maxY, generation,
-                tokens, descriptions.toArray(new BlockData[0]), ids);
+                tokens, descriptions.toArray(new BlockData[0]), ids, heights);
     }
 
     private static BlockData copy(BlockData d) {
@@ -104,6 +114,13 @@ public final class ColumnSnapshot implements WorldView {
         if (!(state instanceof StateToken token) || token.id < 0 || token.id >= states.length)
             return AIR_DATA;
         return states[token.id];
+    }
+
+    @Override public float fluidHeightAt(int x, int y, int z) {
+        int ix = x - (blockX - 1), iz = z - (blockZ - 1), iy = y - captureOriginY;
+        if (ix < 0 || ix >= WIDTH || iz < 0 || iz >= WIDTH || iy < 0
+                || iy >= fluidHeights.length / (WIDTH * WIDTH)) return 0f;
+        return fluidHeights[(iy * WIDTH + iz) * WIDTH + ix];
     }
 
     public int blockX() { return blockX; }

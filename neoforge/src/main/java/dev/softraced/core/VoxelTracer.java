@@ -113,6 +113,43 @@ public final class VoxelTracer {
      * partial block's solid part) is crossed. palette = 4 floats (r,g,b,opacity) per block id. The blocks containing a and b are
      * ignored. out[0..2] receives rgb.
      */
+    /** Snell refraction; interface normal points back into the incident medium. Null means total internal reflection. */
+    static float[] waterRefractDirection(double dx, double dy, double dz,
+                                         double nx, double ny, double nz, boolean enteringWater) {
+        double dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (!(dl > 1e-12) || !(nl > 1e-12)) return null;
+        dx /= dl; dy /= dl; dz /= dl;
+        nx /= nl; ny /= nl; nz /= nl;
+        double cosI = Math.max(0.0, Math.min(1.0, -(dx * nx + dy * ny + dz * nz)));
+        double eta = enteringWater ? 1.0 / 1.333 : 1.333;
+        double k = 1.0 - eta * eta * (1.0 - cosI * cosI);
+        if (k < 0.0) return null;
+        double scale = eta * cosI - Math.sqrt(Math.max(0.0, k));
+        double rx = eta * dx + scale * nx;
+        double ry = eta * dy + scale * ny;
+        double rz = eta * dz + scale * nz;
+        double rl = Math.sqrt(rx * rx + ry * ry + rz * rz);
+        return rl > 1e-12 ? new float[]{(float)(rx / rl), (float)(ry / rl), (float)(rz / rl)} : null;
+    }
+
+    static float waterInterfaceReflectance(double cosTheta, boolean enteringWater) {
+        double cosI = Math.max(0.0, Math.min(1.0, cosTheta));
+        double n1 = enteringWater ? 1.0 : 1.333;
+        double n2 = enteringWater ? 1.333 : 1.0;
+        double eta = n1 / n2;
+        double sinT2 = eta * eta * Math.max(0.0, 1.0 - cosI * cosI);
+        if (sinT2 >= 1.0) return 1f; // total internal reflection (water -> air)
+        double cosT = Math.sqrt(Math.max(0.0, 1.0 - sinT2));
+        double rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+        double rp = (n2 * cosI - n1 * cosT) / (n2 * cosI + n1 * cosT);
+        return (float) (0.5 * (rs * rs + rp * rp));
+    }
+
+    private static float waterInterfaceTransmission(double cosTheta, boolean enteringWater) {
+        return 1f - waterInterfaceReflectance(cosTheta, enteringWater);
+    }
+
     public static final int TRANSPARENCY_OPAQUE = 0;
     public static final int TRANSPARENCY_PER_BLOCK = 1;
     public static final int TRANSPARENCY_PER_VOXEL = 2;
@@ -124,9 +161,9 @@ public final class VoxelTracer {
     }
 
     /**
-     * Mode 0 treats translucent blocks as opaque; mode 1 applies only the first translucent-block tint
-     * along the ray; mode 2 applies every tint. The per-block mode is a low-cost first-boundary
-     * approximation because the current grid stores one material entry per Minecraft block.
+     * Mode 0 treats translucent blocks as opaque; mode 1 applies only the first glass-like tint
+     * along the ray; mode 2 applies every glass-like tint. Water is integrated separately as a
+     * continuous Beer-Lambert medium in every non-opaque mode, using the actual in-voxel path length.
      */
     public static void transmittance(VoxelGrid g, float[] palette, double ax, double ay, double az,
                                      double bx, double by, double bz, int mode, float[] out) {
@@ -149,30 +186,80 @@ public final class VoxelTracer {
         double t = 0;
         int[] n = {0, 0, 0};
         boolean translucentSeen = false;
-        while (t <= len) {
+        boolean waterStateKnown = false;
+        boolean insideWater = false;
+        double entryCosTheta = 1.0;
+        while (t < len) {
+            double nextT = Math.min(tmx, Math.min(tmy, tmz));
             boolean ends = (x == sx0 && y == sy0 && z == sz0) || (x == tx && y == ty && z == tz);
-            if (!ends) {
-                int k = g.kindAt(x, y, z);
+            int k = g.kindAt(x, y, z);
+            int id = g.blockId(x, y, z) & 0xFFF;
+            boolean waterVoxel = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
+            double segmentEnd = Math.min(len, nextT);
+            double fluidHeight = waterVoxel ? g.fluidHeightAt(x, y, z) : 0.0;
+            double surfaceT = Math.abs(dy) > 1e-12 ? (y + fluidHeight - ay) / dy : Double.POSITIVE_INFINITY;
+            double eps = 1e-8;
+            boolean waterStart = waterVoxel && ay + dy * (t + eps) < y + fluidHeight;
+            boolean waterEnd = waterVoxel && ay + dy * (segmentEnd - eps) < y + fluidHeight;
+            boolean firstWaterState = !waterStateKnown;
+            if (firstWaterState) {
+                insideWater = waterVoxel && ay < y + fluidHeight - eps;
+                waterStateKnown = true;
+            }
+            if (waterStart != insideWater) {
+                double interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
+                        ? Math.abs(dy) : entryCosTheta;
+                float interfaceTransmission = waterInterfaceTransmission(interfaceCosTheta, !insideWater);
+                out[0] *= interfaceTransmission;
+                out[1] *= interfaceTransmission;
+                out[2] *= interfaceTransmission;
+                insideWater = waterStart;
+            }
+            if (waterStart || waterEnd) {
+                if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
+                double segmentStart = t;
+                double absorptionEnd = segmentEnd;
+                if (!waterStart && waterEnd) segmentStart = Math.max(segmentStart, surfaceT);
+                if (waterStart && !waterEnd) absorptionEnd = Math.min(absorptionEnd, surfaceT);
+                double segmentLength = Math.max(0.0, absorptionEnd - segmentStart);
+                if (segmentLength > 0.0) for (int c = 0; c < 3; c++) {
+                    float sigma = palette[id * 4 + c];
+                    if (Float.isFinite(sigma) && sigma > 0f)
+                        out[c] *= (float) Math.exp(-sigma * segmentLength);
+                }
+            }
+            if (waterStart != waterEnd) {
+                float interfaceTransmission = waterInterfaceTransmission((float)Math.abs(dy), !waterStart);
+                out[0] *= interfaceTransmission;
+                out[1] *= interfaceTransmission;
+                out[2] *= interfaceTransmission;
+                insideWater = waterEnd;
+            } else if (!waterVoxel && !ends) {
                 if (k == VoxelGrid.OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                 if (k == VoxelGrid.PARTIAL) {
-                    double th = partialHit(g.shapes, g.blockId(x, y, z), ax, ay, az, dx, dy, dz, x, y, z, t, Math.min(Math.min(tmx, tmy), tmz), n);
+                    double th = partialHit(g.shapes, g.blockId(x, y, z), ax, ay, az, dx, dy, dz, x, y, z, t, nextT, n);
                     if (th >= 0 && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
                 }
                 if (k == VoxelGrid.TRANSLUCENT) {
                     if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                     if (mode != TRANSPARENCY_PER_BLOCK || !translucentSeen) {
-                        int id = g.blockId(x, y, z) & 0xFFF;
                         float a = palette[id * 4 + 3];
-                        for (int c = 0; c < 3; c++) out[c] *= (1f - a) + palette[id * 4 + c] * a;
+                        for (int channel = 0; channel < 3; channel++)
+                            out[channel] *= (1f - a) + palette[id * 4 + channel] * a;
                         translucentSeen = true;
                     }
                 }
             }
-            double nextT = Math.min(tmx, Math.min(tmy, tmz));
             double tieEpsilon = Math.ulp((float) Math.abs(nextT));
             boolean crossX = tmx <= nextT + tieEpsilon;
             boolean crossY = tmy <= nextT + tieEpsilon;
             boolean crossZ = tmz <= nextT + tieEpsilon;
+            int crossingCount = (crossX ? 1 : 0) + (crossY ? 1 : 0) + (crossZ ? 1 : 0);
+            if (crossingCount > 0) {
+                double cosineNumerator = (crossX ? Math.abs(dx) : 0.0)
+                        + (crossY ? Math.abs(dy) : 0.0) + (crossZ ? Math.abs(dz) : 0.0);
+                entryCosTheta = Math.min(1.0, cosineNumerator / Math.sqrt(crossingCount));
+            }
             t = nextT;
             if (crossX) { x += sx; tmx = ((dx > 0 ? x + 1 - ax : ax - x)) * tdx; }
             if (crossY) { y += sy; tmy = ((dy > 0 ? y + 1 - ay : ay - y)) * tdy; }

@@ -97,6 +97,42 @@ public final class PackedTracerMirror {
         return null;
     }
 
+    static float[] waterRefractDirection(float dx, float dy, float dz,
+                                         float nx, float ny, float nz, boolean enteringWater) {
+        float dl = (float)Math.sqrt(dx * dx + dy * dy + dz * dz);
+        float nl = (float)Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (!(dl > 1e-12f) || !(nl > 1e-12f)) return null;
+        dx /= dl; dy /= dl; dz /= dl;
+        nx /= nl; ny /= nl; nz /= nl;
+        float cosI = Math.max(0f, Math.min(1f, -(dx * nx + dy * ny + dz * nz)));
+        float eta = enteringWater ? (1f / 1.333f) : 1.333f;
+        float k = 1f - eta * eta * (1f - cosI * cosI);
+        if (k < 0f) return null;
+        float scale = eta * cosI - (float)Math.sqrt(Math.max(0f, k));
+        float rx = eta * dx + scale * nx;
+        float ry = eta * dy + scale * ny;
+        float rz = eta * dz + scale * nz;
+        float rl = (float)Math.sqrt(rx * rx + ry * ry + rz * rz);
+        return rl > 1e-12f ? new float[]{rx / rl, ry / rl, rz / rl} : null;
+    }
+
+    static float waterInterfaceReflectance(float cosTheta, boolean enteringWater) {
+        float cosI = Math.max(0f, Math.min(1f, cosTheta));
+        float n1 = enteringWater ? 1f : 1.333f;
+        float n2 = enteringWater ? 1.333f : 1f;
+        float eta = n1 / n2;
+        float sinT2 = eta * eta * Math.max(0f, 1f - cosI * cosI);
+        if (sinT2 >= 1f) return 1f;
+        float cosT = (float)Math.sqrt(Math.max(0f, 1f - sinT2));
+        float rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+        float rp = (n2 * cosI - n1 * cosT) / (n2 * cosI + n1 * cosT);
+        return 0.5f * (rs * rs + rp * rp);
+    }
+
+    private static float waterInterfaceTransmission(float cosTheta, boolean enteringWater) {
+        return 1f - waterInterfaceReflectance(cosTheta, enteringWater);
+    }
+
     /** Float transcription of srTransmittance over the packed SSBO buffers. */
     public void transmittance(ByteBuffer palette, float ax, float ay, float az, float bx, float by, float bz, float[] out) {
         out[0] = out[1] = out[2] = 1f;
@@ -117,56 +153,97 @@ public final class PackedTracerMirror {
         float t = 0f;
         int[] n = {0, 0, 0};
         boolean wasInside = false;
-        for (int i = 0; i < 768 && t <= len; i++) {
+        boolean waterStateKnown = false, insideWater = false;
+        float entryCosTheta = 1f;
+        for (int i = 0; i < 768 && t < len; i++) {
             boolean inside = inWindow(v[0], v[1], v[2]);
             if (!inside && wasInside) break;
             wasInside |= inside;
             float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
-            float tieEpsilon = Math.ulp(Math.abs(nextT));
-            boolean[] crossed = {tMax[0] <= nextT + tieEpsilon, tMax[1] <= nextT + tieEpsilon, tMax[2] <= nextT + tieEpsilon};
-            if (inside && !(v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
-                    && !(v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2])) {
+            boolean ends = (v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
+                    || (v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2]);
+            boolean waterVoxel = false;
+            float waterHeight = 0f;
+            int paletteId = 0;
+            float opacity = 0f;
+            if (inside) {
                 int slot = slotOf(v[0], v[1], v[2]);
-                if (slot < 0) {
-                    int brickX = v[0] >> 3, brickY = v[1] >> 3, brickZ = v[2] >> 3;
-                    do {
-                        t = nextT;
-                        n[0] = n[1] = n[2] = 0;
-                        for (int axis = 0; axis < 3; axis++) if (crossed[axis]) {
-                            v[axis] += stp[axis]; tMax[axis] = (d[axis] > 0 ? v[axis] + 1f - o[axis] : o[axis] - v[axis]) * tDelta[axis]; n[axis] = -stp[axis];
+                if (slot >= 0) {
+                    int k = kind(v[0], v[1], v[2], slot);
+                    if (k == 1 && !ends) { out[0] = out[1] = out[2] = 0f; return; }
+                    if (k == 3 && !ends) {
+                        int[] hn = n.clone();
+                        float th = partialHit(blockId(v[0], v[1], v[2]), o, d, v,
+                                t, nextT, hn);
+                        if (th >= 0f && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
+                    }
+                    if (k == 2) {
+                        int rawId = blockId(v[0], v[1], v[2]);
+                        paletteId = rawId & 0xFFF;
+                        int base = paletteId * 32;
+                        opacity = palette.getFloat(base + 12);
+                        waterVoxel = opacity < 0f;
+                        if (waterVoxel) {
+                            int q = (rawId >>> 12) & 15;
+                            waterHeight = q == 0 ? 1f : q / 15f;
+                        } else if (!ends) {
+                            for (int channel = 0; channel < 3; channel++) {
+                                float color = palette.getFloat(base + channel * 4);
+                                out[channel] *= (1f - opacity) + color * opacity;
+                            }
                         }
-                        i++;
-                        if (t > len) return;
-                        nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
-                        tieEpsilon = Math.ulp(Math.abs(nextT));
-                        crossed[0] = tMax[0] <= nextT + tieEpsilon;
-                        crossed[1] = tMax[1] <= nextT + tieEpsilon;
-                        crossed[2] = tMax[2] <= nextT + tieEpsilon;
-                    } while ((v[0] >> 3) == brickX && (v[1] >> 3) == brickY && (v[2] >> 3) == brickZ && i < 768);
-                    continue;
-                }
-                int k = kind(v[0], v[1], v[2], slot);
-                if (k == 1) { out[0] = out[1] = out[2] = 0f; return; }
-                if (k == 3) {
-                    int[] hn = n.clone();
-                    float th = partialHit(blockId(v[0], v[1], v[2]), o, d, v, t, nextT, hn);
-                    if (th >= 0f && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
-                }
-                if (k == 2) {
-                    int id = blockId(v[0], v[1], v[2]) & 0xFFF;
-                    int base = id * 32;
-                    for (int c = 0; c < 3; c++) {
-                        float color = palette.getFloat(base + c * 4);
-                        float opacity = palette.getFloat(base + 12);
-                        out[c] *= (1f - opacity) + color * opacity;
                     }
                 }
             }
-            t = nextT;
-            n[0] = n[1] = n[2] = 0;
-            for (int axis = 0; axis < 3; axis++) if (crossed[axis]) {
-                v[axis] += stp[axis]; tMax[axis] = (d[axis] > 0 ? v[axis] + 1f - o[axis] : o[axis] - v[axis]) * tDelta[axis]; n[axis] = -stp[axis];
+            float segmentEnd = Math.min(len, nextT);
+            float surfaceT = Math.abs(d[1]) > 1e-7f
+                    ? (v[1] + waterHeight - o[1]) / d[1] : Float.POSITIVE_INFINITY;
+            boolean waterStart = waterVoxel && o[1] + d[1] * (t + 1e-5f) < v[1] + waterHeight;
+            boolean waterEnd = waterVoxel && o[1] + d[1] * (segmentEnd - 1e-5f) < v[1] + waterHeight;
+            boolean firstWaterState = !waterStateKnown;
+            if (firstWaterState) {
+                insideWater = waterVoxel && o[1] + d[1] * t < v[1] + waterHeight - 1e-5f;
+                waterStateKnown = true;
             }
+            if (waterStart != insideWater) {
+                float interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
+                        ? Math.abs(d[1]) : entryCosTheta;
+                float interfaceTransmission = waterInterfaceTransmission(interfaceCosTheta, !insideWater);
+                out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
+                insideWater = waterStart;
+            }
+            if (waterStart || waterEnd) {
+                float segmentStart = t, absorptionEnd = segmentEnd;
+                if (!waterStart && waterEnd) segmentStart = Math.max(segmentStart, surfaceT);
+                if (waterStart && !waterEnd) absorptionEnd = Math.min(absorptionEnd, surfaceT);
+                float segmentLength = Math.max(0f, absorptionEnd - segmentStart);
+                if (segmentLength > 0f) for (int channel = 0; channel < 3; channel++) {
+                    float sigma = palette.getFloat(paletteId * 32 + channel * 4);
+                    if (Float.isFinite(sigma) && sigma > 0f)
+                        out[channel] *= (float) Math.exp(-sigma * segmentLength);
+                }
+            }
+            if (waterStart != waterEnd) {
+                float interfaceTransmission = waterInterfaceTransmission(Math.abs(d[1]), !waterStart);
+                out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
+                insideWater = waterEnd;
+            }
+            float tieEpsilon = Math.ulp(Math.abs(nextT));
+            boolean crossX = tMax[0] <= nextT + tieEpsilon;
+            boolean crossY = tMax[1] <= nextT + tieEpsilon;
+            boolean crossZ = tMax[2] <= nextT + tieEpsilon;
+            int crossingCount = (crossX ? 1 : 0) + (crossY ? 1 : 0) + (crossZ ? 1 : 0);
+            if (crossingCount > 0) {
+                float cosineNumerator = (crossX ? Math.abs(d[0]) : 0f)
+                        + (crossY ? Math.abs(d[1]) : 0f) + (crossZ ? Math.abs(d[2]) : 0f);
+                entryCosTheta = Math.min(1f, cosineNumerator / (float)Math.sqrt(crossingCount));
+            }
+            for (int axis = 0; axis < 3; axis++) {
+                if ((axis == 0 && crossX) || (axis == 1 && crossY) || (axis == 2 && crossZ)) {
+                    v[axis] += stp[axis]; tMax[axis] = (d[axis] > 0 ? v[axis] + 1f - o[axis] : o[axis] - v[axis]) * tDelta[axis];
+                }
+            }
+            t = nextT;
         }
     }
 }

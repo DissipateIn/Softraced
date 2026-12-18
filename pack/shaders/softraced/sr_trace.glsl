@@ -77,6 +77,101 @@ uint srBlockId(ivec3 v) {
     return (srBlockIds[slot * 256 + (idx >> 1)] >> uint((idx & 1) * 16)) & 0xFFFFu;
 }
 
+struct SrWaterInterfaceHit { bool hit; bool enteringWater; vec3 position; vec3 normal; float t; };
+
+bool srWaterVoxel(ivec3 v) {
+    if (!srInWindow(v)) return false;
+    int slot = srSlotOf(v);
+    if (slot < 0 || srKind(v, slot) != SR_KIND_TRANSLUCENT) return false;
+    return srPalette[srBlockId(v) & 0xFFFu].colorOpacity.a < 0.0;
+}
+
+
+float srFluidHeight(ivec3 v) {
+    uint q = (srBlockId(v) >> 12u) & 15u;
+    return q == 0u ? 1.0 : float(q) / 15.0;
+}
+
+bool srWaterAt(ivec3 v, vec3 p) {
+    return srWaterVoxel(v) && p.y < float(v.y) + srFluidHeight(v);
+}
+
+// Finds the first air/water voxel boundary. Solid and non-water translucent
+// materials terminate the search; their interfaces are not treated as water.
+// Finds the first air/water interface, including the actual top surface inside a voxel.
+SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
+    SrWaterInterfaceHit h;
+    h.hit = false; h.enteringWater = false; h.position = vec3(0.0); h.normal = vec3(0.0); h.t = maxT;
+    vec3 d = normalize(dir);
+    d = mix(d, vec3(1e-7), lessThan(abs(d), vec3(1e-7)));
+    ivec3 v = ivec3(floor(o));
+    if (!srInWindow(v)) return h;
+    uint startKind = srKindAt(v);
+    if (startKind == SR_KIND_OPAQUE || startKind == SR_KIND_PARTIAL) return h;
+    bool wasWater = srWaterAt(v, o);
+    ivec3 stp = ivec3(sign(d));
+    vec3 tDelta = abs(1.0 / d);
+    vec3 tMax = mix(o - vec3(v), vec3(v) + 1.0 - o, greaterThan(d, vec3(0.0))) * tDelta;
+    float t = 0.0;
+    for (int i = 0; i < SR_MAX_STEPS && t < maxT; i++) {
+        float nextT = min(min(tMax.x, tMax.y), tMax.z);
+        if (nextT > maxT) return h;
+        float eps = srDdaTieEpsilon(nextT);
+        if (srWaterVoxel(v) && abs(d.y) > 1e-8) {
+            float surfaceT = (float(v.y) + srFluidHeight(v) - o.y) / d.y;
+            bool crossesTop = (d.y < 0.0 && !wasWater) || (d.y > 0.0 && wasWater);
+            if (crossesTop && surfaceT >= t - 1e-5 && surfaceT < nextT - eps && surfaceT <= maxT) {
+                h.hit = true;
+                h.enteringWater = d.y < 0.0;
+                h.t = surfaceT;
+                h.position = o + d * surfaceT;
+                h.normal = vec3(0.0, d.y < 0.0 ? 1.0 : -1.0, 0.0);
+                return h;
+            }
+        }
+        bvec3 crossed = lessThanEqual(tMax, vec3(nextT + eps));
+        vec3 n = vec3(0.0);
+        if (crossed.x) n.x = -float(stp.x);
+        if (crossed.y) n.y = -float(stp.y);
+        if (crossed.z) n.z = -float(stp.z);
+        t = nextT;
+        for (int ax = 0; ax < 3; ax++) {
+            if (crossed[ax]) { v[ax] += stp[ax]; float boundary = stp[ax] > 0 ? float(v[ax] + 1) : float(v[ax]); tMax[ax] = (boundary - o[ax]) / d[ax]; }
+        }
+        if (!srInWindow(v)) return h;
+        uint kind = srKindAt(v);
+        if (kind == SR_KIND_OPAQUE || kind == SR_KIND_PARTIAL) return h;
+        bool isWater = srWaterAt(v, o + d * (t + 1e-5));
+        if (isWater != wasWater) {
+            h.hit = true;
+            h.enteringWater = !wasWater && isWater;
+            h.t = t;
+            h.position = o + d * t;
+            h.normal = normalize(n); // oriented toward the incident medium
+            return h;
+        }
+        wasWater = isWater;
+    }
+    return h;
+}
+
+float srWaterInterfaceReflectance(float cosTheta, bool enteringWater) {
+    float cosI = clamp(cosTheta, 0.0, 1.0);
+    float n1 = enteringWater ? 1.0 : 1.333;
+    float n2 = enteringWater ? 1.333 : 1.0;
+    float eta = n1 / n2;
+    float sinT2 = eta * eta * max(0.0, 1.0 - cosI * cosI);
+    if (sinT2 >= 1.0) return 1.0; // total internal reflection
+    float cosT = sqrt(max(0.0, 1.0 - sinT2));
+    float rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+    float rp = (n2 * cosI - n1 * cosT) / (n2 * cosI + n1 * cosT);
+    return 0.5 * (rs * rs + rp * rp);
+}
+
+float srWaterInterfaceTransmission(float cosTheta, bool enteringWater) {
+    return 1.0 - srWaterInterfaceReflectance(cosTheta, enteringWater);
+}
+
 struct SrHit { bool hit; ivec3 voxel; ivec3 normal; float t; };
 
 // Opaque-only closest hit. Starting inside an opaque voxel is a hit at t = 0 (same as the CPU reference).
@@ -148,6 +243,9 @@ vec3 srTransmittance(vec3 a, vec3 b) {
     ivec3 nn = ivec3(0);
     bool wasInside = false;
     bool translucentSeen = false;
+    bool waterStateKnown = false;
+    bool insideWater = false;
+    float entryCosTheta = 1.0;
     for (int i = 0; i < SR_MAX_STEPS && t <= len; i++) {
         bool inside = srInWindow(v);
         if (!inside && wasInside) break;
@@ -162,6 +260,12 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                 // while preserving simultaneous edge/corner crossings.
                 ivec3 emptyBrick = v >> 3;
                 do {
+                    float emptyCrossingCount = float(crossed.x) + float(crossed.y) + float(crossed.z);
+                    if (emptyCrossingCount > 0.0) {
+                        float emptyCosineNumerator = (crossed.x ? abs(d.x) : 0.0)
+                                + (crossed.y ? abs(d.y) : 0.0) + (crossed.z ? abs(d.z) : 0.0);
+                        entryCosTheta = min(1.0, emptyCosineNumerator * inversesqrt(emptyCrossingCount));
+                    }
                     t = nextT;
                     nn = ivec3(0);
                     for (int ax = 0; ax < 3; ax++) {
@@ -182,19 +286,68 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                 if (th >= 0.0 && th <= len) return vec3(0.0);
             }
             if (k == SR_KIND_TRANSLUCENT) {
-                #if SR_TRANSPARENCY_MODE == 0
-                    return vec3(0.0);
-                #elif SR_TRANSPARENCY_MODE == 1
-                    if (!translucentSeen) {
-                        SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
+                SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
+                if (p.colorOpacity.a >= 0.0) {
+                    #if SR_TRANSPARENCY_MODE == 0
+                        return vec3(0.0);
+                    #elif SR_TRANSPARENCY_MODE == 1
+                        if (!translucentSeen) {
+                            tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                            translucentSeen = true;
+                        }
+                    #else
                         tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
-                        translucentSeen = true;
-                    }
-                #else
-                    SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                    tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
-                #endif
+                    #endif
+                }
             }
+        }
+
+        bool waterVoxel = false;
+        SrPalEntry waterPalette = srPalette[0];
+        if (inside) {
+            int waterSlot = srSlotOf(v);
+            if (waterSlot >= 0 && srKind(v, waterSlot) == SR_KIND_TRANSLUCENT) {
+                waterPalette = srPalette[srBlockId(v) & 0xFFFu];
+                waterVoxel = waterPalette.colorOpacity.a < 0.0;
+            }
+        }
+        float segmentEnd = min(len, nextT);
+        float fluidHeight = waterVoxel ? srFluidHeight(v) : 0.0;
+        float surfaceT = abs(d.y) > 1e-8 ? (float(v.y) + fluidHeight - a.y) / d.y : 1e30;
+        bool waterStart = waterVoxel && a.y + d.y * (t + 1e-5) < float(v.y) + fluidHeight;
+        bool waterEnd = waterVoxel && a.y + d.y * (segmentEnd - 1e-5) < float(v.y) + fluidHeight;
+        bool firstWaterState = !waterStateKnown;
+        if (firstWaterState) {
+            insideWater = waterVoxel && a.y < float(v.y) + fluidHeight - 1e-5;
+            waterStateKnown = true;
+        }
+        if (waterStart != insideWater) {
+            float interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
+                    ? abs(d.y) : entryCosTheta;
+            tint *= srWaterInterfaceTransmission(interfaceCosTheta, !insideWater);
+            insideWater = waterStart;
+        }
+        if (waterStart || waterEnd) {
+            #if SR_TRANSPARENCY_MODE == 0
+                return vec3(0.0);
+            #else
+                float segmentStart = t;
+                float absorptionEnd = segmentEnd;
+                if (!waterStart && waterEnd) segmentStart = max(segmentStart, surfaceT);
+                if (waterStart && !waterEnd) absorptionEnd = min(absorptionEnd, surfaceT);
+                float segmentLength = max(0.0, absorptionEnd - segmentStart);
+                tint *= exp(-max(waterPalette.colorOpacity.rgb, vec3(0.0)) * segmentLength);
+            #endif
+        }
+        if (waterStart != waterEnd) {
+            tint *= srWaterInterfaceTransmission(abs(d.y), !waterStart);
+            insideWater = waterEnd;
+        }
+        float crossingCount = float(crossed.x) + float(crossed.y) + float(crossed.z);
+        if (crossingCount > 0.0) {
+            float cosineNumerator = (crossed.x ? abs(d.x) : 0.0)
+                    + (crossed.y ? abs(d.y) : 0.0) + (crossed.z ? abs(d.z) : 0.0);
+            entryCosTheta = min(1.0, cosineNumerator * inversesqrt(crossingCount));
         }
         t = nextT;
         nn = ivec3(0);

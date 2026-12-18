@@ -170,6 +170,36 @@ public final class CoreSelfTest {
                 && Math.abs(frozen.material()[0] - 0.4f) < 1e-6,
                 "column snapshot deep-copies mutable geometry and material metadata");
 
+        BlockData flowingWater = new BlockData("minecraft:water", "minecraft:water[level=4]", 0,
+                false, false, true, 0x3F76E4, null);
+        WorldView flowingWorld = new WorldView() {
+            public int minY() { return 0; }
+            public int maxYExclusive() { return 8; }
+            public Object stateAt(int x, int y, int z) { return y == 5 ? "flowing" : "air"; }
+            public BlockData describe(Object state) { return "flowing".equals(state) ? flowingWater : BlockData.airBlock(); }
+        };
+        ColumnSnapshot flowingSnapshot = ColumnSnapshot.capture(flowingWorld, 0, 0, 0, 8,
+                new java.util.IdentityHashMap<>(), 8L);
+        check(Math.abs(flowingWorld.fluidHeightAt(0, 5, 0) - 4f / 9f) < 1e-6
+                && Math.abs(flowingSnapshot.fluidHeightAt(0, 5, 0) - 4f / 9f) < 1e-6,
+                "flowing-fluid height is state-derived and preserved by immutable snapshots");
+
+        WorldView nativeHeightWorld = new WorldView() {
+            public int minY() { return 0; }
+            public int maxYExclusive() { return 8; }
+            public Object stateAt(int x, int y, int z) { return y == 5 ? "flowing" : "air"; }
+            public BlockData describe(Object state) { return "flowing".equals(state) ? flowingWater : BlockData.airBlock(); }
+            @Override public float fluidHeight(Object state, BlockData data, int x, int y, int z) {
+                return data != null && data.fluid() ? 0.25f : 0f;
+            }
+        };
+        ColumnSnapshot nativeHeightSnapshot = ColumnSnapshot.capture(nativeHeightWorld, 0, 0, 0, 8,
+                new java.util.IdentityHashMap<>(), 10L);
+        check(Math.abs(nativeHeightWorld.fluidHeightAt(0, 5, 0) - 0.25f) < 1e-6
+                && Math.abs(nativeHeightSnapshot.fluidHeightAt(0, 5, 0) - 0.25f) < 1e-6,
+                "native fluid-height override is used by snapshot capture");
+
+
         LightDefinitions rgbDefs = LightDefinitions.parse(new java.io.StringReader(
                 "{\"format\":\"softraced\",\"lights\":{\"test:emitter\":{\"color\":\"#20a0ff\",\"intensity\":120,\"radius\":8,\"traced\":true}}}"));
         LightDefinitions.Light rgb = rgbDefs.lookup("test:emitter", null);
@@ -343,6 +373,175 @@ public final class CoreSelfTest {
         check(Math.abs(tr[1] - 0.2f) < 1e-5
                 && Math.abs(tr[1] - packedTr[1]) < 1e-5,
                 "empty-brick DDA skipping preserves simultaneous diagonal crossings");
+
+        // Water uses path-length absorption rather than a fixed tint per occupied block.
+        float[] waterSigma = SrEngine.waterAbsorptionCoefficients(
+                new BlockData("minecraft:water", null, 0, false, false, true, 0x3F76E4, null));
+        check(waterSigma[0] > waterSigma[1] && waterSigma[1] > waterSigma[2] && waterSigma[2] > 0f,
+                "water map colour produces wavelength-dependent absorption");
+        BlockPalette waterPalette = new BlockPalette();
+        waterPalette.set(7, waterSigma[0], waterSigma[1], waterSigma[2], -1f, 0, 0, 0);
+
+        // Fluid geometry is per voxel, independent of the shared material palette.
+        BlockPalette surfacePalette = new BlockPalette();
+        surfacePalette.set(9, waterSigma[0], waterSigma[1], waterSigma[2], -1f, 0, 0, 0);
+        VoxelGrid surfaceGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        surfaceGrid.setFluid(10, 5, 5, 9, 0.5f);
+        float surfaceHeight = surfaceGrid.fluidHeightAt(10, 5, 5);
+        check((surfaceGrid.blockId(10, 5, 5) & 0xFFF) == 9
+                && Math.abs(surfaceHeight - 8f / 15f) < 1e-6,
+                "fluid height is packed per voxel without changing the palette ID");
+        float[] partialWaterTr = new float[3];
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                10.5, 6.5, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
+        double waterF0BaseForSurface = (1.333 - 1.0) / (1.333 + 1.0);
+        double surfaceInterfaceT = 1.0 - waterF0BaseForSurface * waterF0BaseForSurface;
+        float expectedPartialWater = (float)Math.exp(-waterSigma[0] * surfaceHeight)
+                * (float)(surfaceInterfaceT * surfaceInterfaceT);
+        check(Math.abs(partialWaterTr[0] - expectedPartialWater) < 2e-5,
+                "vertical transmission integrates only actual fluid height and both interfaces");
+        double exactSurfaceY = 5.0 + surfaceHeight;
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                10.5, exactSurfaceY, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
+        check(Math.abs(partialWaterTr[0] - expectedPartialWater) < 2e-5,
+                "ray starting exactly on the fluid surface still applies entry Fresnel loss");
+        double obliqueCos = 0.8;
+        double obliqueFEnter = VoxelTracer.waterInterfaceReflectance(obliqueCos, true);
+        double obliqueFExit = VoxelTracer.waterInterfaceReflectance(obliqueCos, false);
+        float expectedObliqueSurface = (float)Math.exp(-waterSigma[0] * surfaceHeight / obliqueCos)
+                * (float)((1.0 - obliqueFEnter) * (1.0 - obliqueFExit));
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                10.5, exactSurfaceY, 5.5, 11.25, exactSurfaceY - 1.0, 5.5, partialWaterTr);
+        check(Math.abs(partialWaterTr[0] - expectedObliqueSurface) < 3e-5,
+                "oblique ray starting on the fluid surface uses its actual Fresnel incidence angle");
+
+
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                5.5, 5.75, 5.5, 15.5, 5.75, 5.5, partialWaterTr);
+        check(Math.abs(partialWaterTr[0] - 1f) < 1e-5
+                && Math.abs(partialWaterTr[1] - 1f) < 1e-5
+                && Math.abs(partialWaterTr[2] - 1f) < 1e-5,
+                "rays above a flowing-fluid surface do not absorb or refract");
+        PackedTracerMirror surfaceMirror = new PackedTracerMirror(surfaceGrid);
+        float[] packedPartialWater = new float[3];
+        surfaceMirror.transmittance(GpuPacker.palette(surfacePalette),
+                10.5f, 6.5f, 5.5f, 10.5f, 4.5f, 5.5f, packedPartialWater);
+        check(Math.abs(packedPartialWater[0] - expectedPartialWater) < 2e-5
+                && Math.abs(packedPartialWater[1] - (float)Math.exp(-waterSigma[1] * surfaceHeight)
+                    * (float)(surfaceInterfaceT * surfaceInterfaceT)) < 2e-5,
+                "packed-buffer reference preserves partial-fluid absorption and interface losses");
+        surfaceMirror.transmittance(GpuPacker.palette(surfacePalette),
+                10.5f, (float) exactSurfaceY, 5.5f, 11.25f, (float) exactSurfaceY - 1.0f, 5.5f, packedPartialWater);
+        check(Math.abs(packedPartialWater[0] - expectedObliqueSurface) < 3e-5,
+                "packed-buffer mirror preserves oblique exact-surface Fresnel incidence");
+
+
+        VoxelGrid waterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        for (int wy = 5; wy <= 10; wy++) {
+            waterGrid.setKind(10, wy, 5, 7, VoxelGrid.TRANSLUCENT);
+            waterGrid.setKind(11, wy, 5, 7, VoxelGrid.TRANSLUCENT);
+        }
+        float[] waterTr = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5, waterTr);
+        double waterF0Base = (1.333 - 1.0) / (1.333 + 1.0);
+        double waterF0 = waterF0Base * waterF0Base;
+        float normalInterfaceT = (float)(1.0 - waterF0);
+        check(Math.abs(waterTr[0] - (float)Math.exp(-waterSigma[0] * 2f) * normalInterfaceT * normalInterfaceT) < 1e-5
+                && Math.abs(waterTr[1] - (float)Math.exp(-waterSigma[1] * 2f) * normalInterfaceT * normalInterfaceT) < 1e-5
+                && Math.abs(waterTr[2] - (float)Math.exp(-waterSigma[2] * 2f) * normalInterfaceT * normalInterfaceT) < 1e-5,
+                "normal-incidence water transmission includes entry and exit Fresnel losses plus Beer-Lambert absorption");
+        float[] angledWaterTr = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity,
+                5.5, 5.5, 5.5, 15.5, 10.5, 5.5, angledWaterTr);
+        double angledCos = 2.0 / Math.sqrt(5.0);
+        double angledFEnter = VoxelTracer.waterInterfaceReflectance(angledCos, true);
+        double angledFExit = VoxelTracer.waterInterfaceReflectance(angledCos, false);
+        double angledWaterLength = 2.0 / angledCos;
+        double angledInterfaceT = (1.0 - angledFEnter) * (1.0 - angledFExit);
+        check(Math.abs(angledWaterTr[0] - (float)Math.exp(-waterSigma[0] * angledWaterLength)
+                        * (float)angledInterfaceT) < 2e-5,
+                "oblique water transmission increases Fresnel loss and preserves physical path length");
+        float normalReflectance = VoxelTracer.waterInterfaceReflectance(1.0, true);
+        float grazingAirReflectance = VoxelTracer.waterInterfaceReflectance(0.1, true);
+        float totalInternalReflectance = VoxelTracer.waterInterfaceReflectance(0.5, false);
+        float packedNormalReflectance = PackedTracerMirror.waterInterfaceReflectance(1f, true);
+        float packedTotalInternalReflectance = PackedTracerMirror.waterInterfaceReflectance(0.5f, false);
+        check(Math.abs(normalReflectance - (float)waterF0) < 1e-6
+                && Math.abs(normalReflectance + normalInterfaceT - 1f) < 1e-6
+                && grazingAirReflectance > normalReflectance
+                && totalInternalReflectance == 1f
+                && Math.abs(packedNormalReflectance - normalReflectance) < 1e-6
+                && Math.abs(packedTotalInternalReflectance - totalInternalReflectance) < 1e-6,
+                "exact water Fresnel conserves energy, distinguishes entry/exit, handles total internal reflection, and matches packed reference");
+        float[] normalRefracted = VoxelTracer.waterRefractDirection(0, -1, 0, 0, 1, 0, true);
+        float[] obliqueRefracted = VoxelTracer.waterRefractDirection(0.5, -Math.sqrt(0.75), 0, 0, 1, 0, true);
+        float[] packedObliqueRefracted = PackedTracerMirror.waterRefractDirection(0.5f, (float)-Math.sqrt(0.75), 0f, 0f, 1f, 0f, true);
+        float[] totalInternalRefracted = VoxelTracer.waterRefractDirection(0.8660254, 0.5, 0, 0, -1, 0, false);
+        check(normalRefracted != null && Math.abs(normalRefracted[1] + 1f) < 1e-6
+                && obliqueRefracted != null && obliqueRefracted[0] < 0.5f
+                && Math.abs(obliqueRefracted[0] - packedObliqueRefracted[0]) < 1e-6
+                && totalInternalRefracted == null,
+                "Snell refraction bends rays toward the normal, matches packed reference, and rejects total internal transmission");
+        float[] waterBlockMode = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
+                VoxelTracer.TRANSPARENCY_PER_BLOCK, waterBlockMode);
+        check(Math.abs(waterBlockMode[2] - waterTr[2]) < 1e-5,
+                "per-block transparency mode still integrates continuous water depth");
+        BlockPalette mixedWaterGlassPalette = new BlockPalette();
+        mixedWaterGlassPalette.set(7, waterSigma[0], waterSigma[1], waterSigma[2], -1f, 0, 0, 0);
+        mixedWaterGlassPalette.set(8, 0.2f, 0.4f, 0.8f, 0.5f, 0, 0, 0);
+        VoxelGrid mixedWaterGlassGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        mixedWaterGlassGrid.setKind(10, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        mixedWaterGlassGrid.setKind(11, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        mixedWaterGlassGrid.setKind(12, 5, 5, 8, VoxelGrid.TRANSLUCENT);
+        float[] waterThenGlass = new float[3];
+        VoxelTracer.transmittance(mixedWaterGlassGrid, mixedWaterGlassPalette.colorOpacity,
+                5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
+                VoxelTracer.TRANSPARENCY_PER_BLOCK, waterThenGlass);
+        float glassR = 0.5f + 0.5f * 0.2f, glassG = 0.5f + 0.5f * 0.4f, glassB = 0.5f + 0.5f * 0.8f;
+        check(Math.abs(waterThenGlass[0] - waterTr[0] * glassR) < 1e-5
+                && Math.abs(waterThenGlass[1] - waterTr[1] * glassG) < 1e-5
+                && Math.abs(waterThenGlass[2] - waterTr[2] * glassB) < 1e-5,
+                "water absorption does not consume the first glass tint in per-block mode");
+        float[] waterOpaqueMode = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
+                VoxelTracer.TRANSPARENCY_OPAQUE, waterOpaqueMode);
+        check(waterOpaqueMode[0] == 0f && waterOpaqueMode[1] == 0f && waterOpaqueMode[2] == 0f,
+                "opaque transparency mode treats water as blocking");
+        float[] waterPartialPath = new float[3];
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 10.25, 5.5, 5.5, 11.75, 5.5, 5.5,
+                waterPartialPath);
+        check(Math.abs(waterPartialPath[0] - (float)Math.exp(-waterSigma[0] * 1.5f)) < 1e-5,
+                "water source and destination voxels contribute only their in-segment path length");
+        var packedWaterPalette = GpuPacker.palette(waterPalette);
+        PackedTracerMirror waterMirror = new PackedTracerMirror(waterGrid);
+        float[] packedWaterTr = new float[3];
+        waterMirror.transmittance(packedWaterPalette, 10.25f, 5.5f, 5.5f, 11.75f, 5.5f, 5.5f, packedWaterTr);
+        check(Math.abs(packedWaterTr[0] - waterPartialPath[0]) < 1e-5
+                && Math.abs(packedWaterTr[1] - waterPartialPath[1]) < 1e-5
+                && Math.abs(packedWaterTr[2] - waterPartialPath[2]) < 1e-5,
+                "packed water transmission mirror matches the CPU Beer-Lambert reference");
+        float[] packedInterfaceTr = new float[3];
+        waterMirror.transmittance(packedWaterPalette, 5.5f, 5.5f, 5.5f, 15.5f, 10.5f, 5.5f, packedInterfaceTr);
+        check(Math.abs(packedInterfaceTr[0] - angledWaterTr[0]) < 2e-5
+                && Math.abs(packedInterfaceTr[1] - angledWaterTr[1]) < 2e-5
+                && Math.abs(packedInterfaceTr[2] - angledWaterTr[2]) < 2e-5,
+                "packed water mirror matches oblique Fresnel interface transmission");
+
+        // Waterlogged solids retain their collision shape instead of becoming full fluid voxels.
+        BlockData waterloggedSlab = new BlockData("minecraft:oak_slab",
+                "minecraft:oak_slab[type=bottom,waterlogged=true]", 0, false, false, true, 0x8F7748,
+                java.util.List.of(new double[]{0, 0, 0, 1, 0.5, 1}));
+        WorldView waterloggedWorld = new WorldView() {
+            public int minY() { return 0; }
+            public int maxYExclusive() { return 8; }
+            public Object stateAt(int x, int y, int z) { return x == 1 && y == 1 && z == 1 ? "slab" : "air"; }
+            public BlockData describe(Object state) { return "slab".equals(state) ? waterloggedSlab : BlockData.airBlock(); }
+        };
+        SrEngine waterloggedEngine = new SrEngine();
+        waterloggedEngine.scanColumn(waterloggedWorld, 0, 0);
+        check(waterloggedEngine.grid.kindAt(1, 1, 1) == VoxelGrid.PARTIAL,
+                "waterlogged slab keeps its partial collision geometry");
 
         // Axis-aligned Y/Z rays and a corner-crossing diagonal exercise all DDA axes.
         VoxelGrid axisGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
