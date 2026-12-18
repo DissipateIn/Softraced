@@ -17,14 +17,15 @@ import java.util.Locale;
  */
 public final class VoxelUploadBenchmark {
     private static final int[] CHANGE_PERCENT = {0, 1, 5, 10, 25, 50, 75, 100};
+    private static final String[] PATTERNS = {"contiguous", "fragmented"};
     private static final int BUFFER_BRICKS = 0, BUFFER_OCCUPANCY = 1, BUFFER_IDS = 2;
 
     private VoxelUploadBenchmark() {}
 
     private record Update(int buffer, long offset, ByteBuffer data) {}
-    private record DirtyRanges(int[] bricks, int[] occupancy, int[] ids) {}
+    private record DirtyRanges(int[][] bricks, int[][] occupancy, int[][] ids) {}
     private record Sample(long packNanos, long submitNanos, long bytes, int operations) {}
-    private record Result(int percent, int changedSlots, long fullBytes, long partialBytes,
+    private record Result(String pattern, int percent, int changedSlots, long fullBytes, long partialBytes,
                           int fullOperations, int partialOperations,
                           long fullPackP50, long partialPackP50,
                           long fullSubmitP50, long partialSubmitP50,
@@ -66,27 +67,27 @@ public final class VoxelUploadBenchmark {
         System.out.printf(Locale.ROOT, "Warm-up=%d, measured iterations=%d, slots=%d%n",
                 warmup, iterations, SrLayout.MAX_SLOTS);
 
-        for (int percent : CHANGE_PERCENT) {
-            results.add(runScenario(percent, warmup, iterations));
+        for (String pattern : PATTERNS) for (int percent : CHANGE_PERCENT) {
+            results.add(runScenario(percent, pattern, warmup, iterations));
         }
 
-        StringBuilder csv = new StringBuilder("changed_percent,changed_slots,full_bytes,partial_bytes,bytes_saved_percent,full_ops,partial_ops,full_pack_p50_ms,partial_pack_p50_ms,full_submit_p50_ms,partial_submit_p50_ms,full_total_p50_ms,partial_total_p50_ms,full_total_p95_ms,partial_total_p95_ms,full_mib_s,partial_mib_s\n");
+        StringBuilder csv = new StringBuilder("pattern,changed_percent,changed_slots,full_bytes,partial_bytes,bytes_saved_percent,full_ops,partial_ops,full_pack_p50_ms,partial_pack_p50_ms,full_submit_p50_ms,partial_submit_p50_ms,full_total_p50_ms,partial_total_p50_ms,full_total_p95_ms,partial_total_p95_ms,full_mib_s,partial_mib_s\n");
         System.out.println();
-        System.out.println("| Changed slots | Full bytes | Partial bytes | Saved | Full ops | Partial ops | Pack p50 full/partial (ms) | Copy p50 full/partial (ms) | Total p50 full/partial (ms) |");
-        System.out.println("|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+        System.out.println("| Pattern | Changed slots | Full bytes | Partial bytes | Saved | Full ops | Partial ops | Pack p50 full/partial (ms) | Copy p50 full/partial (ms) | Total p50 full/partial (ms) |");
+        System.out.println("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         for (Result r : results) {
             double saved = r.fullBytes == 0 ? 0 : 100.0 * (r.fullBytes - r.partialBytes) / r.fullBytes;
             double fullMiB = r.fullSubmitP50 <= 0 ? 0 : r.fullBytes / (1024.0 * 1024.0) / (r.fullSubmitP50 / 1_000_000_000.0);
             double partialMiB = r.partialSubmitP50 <= 0 ? 0 : r.partialBytes / (1024.0 * 1024.0) / (r.partialSubmitP50 / 1_000_000_000.0);
-            System.out.printf(Locale.ROOT, "| %d%% (%d) | %,d | %,d | %.1f%% | %d | %d | %.3f / %.3f | %.3f / %.3f | %.3f / %.3f |%n",
-                    r.percent, r.changedSlots, r.fullBytes, r.partialBytes, saved,
+            System.out.printf(Locale.ROOT, "| %s | %d%% (%d) | %,d | %,d | %.1f%% | %d | %d | %.3f / %.3f | %.3f / %.3f | %.3f / %.3f |%n",
+                    r.pattern, r.percent, r.changedSlots, r.fullBytes, r.partialBytes,
                     r.fullOperations, r.partialOperations,
                     ms(r.fullPackP50), ms(r.partialPackP50),
                     ms(r.fullSubmitP50), ms(r.partialSubmitP50),
                     ms(r.fullTotalP50), ms(r.partialTotalP50));
             csv.append(String.format(Locale.ROOT,
-                    "%d,%d,%d,%d,%.3f,%d,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.3f%n",
-                    r.percent, r.changedSlots, r.fullBytes, r.partialBytes, saved,
+                    "%s,%d,%d,%d,%d,%.3f,%d,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.3f,%.3f%n",
+                    r.pattern, r.percent, r.changedSlots, r.fullBytes, r.partialBytes, saved,
                     r.fullOperations, r.partialOperations,
                     ms(r.fullPackP50), ms(r.partialPackP50),
                     ms(r.fullSubmitP50), ms(r.partialSubmitP50),
@@ -102,7 +103,7 @@ public final class VoxelUploadBenchmark {
         System.out.println("NOTE: 'copy/submit' is a host-side direct-buffer copy simulation. It is not GL/Vulkan driver time or GPU execution time.");
     }
 
-    private static Result runScenario(int percent, int warmup, int iterations) {
+    private static Result runScenario(int percent, String pattern, int warmup, int iterations) {
         VoxelGrid grid = populatedGrid();
         BufferSet initial = new BufferSet();
         copyFullSnapshot(grid, initial);
@@ -111,21 +112,22 @@ public final class VoxelUploadBenchmark {
         // Mix brick removal (dirties the index plus pooled slot data) with an in-place
         // voxel edit (dirties occupancy and IDs without changing the brick index).
         int removedBricks = (changed + 1) / 2;
-        for (int slot = 0; slot < changed; slot++) {
+        for (int i = 0; i < changed; i++) {
+            int slot = pattern.equals("fragmented") ? (int) (((long) i * 37L) % SrLayout.MAX_SLOTS) : i;
             int bx = slot % 32;
             int by = (slot / 32) % 16;
             int bz = slot / (32 * 16);
-            boolean ok = slot < removedBricks
+            boolean ok = i < removedBricks
                     ? grid.setKind(bx * 8, by * 8, bz * 8, 0, VoxelGrid.AIR)
                     : grid.setKind(bx * 8 + 1, by * 8, bz * 8,
                             2 + (slot % 100), VoxelGrid.TRANSLUCENT);
             if (!ok) throw new IllegalStateException("benchmark failed to update slot " + slot);
         }
 
-        int[] brickRange = grid.consumeBrickIndexDirtyRange();
-        int[] occupancyRange = grid.consumeOccupancyDirtyRange();
-        int[] idRange = grid.consumeBlockIdDirtyRange();
-        DirtyRanges dirtyRanges = new DirtyRanges(brickRange, occupancyRange, idRange);
+        int[][] brickRanges = grid.consumeBrickIndexDirtyRanges();
+        int[][] occupancyRanges = grid.consumeOccupancyDirtyRanges();
+        int[][] idRanges = grid.consumeBlockIdDirtyRanges();
+        DirtyRanges dirtyRanges = new DirtyRanges(brickRanges, occupancyRanges, idRanges);
 
         BufferSet fullTarget = copyOf(initial);
         BufferSet partialTarget = copyOf(initial);
@@ -150,7 +152,7 @@ public final class VoxelUploadBenchmark {
 
         Sample full = aggregate(fullSamples);
         Sample partial = aggregate(partialSamples);
-        return new Result(percent, changed, full.bytes, partial.bytes,
+        return new Result(pattern, percent, changed, full.bytes, partial.bytes,
                 full.operations, partial.operations,
                 percentile(fullSamples.stream().mapToLong(Sample::packNanos).toArray(), 0.50),
                 percentile(partialSamples.stream().mapToLong(Sample::packNanos).toArray(), 0.50),
@@ -190,33 +192,32 @@ public final class VoxelUploadBenchmark {
         return copy;
     }
 
-    private static List<Update> packPartial(VoxelGrid grid, int[] brick, int[] occupancy, int[] ids) {
-        List<Update> updates = new ArrayList<>(3);
-        addUpdate(updates, BUFFER_BRICKS, grid, brick, SrLayout.SIZE_BRICK_INDEX,
-                Integer.BYTES, () -> GpuPacker.brickIndexRange(grid, brick[0], brick[1] - brick[0]),
-                () -> GpuPacker.brickIndex(grid));
-        addUpdate(updates, BUFFER_OCCUPANCY, grid, occupancy, SrLayout.SIZE_OCCUPANCY,
+    private static List<Update> packPartial(VoxelGrid grid, int[][] bricks, int[][] occupancy, int[][] ids) {
+        List<Update> updates = new ArrayList<>();
+        addUpdate(updates, BUFFER_BRICKS, bricks, SrLayout.SIZE_BRICK_INDEX, Integer.BYTES,
+                (start, count) -> GpuPacker.brickIndexRange(grid, start, count), () -> GpuPacker.brickIndex(grid));
+        addUpdate(updates, BUFFER_OCCUPANCY, occupancy, SrLayout.SIZE_OCCUPANCY,
                 SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES,
-                () -> GpuPacker.occupancyRange(grid, occupancy[0], occupancy[1] - occupancy[0]),
-                () -> GpuPacker.occupancy(grid));
-        addUpdate(updates, BUFFER_IDS, grid, ids, SrLayout.SIZE_BLOCK_IDS,
+                (start, count) -> GpuPacker.occupancyRange(grid, start, count), () -> GpuPacker.occupancy(grid));
+        addUpdate(updates, BUFFER_IDS, ids, SrLayout.SIZE_BLOCK_IDS,
                 VoxelGrid.BRICK_VOXELS * Short.BYTES,
-                () -> GpuPacker.blockIdsRange(grid, ids[0], ids[1] - ids[0]),
-                () -> GpuPacker.blockIds(grid));
+                (start, count) -> GpuPacker.blockIdsRange(grid, start, count), () -> GpuPacker.blockIds(grid));
         return updates;
     }
 
+    @FunctionalInterface private interface RangeFactory { ByteBuffer pack(int start, int count); }
     @FunctionalInterface private interface BufferFactory { ByteBuffer pack(); }
 
-    private static void addUpdate(List<Update> updates, int buffer, VoxelGrid grid, int[] range,
-                                  int fullBytes, int bytesPerSlot, BufferFactory partial, BufferFactory full) {
-        int count = range[1] - range[0];
-        if (count <= 0) return; // unchanged SSBO: no upload is needed
-        long rangeBytes = (long) count * bytesPerSlot;
-        if (rangeBytes >= fullBytes / 2L) {
+    private static void addUpdate(List<Update> updates, int buffer, int[][] ranges,
+                                  int fullBytes, int bytesPerSlot, RangeFactory partial, BufferFactory full) {
+        if (ranges.length == 0) return;
+        if (GpuPacker.shouldUseFullUpload(ranges, bytesPerSlot, fullBytes)) {
             updates.add(new Update(buffer, 0, full.pack()));
-        } else {
-            updates.add(new Update(buffer, (long) range[0] * bytesPerSlot, partial.pack()));
+            return;
+        }
+        for (int[] range : ranges) {
+            int count = range[1] - range[0];
+            updates.add(new Update(buffer, (long) range[0] * bytesPerSlot, partial.pack(range[0], count)));
         }
     }
 
