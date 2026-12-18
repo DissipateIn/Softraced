@@ -32,6 +32,11 @@ public final class CoreSelfTest {
                 && versionedPalette.faceVersion() == faceVersion1 + 1
                 && versionedPalette.paletteVersion() == paletteVersion1 + 1,
                 "palette material and face-color changes expose independent dirty versions");
+        long tintPaletteVersion = versionedPalette.paletteVersion(), tintFaceVersion = versionedPalette.faceVersion();
+        versionedPalette.applyTint(1, new float[]{0.7f, 0.6f, 0.5f}, false, true);
+        check(versionedPalette.paletteVersion() == tintPaletteVersion + 1
+                && versionedPalette.faceVersion() == tintFaceVersion + 1,
+                "biome tint mutations increment their upload versions");
 
         VoxelGrid shifted = new VoxelGrid(16, 8, 16, 8);
         shifted.setOrigin(0, 0, 0);
