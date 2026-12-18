@@ -380,6 +380,10 @@ public final class FeatureSelfTest {
         }
         check(asyncArea.grid.kindAt(152, 0, 128) == VoxelGrid.OPAQUE,
             "async backpressure resumes the rolling scan and reaches far columns");
+        long completedBatchStarted = asyncArea.consumeProcessedSnapshotBatchStartedNanos();
+        check(completedBatchStarted > 0L, "completed snapshot batch preserves its oldest capture timestamp");
+        check(asyncArea.consumeProcessedSnapshotBatchStartedNanos() == 0L,
+            "snapshot batch capture timestamp is consumed exactly once");
         tp = new PlayerView(150.5, 3.6, 130.5, 0, 0, 1, null, null);
         for (int i = 0; i < 12; i++) tr.tick(w, tp);
         check(tr.grid.kindAt(152, 0, 128) == VoxelGrid.OPAQUE && tr.grid.kindAt(108, 0, 128) == VoxelGrid.AIR, "trace area follows the player: new columns scanned, left columns cleared");
