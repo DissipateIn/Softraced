@@ -4,10 +4,12 @@
 #ifndef SR_GI_RENDER_SCALE
 #define SR_GI_RENDER_SCALE 1.0
 #endif
-#if defined SR_RESTIR_GI && defined SR_GI_ENABLED
-#define SR_GI_EFFECTIVE_SCALE SR_GI_RENDER_SCALE
+#if defined SR_RESTIR_GI && defined SR_GI_ENABLED && SR_GI_RENDER_SCALE < 100
+#define SR_GI_EFFECTIVE_SCALE (float(SR_GI_RENDER_SCALE) * 0.01)
+#define SR_GI_REDUCED_RESOLUTION 1
 #else
 #define SR_GI_EFFECTIVE_SCALE 1.0
+#define SR_GI_REDUCED_RESOLUTION 0
 #endif
 
 ivec2 srGiGridSize(vec2 fullSize) {
