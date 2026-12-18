@@ -129,6 +129,17 @@ public final class CoreSelfTest {
         dirtyShapes.register(3, new int[ShapeTable.MASK_UINTS]);
         check(dirtyShapes.version() > shapeVersion,
                 "new shape registration advances the shape SSBO version");
+        ShapeTable collisionShapes = new ShapeTable();
+        int[] collisionA = new int[ShapeTable.MASK_UINTS];
+        int[] collisionB = new int[ShapeTable.MASK_UINTS];
+        collisionA[1] = 31;
+        collisionB[0] = 1;
+        check(Arrays.hashCode(collisionA) == Arrays.hashCode(collisionB),
+                "shape-key regression fixtures have a deliberate hash collision");
+        int collisionAId = collisionShapes.register(7, collisionA);
+        int collisionBId = collisionShapes.register(7, collisionB);
+        check(collisionAId != collisionBId && collisionShapes.register(7, collisionA) == collisionAId,
+                "content-addressed shape keys distinguish hash collisions and still deduplicate identical masks");
 
         SrConfig legacyConfig = SrConfig.parse(new java.io.StringReader(
                 "{\"scanColumnsPerTick\":24,\"traceRadius\":256,\"maxLightsPerChunk\":20,\"maxLights\":510,\"perfMode\":0,\"textureColors\":true,\"multiThread\":true}"));
