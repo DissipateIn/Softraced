@@ -161,16 +161,6 @@ public final class VoxelTracer {
     }
 
     /**
-     * Mode 0 treats translucent blocks as opaque; mode 1 applies only the first translucent-block tint
-     * along the ray; mode 2 applies every tint. The per-block mode is a low-cost first-boundary
-     * approximation because the current grid stores one material entry per Minecraft block.
-     */
-    public static void transmittance(VoxelGrid g, float[] palette, double ax, double ay, double az,
-                                     double bx, double by, double bz, float[] out) {
-        transmittance(g, palette, ax, ay, az, bx, by, bz, TRANSPARENCY_PER_VOXEL, out);
-    }
-
-    /**
      * Mode 0 treats translucent blocks as opaque; mode 1 applies only the first glass-like tint
      * along the ray; mode 2 applies every glass-like tint. Water is integrated separately as a
      * continuous Beer-Lambert medium in every non-opaque mode, using the actual in-voxel path length.
