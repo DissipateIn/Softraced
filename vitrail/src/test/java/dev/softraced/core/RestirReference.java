@@ -115,13 +115,11 @@ public final class RestirReference {
                 && !withinSpatialRadius(12.01, 0.0, 12.0)
                 && withinSpatialRadius(32.0, -32.0, 32.0)
                 && !withinSpatialRadius(32.01, 0.0, 32.0);
-        check(adaptiveBudgetChecks, "adaptive ReSTIR budget uses full candidates without history and scales down for mature validated history");
-        check(adaptiveBudgetBounds, "adaptive ReSTIR candidate budget stays within [1, configured maximum] for all history ages/counts");
-        boolean[] temporalChecks = {age31Accepted, age32Rejected, saturatedAgeRejected,
+        boolean[] temporalChecks = {adaptiveBudgetChecks, adaptiveBudgetBounds, age31Accepted, age32Rejected, saturatedAgeRejected,
                 cutRejected, outOfBoundsRejected, invalidSurfaceRejected, selectedAgeCopied,
                 expiredSpatialRejected, maxAgeSpatialAccepted, depthValid,
                 depthDisocclusion, normalDisocclusion, materialDisocclusion, radiusBoundary};
-        String[] temporalLabels = {"age 31 is reusable and advances to 32",
+        String[] temporalLabels = {"adaptive candidate budget uses full count without history and reduces for mature validated history", "adaptive candidate budget remains within [1, maximum] across history ages/counts", "age 31 is reusable and advances to 32",
                 "age 32 is expired for temporal reuse", "saturated age 63 is rejected",
                 "camera cuts invalidate temporal history", "out-of-bounds reprojection is rejected",
                 "invalid surface history is rejected", "selected spatial reservoir inherits its source age",
