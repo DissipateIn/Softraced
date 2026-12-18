@@ -4,7 +4,7 @@ import unittest
 import zlib
 from pathlib import Path
 
-from image_quality_report import ImageError, compare_pixels, read_png
+from image_quality_report import ImageError, compare_pixels, read_png, summarize_frame_metric
 
 
 def png_bytes(width, height, pixels, color_type=2):
@@ -22,6 +22,17 @@ def png_bytes(width, height, pixels, color_type=2):
 
 
 class ImageQualityReportTests(unittest.TestCase):
+    def test_frame_metric_percentiles_use_nearest_rank(self):
+        result = summarize_frame_metric([4.0, 1.0, 3.0, 2.0])
+        self.assertEqual(result["p50"], 2.0)
+        self.assertEqual(result["p95"], 4.0)
+        self.assertEqual(result["p99"], 4.0)
+        self.assertEqual(result["mean"], 2.5)
+
+    def test_empty_frame_metric_is_rejected(self):
+        with self.assertRaisesRegex(ImageError, "empty frame metric"):
+            summarize_frame_metric([])
+
     def write_png(self, payload):
         handle = tempfile.NamedTemporaryFile(delete=False, suffix=".png")
         handle.write(payload)

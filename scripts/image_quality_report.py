@@ -208,6 +208,23 @@ def paired_paths(baseline: Path, candidate: Path):
     return [(name, left[name], right[name]) for name in sorted(left)]
 
 
+def summarize_frame_metric(values):
+    samples = sorted(values)
+    if not samples:
+        raise ImageError("cannot summarize an empty frame metric")
+    def nearest_rank(p):
+        return samples[max(0, min(len(samples) - 1, math.ceil(p * len(samples)) - 1))]
+    return {
+        "samples": len(samples),
+        "p50": nearest_rank(0.50),
+        "p95": nearest_rank(0.95),
+        "p99": nearest_rank(0.99),
+        "mean": statistics.fmean(samples),
+        "min": samples[0],
+        "max": samples[-1],
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path, help="baseline PNG or directory of paired PNGs")
@@ -236,10 +253,8 @@ def main(argv=None):
         "method": "linear-light RGB; sRGB transfer decoded; 8x8 non-overlapping luminance SSIM",
         "paired_frames": len(frames),
         "aggregate": {
-            "mean_frame_linear_rgb_rmse": statistics.fmean(rmse_values),
-            "worst_frame_linear_rgb_rmse": max(rmse_values),
-            "mean_frame_luminance_ssim_8x8": statistics.fmean(ssim_values),
-            "worst_frame_luminance_ssim_8x8": min(ssim_values),
+            "frame_linear_rgb_rmse": summarize_frame_metric(rmse_values),
+            "frame_luminance_ssim_8x8": summarize_frame_metric(ssim_values),
         },
         "frames": frames,
         "limitations": [
