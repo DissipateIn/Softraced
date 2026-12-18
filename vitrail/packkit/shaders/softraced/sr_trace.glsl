@@ -177,7 +177,6 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                             // in-voxel ray segment, including partial source/destination cells.
                             float segmentLength = max(0.0, min(len, nextT) - t);
                             tint *= exp(-max(p.colorOpacity.rgb, vec3(0.0)) * segmentLength);
-                            translucentSeen = true;
                         #endif
                     } else if (!ends) {
                         #if SR_TRANSPARENCY_MODE == 0
