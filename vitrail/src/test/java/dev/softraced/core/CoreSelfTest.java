@@ -187,7 +187,7 @@ public final class CoreSelfTest {
         double angledWaterLength = 2.0 / angledCos;
         double angledInterfaceT = (1.0 - angledFEnter) * (1.0 - angledFExit);
         check(Math.abs(angledWaterTr[0] - (float)Math.exp(-waterSigma[0] * angledWaterLength)
-                        * (float)(angledInterfaceT * angledInterfaceT)) < 2e-5,
+                        * (float)angledInterfaceT) < 2e-5,
                 "oblique water transmission increases Fresnel loss and preserves physical path length");
         float normalReflectance = VoxelTracer.waterInterfaceReflectance(1.0, true);
         float grazingAirReflectance = VoxelTracer.waterInterfaceReflectance(0.1, true);
