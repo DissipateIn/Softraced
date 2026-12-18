@@ -603,15 +603,7 @@ public final class SrEngine {
 
     /** Multiplies the (grey) texture colours by the tint; without texture data the tint itself becomes the colour. Grass blocks are tinted on top only. */
     private void applyTint(int id, String path, int tint, boolean haveFaces) {
-        float[] t = linRgb(tint);
-        boolean topOnly = path.equals("grass_block");
-        if (!topOnly) { palette.colorOpacity[id * 4] = t[0]; palette.colorOpacity[id * 4 + 1] = t[1]; palette.colorOpacity[id * 4 + 2] = t[2]; }
-        for (int f = 0; f < SrLayout.FACE_COUNT; f++) {
-            if (topOnly && f != 2) continue;
-            int o = (id * SrLayout.FACE_COUNT + f) * 4;
-            if (haveFaces) { palette.faceColor[o] *= t[0] * 1.6f; palette.faceColor[o + 1] *= t[1] * 1.6f; palette.faceColor[o + 2] *= t[2] * 1.6f; }
-            else { palette.faceColor[o] = t[0]; palette.faceColor[o + 1] = t[1]; palette.faceColor[o + 2] = t[2]; }
-        }
+        palette.applyTint(id, linRgb(tint), path.equals("grass_block"), haveFaces);
     }
 
     private static float lin(float c) { return (float) Math.pow(c, 2.2); }
