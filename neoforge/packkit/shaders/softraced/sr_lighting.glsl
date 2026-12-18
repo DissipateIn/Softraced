@@ -259,6 +259,110 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 	return rad;
 }
 
+// One-bounce water reflection estimator for a cosine-sampled receiver direction.
+// Kept separate from ReSTIR reservoir payloads: the reflected direction is receiver-dependent.
+#ifndef SR_WATER_REFLECTION_GI
+    #define SR_WATER_REFLECTION_GI 1
+#endif
+// Trace a refracted water path with bounded interface crossings. At every
+// interface, split energy using exact Fresnel; the transmitted branch follows
+// Snell's law while the reflected branch is traced once to opaque geometry/sky.
+vec3 srWaterRefractedPathRadiance(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float maxDist, float lightScale) {
+    vec3 current = pos + Ng * 0.02;
+    vec3 rayDir = normalize(dir);
+    vec3 throughput = vec3(1.0);
+    vec3 radiance = vec3(0.0);
+    float remaining = maxDist;
+
+    for (int interfaceIndex = 0; interfaceIndex < 4; interfaceIndex++) {
+        SrWaterInterfaceHit waterHit = srTraceWaterInterface(current, rayDir, remaining);
+        if (!waterHit.hit) {
+            SrHit finalHit = srTrace(current, rayDir, remaining);
+            vec3 endPos = finalHit.hit ? current + rayDir * finalHit.t : current + rayDir * remaining;
+            vec3 pathT = srTransmittance(current, endPos);
+            vec3 finalRadiance = finalHit.hit
+                ? srShadeHit(finalHit, endPos, sky, lightScale)
+                : srSkyAt(rayDir, sky);
+            return radiance + throughput * pathT * finalRadiance;
+        }
+
+        // This endpoint remains on the incident side of the interface; the
+        // interface's Fresnel split is applied explicitly below.
+        vec3 incidentEnd = waterHit.position + waterHit.normal * 0.01;
+        vec3 segmentT = srTransmittance(current, incidentEnd);
+        float cosTheta = clamp(-dot(rayDir, waterHit.normal), 0.0, 1.0);
+        float F = srWaterInterfaceReflectance(cosTheta, waterHit.enteringWater);
+
+        float reflectedMaxDist = max(0.0, remaining - waterHit.t);
+        if (F > 0.0 && reflectedMaxDist > 1e-4) {
+            vec3 reflectedDir = normalize(reflect(rayDir, waterHit.normal));
+            vec3 reflectedOrigin = waterHit.position + waterHit.normal * 0.02;
+            SrHit reflectedHit = srTrace(reflectedOrigin, reflectedDir, reflectedMaxDist);
+            vec3 reflectedEnd = reflectedHit.hit
+                ? reflectedOrigin + reflectedDir * reflectedHit.t
+                : reflectedOrigin + reflectedDir * reflectedMaxDist;
+            vec3 reflectedT = srTransmittance(reflectedOrigin, reflectedEnd);
+            vec3 reflectedL = reflectedHit.hit
+                ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale)
+                : srSkyAt(reflectedDir, sky);
+            radiance += throughput * segmentT * F * reflectedT * reflectedL;
+        }
+
+        float T = 1.0 - F;
+        if (T <= 1e-6) return radiance; // total internal reflection: no transmitted branch
+        float eta = waterHit.enteringWater ? (1.0 / 1.333) : 1.333;
+        vec3 transmittedDir = refract(rayDir, waterHit.normal, eta);
+        if (dot(transmittedDir, transmittedDir) < 1e-10) return radiance;
+
+        throughput *= segmentT * T;
+        remaining -= waterHit.t + 0.02;
+        if (remaining <= 1e-4) return radiance;
+        rayDir = normalize(transmittedDir);
+        current = waterHit.position + rayDir * 0.02;
+    }
+
+    // Hard interface cap prevents pathological fluid boundaries from consuming
+    // unbounded shader work. Preserve a bounded residual contribution.
+    SrHit cappedHit = srTrace(current, rayDir, remaining);
+    vec3 cappedEnd = cappedHit.hit ? current + rayDir * cappedHit.t : current + rayDir * remaining;
+    vec3 cappedT = srTransmittance(current, cappedEnd);
+    vec3 cappedL = cappedHit.hit
+        ? srShadeHit(cappedHit, cappedEnd, sky, lightScale)
+        : srSkyAt(rayDir, sky);
+    return radiance + throughput * cappedT * cappedL;
+}
+
+vec3 srWaterReflectionAlongRay(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float maxDist, float lightScale) {
+#if SR_WATER_REFLECTION_GI
+    vec3 o = pos + Ng * 0.02;
+    SrWaterInterfaceHit waterHit = srTraceWaterInterface(o, dir, maxDist);
+    if (!waterHit.hit) return vec3(0.0);
+    float cosTheta = clamp(abs(dot(normalize(dir), waterHit.normal)), 0.0, 1.0);
+    float F = srWaterInterfaceReflectance(cosTheta, waterHit.enteringWater);
+    if (F <= 0.0) return vec3(0.0);
+
+    // Stop just on the incident side so the interface's reflected fraction is
+    // not incorrectly attenuated as though it had entered the water.
+    vec3 incidentEnd = waterHit.position + waterHit.normal * 0.01;
+    vec3 incidentThroughput = srTransmittance(o, incidentEnd);
+    float reflectedMaxDist = max(0.0, maxDist - waterHit.t);
+    if (reflectedMaxDist <= 1e-4) return vec3(0.0);
+    vec3 reflectedDir = normalize(reflect(normalize(dir), waterHit.normal));
+    vec3 reflectedOrigin = waterHit.position + waterHit.normal * 0.02;
+    SrHit reflectedHit = srTrace(reflectedOrigin, reflectedDir, reflectedMaxDist);
+    vec3 reflectedEnd = reflectedHit.hit
+        ? reflectedOrigin + reflectedDir * reflectedHit.t
+        : reflectedOrigin + reflectedDir * reflectedMaxDist;
+    vec3 reflectedThroughput = srTransmittance(reflectedOrigin, reflectedEnd);
+    vec3 reflectedRadiance = reflectedHit.hit
+        ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale)
+        : srSkyAt(reflectedDir, sky);
+    return F * incidentThroughput * reflectedThroughput * reflectedRadiance;
+#else
+    return vec3(0.0);
+#endif
+}
+
 // Sample the geometric hemisphere with a known cosine PDF. Mirroring directions
 // from a shading-normal hemisphere folds probability mass across the horizon and
 // invalidates the assumed pi / cos proposal weight.
@@ -275,6 +379,7 @@ void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float ligh
 	SrHit h = srTrace(o, dir, maxDist);
 	if (!h.hit) {
 		hitPos = pos + dir * 1.0e4;
+		Lo = srSkyAt(dir, sky);
 		// Visibility and translucent throughput are evaluated at the destination
 		// after reservoir selection, not baked into a source-receiver reservoir.
 		hitNormal = vec3(0.0);
@@ -282,8 +387,8 @@ void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float ligh
 	}
 	hitPos = pos + dir * h.t;
 	hitNormal = vec3(h.normal);
-	// Keep outgoing hit radiance independent of the source receiver. The selected
-	// path's visibility/transmittance is evaluated once at the destination receiver.
+	// Store source-side outgoing radiance; receiver visibility is applied after reservoir selection.
+	Lo = srShadeHit(h, o + dir * h.t, sky, lightScale);
 }
 void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
 	vec3 hitNormal;
@@ -294,9 +399,7 @@ void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, ou
 vec3 srGIN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale) {
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
-	SrHit h = srTrace(o, dir, maxDist);
-	if (!h.hit) return srSkyAt(dir, sky);
-	return srShadeHit(h, o + dir * h.t, sky, lightScale);
+	return srWaterRefractedPathRadiance(pos, dir, Ng, sky, maxDist, lightScale);
 }
 vec3 srGI(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale) { return srGIN(pos, N, N, sky, maxDist, lightScale); }
 #endif
