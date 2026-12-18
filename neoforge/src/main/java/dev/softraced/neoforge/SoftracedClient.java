@@ -138,7 +138,8 @@ final class SoftracedClient {
         texturesOn = engine.config.textureColors();
         Vec3 look = player.getViewVector(1.0F);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x, look.y, look.z,
-                heldBlock(player.getMainHandItem()), heldBlock(player.getOffhandItem()));
+                heldBlock(player.getMainHandItem()), heldBlock(player.getOffhandItem()),
+                player.getMainHandItem().hasFoil(), player.getOffhandItem().hasFoil());
         if (!worker.tryLock()) {
             uploader.tick(engine); // keep render-thread uploads flowing; skip this scan tick instead of blocking the frame
             return;
