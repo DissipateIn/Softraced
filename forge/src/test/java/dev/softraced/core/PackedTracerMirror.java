@@ -95,16 +95,21 @@ public final class PackedTracerMirror {
     }
 
     /** Float transcription of srTransmittance over the packed SSBO buffers. */
-    static float waterInterfaceReflectance(float cosTheta) {
-        float c = Math.max(0f, Math.min(1f, cosTheta));
-        float f0 = (1.333f - 1f) / (1.333f + 1f);
-        f0 *= f0;
-        float m = 1f - c;
-        return f0 + (1f - f0) * m * m * m * m * m;
+    static float waterInterfaceReflectance(float cosTheta, boolean enteringWater) {
+        float cosI = Math.max(0f, Math.min(1f, cosTheta));
+        float n1 = enteringWater ? 1f : 1.333f;
+        float n2 = enteringWater ? 1.333f : 1f;
+        float eta = n1 / n2;
+        float sinT2 = eta * eta * Math.max(0f, 1f - cosI * cosI);
+        if (sinT2 >= 1f) return 1f;
+        float cosT = (float)Math.sqrt(Math.max(0f, 1f - sinT2));
+        float rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+        float rp = (n2 * cosI - n1 * cosT) / (n2 * cosI + n1 * cosT);
+        return 0.5f * (rs * rs + rp * rp);
     }
 
-    private static float waterInterfaceTransmission(float cosTheta) {
-        return 1f - waterInterfaceReflectance(cosTheta);
+    private static float waterInterfaceTransmission(float cosTheta, boolean enteringWater) {
+        return 1f - waterInterfaceReflectance(cosTheta, enteringWater);
     }
 
     public void transmittance(ByteBuffer palette, float ax, float ay, float az, float bx, float by, float bz, float[] out) {
@@ -172,7 +177,7 @@ public final class PackedTracerMirror {
                 insideWater = water;
                 waterStateKnown = true;
             } else if (water != insideWater) {
-                float interfaceTransmission = waterInterfaceTransmission(entryCosTheta);
+                float interfaceTransmission = waterInterfaceTransmission(entryCosTheta, !insideWater);
                 out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
                 insideWater = water;
             }
