@@ -1,7 +1,10 @@
+import io
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from motion_compensated_temporal_report import score_transition
+from motion_compensated_temporal_report import main, score_transition
 
 
 class MotionCompensatedTemporalTests(unittest.TestCase):
@@ -117,6 +120,43 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         )
         self.assertLess(result["coverage"], 1.0)
 
+
+    def test_cli_passes_uniqueness_threshold_to_both_variants(self):
+        sequence = {
+            "frames": 2,
+            "transitions": 1,
+            "resolution": {"width": 8, "height": 8},
+            "scored_transitions": 1,
+            "motion_compensated_linear_rgb_rmse": {"count": 1},
+            "valid_pixel_coverage": {"count": 1},
+            "transitions_detail": [{
+                "from": "frame_0001.png",
+                "to": "frame_0002.png",
+                "coverage": 1.0,
+                "linear_rgb_rmse": 0.0,
+            }],
+        }
+        with tempfile.TemporaryDirectory() as baseline, tempfile.TemporaryDirectory() as candidate:
+            with patch(
+                "motion_compensated_temporal_report.analyze_sequence",
+                return_value=sequence,
+            ) as analyze, redirect_stdout(io.StringIO()):
+                result = main([baseline, candidate])
+        self.assertEqual(result, 0)
+        self.assertEqual(analyze.call_count, 2)
+        self.assertEqual(analyze.call_args_list[0].args[-1], 0.001)
+        self.assertEqual(analyze.call_args_list[1].args[-1], 0.001)
+
+    def test_no_legal_match_returns_a_rejected_block_without_unpacking_error(self):
+        pixels = self.texture(8, 8)
+        with patch("motion_compensated_temporal_report._block_sad", return_value=float("inf")):
+            result = score_transition(
+                pixels, pixels, 8, 8, block=8, radius=1,
+                consistency_tolerance=0.0, max_match_error=0.1,
+            )
+        self.assertEqual(result["valid_blocks"], 0)
+        self.assertEqual(result["rejected_blocks"]["no_match"], 1)
+        self.assertIsNone(result["linear_rgb_rmse"])
 
     def test_repeated_texture_is_rejected_as_ambiguous(self):
         width = height = 32
