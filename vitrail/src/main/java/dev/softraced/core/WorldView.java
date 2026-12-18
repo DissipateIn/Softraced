@@ -8,4 +8,49 @@ public interface WorldView {
     /** Opaque, identity-comparable handle for the block state at the position (the engine caches per handle). */
     Object stateAt(int x, int y, int z);
     BlockData describe(Object state);
+
+    /** State-specific fluid surface height in block-local coordinates. */
+    default float fluidHeight(Object state, int x, int y, int z) {
+        return fluidHeight(state, describe(state), x, y, z);
+    }
+
+    /** State handle plus its cached description lets loader adapters query native fluid geometry without re-describing it. */
+    default float fluidHeight(Object state, BlockData data, int x, int y, int z) {
+        return fluidHeight(data, x, y, z);
+    }
+
+    default float fluidHeight(BlockData data, int x, int y, int z) {
+        if (data == null || !data.fluid()) return 0f;
+        BlockData above = describe(stateAt(x, y + 1, z));
+        if (above != null && above.fluid() && data.key().equals(above.key())) return 1f;
+        String key = data.stateKey();
+        if (key == null) return 1f;
+        int explicit = stateNumber(key, "height");
+        if (explicit >= 0) return Math.max(1f / 15f, Math.min(1f, explicit / 1000f));
+        int amount = stateNumber(key, "amount");
+        if (amount >= 1 && amount <= 8) return amount / 9f;
+        int level = stateNumber(key, "level");
+        if (level == 0) return 1f;
+        if (level >= 1 && level <= 7) return (8 - level) / 9f;
+        return 1f;
+    }
+
+    default float fluidHeightAt(int x, int y, int z) {
+        return fluidHeight(stateAt(x, y, z), x, y, z);
+    }
+
+    private static int stateNumber(String stateKey, String property) {
+        int at = stateKey.indexOf(property + "=");
+        if (at < 0) return -1;
+        at += property.length() + 1;
+        int end = at;
+        while (end < stateKey.length() && (Character.isDigit(stateKey.charAt(end)) || stateKey.charAt(end) == '.')) end++;
+        if (end == at) return -1;
+        try {
+            String value = stateKey.substring(at, end);
+            return property.equals("height") ? (int)Math.round(Double.parseDouble(value) * 1000.0) : Integer.parseInt(value);
+        } catch (RuntimeException ignored) { return -1; }
+    }
+
 }
+
