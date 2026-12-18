@@ -14,7 +14,7 @@ public final class SrConfig {
 
     /** Lights traced per 16x16 chunk column. */
     public int maxLightsPerChunk = 8;
-    /** Hard cap on lights uploaded per frame (2 slots are reserved for handheld lights). */
+    /** Hard cap on lights uploaded per frame (4 slots are reserved for handheld and enchantment-glint lights). */
     public int maxLights = 128;
     public boolean handheldLights = true;
     /** 512x128x512 voxel window (32 chunks). Needs the pack option SR_WIDE_WINDOW and roughly 4x the memory/scan time. */

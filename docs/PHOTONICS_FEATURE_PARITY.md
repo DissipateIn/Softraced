@@ -46,8 +46,8 @@ These changes address identified estimator errors, but they do not make Softrace
 - [x] Preserve main-hand and offhand identity in the existing stable scene slots (slot 0 = main hand, slot 1 = offhand); no SSBO ABI change is required.
 - [x] Add independent main-hand/offhand shadow controls. The policy is applied consistently to SIMPLE direct lighting, ReSTIR direct visibility, and the block-light GI bounce; ordinary world lights retain their existing traced-shadow flag.
 - [x] Add optional dynamic block-light illumination to the armor enchantment-glint pass, with a separate enable toggle and colored light-strength control.
-- Capture enchantment-glint state for supported held light items if item-emission behavior is needed beyond lighting the rendered armor-glint pass.
-- Keep the existing two reserved handheld light slots and avoid changing the SSBO ABI without a versioned migration.
+- [x] Capture each hand's enchantment-glint state and create a separate violet held-light contribution in reserved scene slots 2/3, without recolouring the native held light.
+- [x] Reserve four stable handheld slots (main hand, offhand, main-hand glint, offhand glint); the existing SSBO ABI remains unchanged.
 
 ### ReSTIR and denoising
 - [x] Expose the ReSTIR GI represented-history cap as `SR_RESTIR_GI_MCAP` (default 20, bounded by the 5-bit reservoir metadata range).
@@ -69,7 +69,7 @@ These changes address identified estimator errors, but they do not make Softrace
 - [x] Add cross-loader tests for folder and wrapped-ZIP discovery, malformed VOX headers, namespace collisions, oversized files, and the 256-model cap. Shader-pack loading is bounded to 2 MiB per model and 16 MiB total, scans at most 4,096 candidate files, and ignores symbolic-link files.
 
 ### Light and voxel capacity
-- [x] Expose the global uploaded-light limit through the in-game settings UI and JSON configuration (32–510, two slots reserved for handheld lights).
+- [x] Expose the global uploaded-light limit through the in-game settings UI and JSON configuration (32–508 world lights, four slots reserved for handheld and enchantment-glint contributions).
 - [x] Expose a structured `SrEngine.capacityDiagnostics()` snapshot for light candidates/selection, per-chunk and global drops, invalid/range-culled lights, reserved light-slot usage, palette occupancy/overflow, shape-table occupancy/overflow, and voxel-brick occupancy/drop count.
 - [x] Emit the same capacity snapshot alongside the existing 120-tick world-scan performance summary; diagnostics are cumulative where overflow counters are concerned and do not change selection or allocation policy.
 - [x] Add deterministic selection accounting tests for per-chunk/global caps and bounded-capacity exhaustion tests for the light selector, palette, shape table, and voxel-brick pool.
