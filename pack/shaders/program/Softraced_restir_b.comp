@@ -67,8 +67,11 @@ void main() {
 #endif
     SrReservoir own = srLoadSpatial(px, even);
     SrReservoir r = srResEmpty();
+    // Cap the current reservoir exactly like every incoming neighbor: scale its
+    // represented count and merge weight together so W remains unchanged.
+    float ownM = min(own.M, SR_RESTIR_MCAP);
     bool ownSelected = srResUpdate(r, int(own.y),
-        srTarget(int(own.y), local, N, hs) * own.W * own.M, own.M);
+        srTarget(int(own.y), local, N, hs) * own.W * ownM, ownM);
     if (ownSelected) r.age = own.age;
     vec4 receiverMaterialSignature = srMaterialCurrent(px);
     for (int i = 0; i < SR_RESTIR_SPATIAL; i++) {

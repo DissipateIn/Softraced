@@ -30,7 +30,7 @@ SOURCE_SUFFIXES = {".glsl", ".inc", ".comp", ".vert", ".frag"}
 
 def validate_direct_reservoir_age_storage() -> None:
     """Mirror the direct reservoir's M + age/64 packing in rgba32f.z."""
-    for samples in (0, 1, 4, 12, 20, 31):
+    for samples in (0, 1, 4, 12, 20, 31, 44, 84, 156):
         for age in (0, 1, 31, 32, 48, 63):
             stored = float(samples) + float(age) / 64.0
             recovered = struct.unpack("!f", struct.pack("!f", stored))[0]
@@ -113,10 +113,13 @@ def validate_shader_integration_contract() -> None:
     mcap_match = re.search(r"#define SR_RESTIR_MCAP (\d+)", restir_for_contract)
     if mcap_match is None:
         raise SystemExit("Direct ReSTIR represented-sample cap has no explicit default")
-    max_represented = option_max("SR_RESTIR_CANDIDATES") + (
-        option_max("SR_RESTIR_SPATIAL") + option_max("SR_RESTIR_DISOCC")
-    ) * int(mcap_match.group(1))
-    if max_represented != 176 or manifest.get("temporal", {}).get("directReservoirMaxRepresentedSamples") != max_represented or max_represented >= 256:
+    mcap = int(mcap_match.group(1))
+    temporal_max = option_max("SR_RESTIR_CANDIDATES") + mcap
+    spatial_round_max = (1 + option_max("SR_RESTIR_SPATIAL") + option_max("SR_RESTIR_DISOCC")) * mcap
+    max_represented = max(temporal_max, spatial_round_max)
+    if "float ownM = min(own.M, SR_RESTIR_MCAP)" not in (SHADERS / "program" / "Softraced_restir_b.comp").read_text(encoding="utf-8"):
+        raise SystemExit("Direct ReSTIR must cap the current reservoir proportionally before each spatial merge")
+    if max_represented != 156 or manifest.get("temporal", {}).get("directReservoirMaxRepresentedSamples") != max_represented or max_represented >= 256:
         raise SystemExit("Direct reservoir M bound must preserve exact float32 age/64 metadata encoding")
     canonical_buffers = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     required_macros = ["SR_CONTRACT_VERSION 1"] + [macro + " 1" for macro in expected_capabilities.values()]
