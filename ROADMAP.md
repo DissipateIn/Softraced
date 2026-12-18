@@ -59,6 +59,7 @@ single-bounce implementation is visually and numerically stable.
 ### Temporal filtering
 
 - Improve motion-weighted history reuse.
+- [x] Encode a reactive-history bit for wind-deformed foliage, simulated water displacement, block entities, entities, and transient particles; reject temporal direct, GI, and SVGF reuse for these surfaces when previous object-space geometry is unavailable.
 - Preserve receiver depth and normal validity.
 - Reuse direct-reservoir metadata where it remains valid.
 - Remove unnecessary or stale image bindings.
