@@ -57,45 +57,6 @@ bool srSpatialMaterialMatches(vec4 materialA, ivec2 b) {
 		&& max(max(delta.r, delta.g), delta.b) <= 0.08;
 }
 
-float srSpatialVariance(vec3 rawDir, vec3 rawGi, ivec2 px, ivec2 size, vec4 centerMaterial) {
-	vec2 dirMoments = vec2(0.0), giMoments = vec2(0.0);
-	float count = 0.0;
-	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-		ivec2 q = clamp(px + ivec2(x, y), ivec2(0), size - 1);
-		if (!srSpatialMaterialMatches(centerMaterial, q)) continue;
-		vec4 d = imageLoad(sr_raw_dir_image, q);
-		if (d.a <= 0.0) continue;
-		float dl = srLumF(d.rgb);
-		float gl = srLumF(srReconstructGi(q, size, d));
-		dirMoments += vec2(dl, dl * dl);
-		giMoments += vec2(gl, gl * gl);
-		count += 1.0;
-	}
-	if (count <= 1.0) return 0.0;
-	dirMoments /= count;
-	giMoments /= count;
-	float dirVariance = srMomentVariance(dirMoments);
-	float giVariance = srMomentVariance(giMoments);
-	return max(dirVariance, giVariance);
-}
-
-float srTemporalVariance(ivec2 px, bool even) {
-	vec4 moments = even ? imageLoad(sr_moment_image, srPB(px)) : imageLoad(sr_moment_image, srPA(px));
-	return max(srMomentVariance(moments.rg), srMomentVariance(moments.ba));
-}
-
-vec3 srPreviousNormal(ivec2 p, bool even, out bool valid) {
-	#ifdef SR_RESTIR
-		SrReservoir r = srResLoad(even ? imageLoad(sr_res_image, srPB(p)) : imageLoad(sr_res_image, srPA(p)));
-		valid = dot(r.surfaceNormal, r.surfaceNormal) > 0.5;
-		return r.surfaceNormal;
-	#else
-		vec2 encoded = even ? imageLoad(sr_gi_normal_image, srPB(p)).xy : imageLoad(sr_gi_normal_image, srPA(p)).xy;
-		valid = true;
-		return SrDecodeHistoryNormal(encoded);
-	#endif
-}
-
 vec3 srReconstructGi(ivec2 px, ivec2 size, vec4 receiverRawDir) {
 #if SR_GI_REDUCED_RESOLUTION
 	if (receiverRawDir.a <= 0.0) return vec3(0.0);
@@ -148,6 +109,45 @@ vec3 srReconstructGi(ivec2 px, ivec2 size, vec4 receiverRawDir) {
 #else
 	return imageLoad(sr_raw_gi_image, px).rgb;
 #endif
+}
+
+float srSpatialVariance(vec3 rawDir, vec3 rawGi, ivec2 px, ivec2 size, vec4 centerMaterial) {
+	vec2 dirMoments = vec2(0.0), giMoments = vec2(0.0);
+	float count = 0.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		ivec2 q = clamp(px + ivec2(x, y), ivec2(0), size - 1);
+		if (!srSpatialMaterialMatches(centerMaterial, q)) continue;
+		vec4 d = imageLoad(sr_raw_dir_image, q);
+		if (d.a <= 0.0) continue;
+		float dl = srLumF(d.rgb);
+		float gl = srLumF(srReconstructGi(q, size, d));
+		dirMoments += vec2(dl, dl * dl);
+		giMoments += vec2(gl, gl * gl);
+		count += 1.0;
+	}
+	if (count <= 1.0) return 0.0;
+	dirMoments /= count;
+	giMoments /= count;
+	float dirVariance = srMomentVariance(dirMoments);
+	float giVariance = srMomentVariance(giMoments);
+	return max(dirVariance, giVariance);
+}
+
+float srTemporalVariance(ivec2 px, bool even) {
+	vec4 moments = even ? imageLoad(sr_moment_image, srPB(px)) : imageLoad(sr_moment_image, srPA(px));
+	return max(srMomentVariance(moments.rg), srMomentVariance(moments.ba));
+}
+
+vec3 srPreviousNormal(ivec2 p, bool even, out bool valid) {
+	#ifdef SR_RESTIR
+		SrReservoir r = srResLoad(even ? imageLoad(sr_res_image, srPB(p)) : imageLoad(sr_res_image, srPA(p)));
+		valid = dot(r.surfaceNormal, r.surfaceNormal) > 0.5;
+		return r.surfaceNormal;
+	#else
+		vec2 encoded = even ? imageLoad(sr_gi_normal_image, srPB(p)).xy : imageLoad(sr_gi_normal_image, srPA(p)).xy;
+		valid = true;
+		return SrDecodeHistoryNormal(encoded);
+	#endif
 }
 
 bool srHistoryDepthMatches(float historyDepth, float expectedDepth) {
