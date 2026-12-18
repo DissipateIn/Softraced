@@ -51,7 +51,7 @@ These changes address identified estimator errors, but they do not make Softrace
 
 ### ReSTIR and denoising
 - [x] Expose the ReSTIR GI represented-history cap as `SR_RESTIR_GI_MCAP` (default 20, bounded by the 5-bit reservoir metadata range).
-- [x] Make the SVGF à-trous pass count configurable with `SR_SVGF_PASSES`: one pass skips both extra compute stages, two passes run the second stage as final, and three passes preserve the existing quality default.
+- [x] Extend SVGF `SR_SVGF_PASSES` to 1–5 iterations. The three-pass default is preserved; extra stages ping-pong between history and scratch images, while two- and four-iteration schedules use a copy/finalize dispatch to avoid in-place image read/write races. Five-pass mode adds dilation radii 8 and 16; performance and image quality still require runtime benchmarking.
 - [x] Store a 6-bit GI reservoir age in the existing `gres1.w` metadata channel; `SR_RESTIR_GI_MAX_AGE` (default 32 frames) rejects stale temporal and reprojected spatial samples while preserving the represented-sample cap. The metadata uses 6-bit octahedral normal coordinates and a finite float bit-pattern tag so the full payload survives `rgba32f` storage.
 - [x] Detect camera cuts from translation (16-block threshold) or view-direction discontinuity (cosine below 0.5); direct and GI temporal reuse is disabled for that frame, while current-frame spatial recovery remains available.
 - [x] Add an independent direct-light reservoir age limit (`SR_RESTIR_MAX_AGE`, default 32 frames); age is stored losslessly in the fractional part of the existing `M` channel, stale temporal and spatial samples are rejected, and selected temporal history increments age. Camera cuts continue to disable previous-frame reuse.

@@ -233,7 +233,7 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_RESTIR_MAX_AGE 32 // Maximum consecutive frames a direct-light reservoir may be reused. [8 16 24 32 48 63]
 #define SR_RESTIR_GI_MCAP 20.0 // Maximum represented temporal GI history samples. [8.0 12.0 16.0 20.0 24.0 28.0 31.0]
 #define SR_RESTIR_GI_MAX_AGE 32 // Maximum consecutive frames a GI reservoir may be reused. [8 16 24 32 48 63]
-#define SR_SVGF_PASSES 3 // SVGF à-trous passes (1 = fastest, 3 = cleanest). [1 2 3]
+#define SR_SVGF_PASSES 3 // SVGF à-trous iterations (1 = fastest, 5 = highest quality; extra passes cost GPU time). [1 2 3 4 5]
 #define SR_RESTIR_GI // ReSTIR global illumination: reuses indirect-light samples over time/space (cleaner GI; needs ~130 MB more video memory at 1080p).
 #define SR_RESTIR_GI_SPATIAL 2 // Neighbour GI samples reused per pixel. [0 1 2 3 4]
 #define SR_RESTIR_GI_RADIUS_SCALE 1.0 // Scale the adaptive GI spatial-reuse radius. [0.5 0.75 1.0 1.25 1.5]

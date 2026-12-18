@@ -141,10 +141,10 @@ def validate_shader_integration_contract() -> None:
         for macro in required_macros:
             if "#define " + macro not in module_buffers:
                 raise SystemExit(f"{module} packkit buffer contract is missing {macro}")
-    for suffix, shader in zip("abcdefg", (
+    for suffix, shader in zip("abcdefghi", (
         "Softraced_trace.comp", "Softraced_restir_a.comp", "Softraced_restir_b.comp",
         "Softraced_restir_gi.comp", "Softraced_filter.comp", "Softraced_atrous.comp",
-        "Softraced_atrous.comp",
+        "Softraced_atrous.comp", "Softraced_atrous.comp", "Softraced_atrous.comp",
     )):
         wrapper = (SHADERS / "world0" / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
         if f"/program/{shader}" not in wrapper:
@@ -194,12 +194,24 @@ def main() -> None:
             raise SystemExit(f"{module} packkit direct reservoir age encoding differs from ABI v1")
         if "float age;" not in module_gi or "floatBitsToUint(b.w)" not in module_gi or "0x40000000u" not in module_gi:
             raise SystemExit(f"{module} packkit is missing lossless GI reservoir age metadata")
-    if "defined SR_ATROUS_FINAL_SECOND" not in atrous_source:
-        raise SystemExit("Two-pass SVGF must write its second iteration directly to the final history buffer")
+    for macro in ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_COPY_ONLY"):
+        if macro not in atrous_source:
+            raise SystemExit(f"SVGF ping-pong implementation is missing {macro}")
     for dimension in ("world0", "world-1", "world1"):
-        second_pass = (SHADERS / dimension / "deferred4_f.csh").read_text(encoding="utf-8")
-        if "#if SR_SVGF_PASSES == 2" not in second_pass or "#define SR_ATROUS_FINAL_SECOND" not in second_pass:
-            raise SystemExit(f"{dimension} must support a final second SVGF pass")
+        expected = {"f": ("SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_RADIUS 2"),
+                    "g": ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_RADIUS 4"),
+                    "h": ("SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_RADIUS 8"),
+                    "i": ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_RADIUS 16")}
+        for suffix, tokens in expected.items():
+            wrapper = (SHADERS / dimension / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
+            if any(token not in wrapper for token in tokens):
+                raise SystemExit(f"{dimension}/deferred4_{suffix}.csh has an invalid ping-pong stage")
+        for suffix in ("g", "i"):
+            wrapper = (SHADERS / dimension / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
+            if "#if SR_SVGF_PASSES ==" not in wrapper or "SR_ATROUS_COPY_ONLY" not in wrapper:
+                raise SystemExit(f"{dimension}/deferred4_{suffix}.csh lacks safe copy finalization")
+    if "#define SR_SVGF_PASSES 3" not in settings_source or "[1 2 3 4 5]" not in settings_source:
+        raise SystemExit("SVGF must preserve the three-pass default and expose 1-5 iterations")
     trace_source = (SHADERS / "program" / "Softraced_trace.comp").read_text(encoding="utf-8")
     if "return srCosineHemisphere(Ng);" not in lighting_source or "float gcos = dot(Ng, gRayDir);" not in trace_source:
         raise SystemExit("ReSTIR GI initial reservoir weight must match its geometric-normal cosine proposal PDF")
@@ -265,9 +277,11 @@ def main() -> None:
             variants = [("", "")]
             if shader == "Softraced_atrous.comp":
                 variants = [
-                    ("", ""),
-                    ("_final_second", "#define SR_ATROUS_FINAL_SECOND\n#define SR_ATROUS_RADIUS 2\n"),
-                    ("_final", "#define SR_ATROUS_FINAL\n#define SR_ATROUS_RADIUS 4\n"),
+                    ("_history_to_scratch_r2", "#define SR_ATROUS_WRITE_SCRATCH\n#define SR_ATROUS_RADIUS 2\n"),
+                    ("_scratch_to_history_r4", "#define SR_ATROUS_READ_SCRATCH\n#define SR_ATROUS_RADIUS 4\n"),
+                    ("_history_to_scratch_r8", "#define SR_ATROUS_WRITE_SCRATCH\n#define SR_ATROUS_RADIUS 8\n"),
+                    ("_scratch_to_history_r16", "#define SR_ATROUS_READ_SCRATCH\n#define SR_ATROUS_RADIUS 16\n"),
+                    ("_copy_scratch_to_history", "#define SR_ATROUS_READ_SCRATCH\n#define SR_ATROUS_COPY_ONLY\n"),
                 ]
             resolution_variants = (
                 [(100, ""), (75, "_scale75"), (50, "_scale50")]
