@@ -58,7 +58,8 @@ public final class GpuUploader {
     private volatile int epoch;
     // worker-side state (guarded by the engine lock)
     private int seenEpoch = -1, ticksSinceFull = 1000, frame;
-    private long uploadedVersion = -1;
+    private long uploadedVoxelVersion = -1, uploadedBrickIndexVersion = -1;
+    private long uploadedShapeVersion = -1, uploadedPaletteVersion = -1, uploadedFaceVersion = -1;
     private boolean sentFull;
     private int originX, originY, originZ;
 
@@ -94,22 +95,47 @@ public final class GpuUploader {
         int packedBuffers = 0;
         try {
             VoxelGrid grid = engine.grid; BlockPalette palette = engine.palette; SceneState scene = engine.scene;
-            if (seenEpoch != epoch) { seenEpoch = epoch; uploadedVersion = -1; ticksSinceFull = 1000; sentFull = false; }
+            if (seenEpoch != epoch) { seenEpoch = epoch; uploadedVoxelVersion = uploadedBrickIndexVersion = uploadedShapeVersion = uploadedPaletteVersion = uploadedFaceVersion = -1;
+            ticksSinceFull = 1000; sentFull = false; }
             ticksSinceFull++;
             Packed p = null;
-            if (grid.dataVersion() != uploadedVersion && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
-                p = new Packed();
-                ByteBuffer[] voxelBuffers = GpuPacker.packVoxelBuffers(grid, palette);
-                p.data[SrLayout.BUF_FACES] = voxelBuffers[0];
-                p.data[SrLayout.BUF_SHAPES] = voxelBuffers[1];
-                p.data[SrLayout.BUF_BRICK_INDEX] = voxelBuffers[2];
-                p.data[SrLayout.BUF_OCCUPANCY] = voxelBuffers[3];
-                p.data[SrLayout.BUF_BLOCK_IDS] = voxelBuffers[4];
-                p.data[SrLayout.BUF_PALETTE] = voxelBuffers[5];
-                originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
-                uploadedVersion = grid.dataVersion(); ticksSinceFull = 0; sentFull = true;
-            }
-            if (sentFull) {
+            boolean facesDirty = palette.faceVersion() != uploadedFaceVersion;
+boolean shapesDirty = grid.shapes.version() != uploadedShapeVersion;
+boolean bricksDirty = grid.brickIndexVersion() != uploadedBrickIndexVersion;
+boolean voxelsDirty = grid.voxelVersion() != uploadedVoxelVersion;
+boolean paletteDirty = palette.paletteVersion() != uploadedPaletteVersion;
+boolean originChanged = grid.originX() != originX || grid.originY() != originY || grid.originZ() != originZ;
+if ((facesDirty || shapesDirty || bricksDirty || voxelsDirty || paletteDirty || originChanged)
+        && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
+    p = new Packed();
+    boolean allDirty = facesDirty && shapesDirty && bricksDirty && voxelsDirty && paletteDirty;
+    if (allDirty) {
+        ByteBuffer[] voxelBuffers = GpuPacker.packVoxelBuffers(grid, palette);
+        p.data[SrLayout.BUF_FACES] = voxelBuffers[0];
+        p.data[SrLayout.BUF_SHAPES] = voxelBuffers[1];
+        p.data[SrLayout.BUF_BRICK_INDEX] = voxelBuffers[2];
+        p.data[SrLayout.BUF_OCCUPANCY] = voxelBuffers[3];
+        p.data[SrLayout.BUF_BLOCK_IDS] = voxelBuffers[4];
+        p.data[SrLayout.BUF_PALETTE] = voxelBuffers[5];
+    } else {
+        if (facesDirty) p.data[SrLayout.BUF_FACES] = GpuPacker.faces(palette);
+        if (shapesDirty) p.data[SrLayout.BUF_SHAPES] = GpuPacker.shapes(grid.shapes);
+        if (bricksDirty) p.data[SrLayout.BUF_BRICK_INDEX] = GpuPacker.brickIndex(grid);
+        if (voxelsDirty) {
+            p.data[SrLayout.BUF_OCCUPANCY] = GpuPacker.occupancy(grid);
+            p.data[SrLayout.BUF_BLOCK_IDS] = GpuPacker.blockIds(grid);
+        }
+        if (paletteDirty) p.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette);
+    }
+    uploadedFaceVersion = palette.faceVersion();
+    uploadedShapeVersion = grid.shapes.version();
+    uploadedBrickIndexVersion = grid.brickIndexVersion();
+    uploadedVoxelVersion = grid.voxelVersion();
+    uploadedPaletteVersion = palette.paletteVersion();
+    originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
+    ticksSinceFull = 0; sentFull = true;
+}
+if (sentFull) {
                 if (p == null) p = new Packed();
                 scene.originX = originX; scene.originY = originY; scene.originZ = originZ; scene.frame = frame++;
                 p.data[SrLayout.BUF_SCENE] = GpuPacker.scene(scene);
