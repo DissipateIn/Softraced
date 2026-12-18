@@ -23,7 +23,9 @@ public final class VoxelGrid {
     private int slotCount;
     private int[] freeSlots = new int[64];
     private int freeCount;
-    private long version;                           // bumped on every change (for upload throttling)
+    private long version;                           // aggregate change counter
+    private long voxelVersion;                      // occupancy + block-id payload changes
+    private long brickIndexVersion;                 // sparse-brick map changes
     private long dropped;                           // bricks refused because the pool was full
 
     public VoxelGrid(int sizeX, int sizeY, int sizeZ) { this(sizeX, sizeY, sizeZ, SrLayout.MAX_SLOTS); }
@@ -62,12 +64,14 @@ public final class VoxelGrid {
         }
         for (int slot = 0; slot < slotCount; slot++) if (used[slot] && !retained[slot]) freeSlot(slot);
         System.arraycopy(shifted, 0, brickIndex, 0, brickIndex.length);
-        originX = x; originY = y; originZ = z; version++;
+        originX = x; originY = y; originZ = z; version++; brickIndexVersion++;
     }
     public int originX() { return originX; }
     public int originY() { return originY; }
     public int originZ() { return originZ; }
     public long version() { return version; }
+    public long voxelVersion() { return voxelVersion; }
+    public long brickIndexVersion() { return brickIndexVersion; }
     public long droppedBricks() { return dropped; }
 
     public boolean contains(int wx, int wy, int wz) {
@@ -107,6 +111,7 @@ public final class VoxelGrid {
             slot = allocSlot();
             if (slot < 0) { dropped++; return false; }
             brickIndex[c] = slot + 1;
+            brickIndexVersion++;
         }
         int S = SrLayout.OCC_UINTS_PER_SLOT;
         int ow = slot * S + (l >> 5), tw = ow + 16, pw = ow + 32, bit = 1 << (l & 31);
@@ -117,8 +122,9 @@ public final class VoxelGrid {
         if (newO == occupancy[ow] && newT == occupancy[tw] && newP == occupancy[pw] && blockIds[slot * BRICK_VOXELS + l] == newId) return true;
         occupancy[ow] = newO; occupancy[tw] = newT; occupancy[pw] = newP;
         blockIds[slot * BRICK_VOXELS + l] = newId;
+        voxelVersion++;
         version++;
-        if (kind == AIR && isBrickEmpty(slot)) { freeSlot(slot); brickIndex[c] = 0; }
+        if (kind == AIR && isBrickEmpty(slot)) { freeSlot(slot); brickIndex[c] = 0; brickIndexVersion++; }
         return true;
     }
 
@@ -154,7 +160,7 @@ public final class VoxelGrid {
 
     public void clear() {
         Arrays.fill(brickIndex, 0); Arrays.fill(occupancy, 0, Math.max(slotCount, 1) * SrLayout.OCC_UINTS_PER_SLOT, 0);
-        slotCount = 0; freeCount = 0; version++;
+        slotCount = 0; freeCount = 0; version++; voxelVersion++; brickIndexVersion++;
     }
 
     public int usedBricks() { return slotCount - freeCount; }
