@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_capture_report import CaptureError, analyze, analyze_gi_scales, load_capture, summarize
+from gpu_capture_report import (CaptureError, analyze, analyze_gi_scales, analyze_spatial_neighbors,
+                                 analyze_svgf_passes, load_capture, summarize)
 
 
 FIELDS = [
