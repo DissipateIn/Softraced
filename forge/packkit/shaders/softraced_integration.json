@@ -99,7 +99,7 @@
     "directReservoirAgeEncoding": "fractional_M_div_64",
     "giReservoirMetadata": "gres1.w",
     "cameraCutInvalidatesPreviousFrame": true,
-    "directReservoirMaxRepresentedSamples": 160,
+    "directReservoirMaxRepresentedSamples": 176,
     "directReservoirAgeExactness": "M remains below 256; rgba32f spacing preserves all 1/64 age steps"
   },
   "dispatch": {

@@ -116,7 +116,7 @@ def validate_shader_integration_contract() -> None:
     max_represented = option_max("SR_RESTIR_CANDIDATES") + (
         option_max("SR_RESTIR_SPATIAL") + option_max("SR_RESTIR_DISOCC")
     ) * int(mcap_match.group(1))
-    if max_represented != 160 or manifest.get("temporal", {}).get("directReservoirMaxRepresentedSamples") != max_represented or max_represented >= 256:
+    if max_represented != 176 or manifest.get("temporal", {}).get("directReservoirMaxRepresentedSamples") != max_represented or max_represented >= 256:
         raise SystemExit("Direct reservoir M bound must preserve exact float32 age/64 metadata encoding")
     canonical_buffers = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     required_macros = ["SR_CONTRACT_VERSION 1"] + [macro + " 1" for macro in expected_capabilities.values()]
