@@ -10,15 +10,15 @@ import java.util.List;
  * happen on the client thread; this value object is safe to consume on a CPU worker.
  */
 public final class ColumnSnapshot implements WorldView {
-    private static final int WIDTH = 9;
+    private static final int HALO_WIDTH = 9;
     private static final BlockData AIR_DATA = BlockData.airBlock();
     private final int blockX, blockZ, originY, minY, maxYExclusive;
+    private final int startX, startZ, width;
     private final int captureOriginY;
     private final long generation;
     private final Object[] tokens;
     private final BlockData[] states;
     private final int[] stateIds;
-    private final float[] fluidHeights;
 
     private static final StateToken AIR_TOKEN = new StateToken(-1);
 
@@ -28,10 +28,12 @@ public final class ColumnSnapshot implements WorldView {
     }
 
     private ColumnSnapshot(int blockX, int blockZ, int originY, int minY, int maxYExclusive,
-                           long generation, Object[] tokens, BlockData[] states, int[] stateIds, float[] fluidHeights) {
+                           long generation, Object[] tokens, BlockData[] states, int[] stateIds,
+                           int startX, int startZ, int width) {
         this.blockX = blockX;
         this.blockZ = blockZ;
         this.originY = originY;
+        this.startX = startX; this.startZ = startZ; this.width = width;
         this.captureOriginY = Math.max(minY, originY - 1);
         this.minY = minY;
         this.maxYExclusive = maxYExclusive;
@@ -39,24 +41,31 @@ public final class ColumnSnapshot implements WorldView {
         this.tokens = tokens;
         this.states = states;
         this.stateIds = stateIds;
-        this.fluidHeights = fluidHeights;
     }
 
     public static ColumnSnapshot capture(WorldView world, int blockX, int blockZ, int originY,
                                           int top, IdentityHashMap<Object, BlockData> descriptionCache,
                                           long generation) {
+        return capture(world, blockX, blockZ, originY, top, descriptionCache, generation, true);
+    }
+
+    /** Omits the one-block halo when no multi-block model spill checks are required. */
+    public static ColumnSnapshot capture(WorldView world, int blockX, int blockZ, int originY,
+                                          int top, IdentityHashMap<Object, BlockData> descriptionCache,
+                                          long generation, boolean includeHalo) {
         int minY = world.minY();
         int maxY = world.maxYExclusive();
         int y0 = Math.max(minY, originY - 1);
         int height = Math.max(0, top - y0);
-        int[] ids = new int[WIDTH * WIDTH * height];
-        float[] heights = new float[ids.length];
+        int width = includeHalo ? HALO_WIDTH : 8;
+        int startX = blockX - (includeHalo ? 1 : 0), startZ = blockZ - (includeHalo ? 1 : 0);
+        int[] ids = new int[width * width * height];
         IdentityHashMap<Object, Integer> localIds = new IdentityHashMap<>();
         List<BlockData> descriptions = new ArrayList<>();
         int index = 0;
         for (int y = y0; y < top; y++) {
-            for (int z = blockZ - 1; z <= blockZ + 7; z++) {
-                for (int x = blockX - 1; x <= blockX + 7; x++) {
+            for (int z = startZ; z < startZ + width; z++) {
+                for (int x = startX; x < startX + width; x++) {
                     Object state = world.stateAt(x, y, z);
                     Integer id = localIds.get(state);
                     if (id == null) {
@@ -69,21 +78,14 @@ public final class ColumnSnapshot implements WorldView {
                         }
                         descriptions.add(data);
                     }
-                    ids[index] = id;
-                    BlockData captured = descriptions.get(id);
-                    String stateKey = captured == null ? null : captured.stateKey();
-                    boolean embeddedFluid = stateKey != null
-                            && (stateKey.contains("waterlogged=true") || stateKey.contains("fluidlogged=true"));
-                    heights[index] = captured != null && captured.fluid() && !embeddedFluid
-                            ? Math.max(0f, Math.min(1f, world.fluidHeight(state, captured, x, y, z))) : 0f;
-                    index++;
+                    ids[index++] = id;
                 }
             }
         }
         Object[] tokens = new Object[descriptions.size()];
         for (int i = 0; i < tokens.length; i++) tokens[i] = new StateToken(i);
         return new ColumnSnapshot(blockX, blockZ, originY, minY, maxY, generation,
-                tokens, descriptions.toArray(new BlockData[0]), ids, heights);
+                tokens, descriptions.toArray(new BlockData[0]), ids, startX, startZ, width);
     }
 
     private static BlockData copy(BlockData d) {
@@ -104,23 +106,16 @@ public final class ColumnSnapshot implements WorldView {
 
     @Override public Object stateAt(int x, int y, int z) {
         int y0 = captureOriginY;
-        int ix = x - (blockX - 1), iz = z - (blockZ - 1), iy = y - y0;
-        if (ix < 0 || ix >= WIDTH || iz < 0 || iz >= WIDTH || iy < 0
-                || iy >= stateIds.length / (WIDTH * WIDTH)) return AIR_TOKEN;
-        return tokens[stateIds[(iy * WIDTH + iz) * WIDTH + ix]];
+        int ix = x - startX, iz = z - startZ, iy = y - y0;
+        if (ix < 0 || ix >= width || iz < 0 || iz >= width || iy < 0
+                || iy >= stateIds.length / (width * width)) return AIR_TOKEN;
+        return tokens[stateIds[(iy * width + iz) * width + ix]];
     }
 
     @Override public BlockData describe(Object state) {
         if (!(state instanceof StateToken token) || token.id < 0 || token.id >= states.length)
             return AIR_DATA;
         return states[token.id];
-    }
-
-    @Override public float fluidHeightAt(int x, int y, int z) {
-        int ix = x - (blockX - 1), iz = z - (blockZ - 1), iy = y - captureOriginY;
-        if (ix < 0 || ix >= WIDTH || iz < 0 || iz >= WIDTH || iy < 0
-                || iy >= fluidHeights.length / (WIDTH * WIDTH)) return 0f;
-        return fluidHeights[(iy * WIDTH + iz) * WIDTH + ix];
     }
 
     public int blockX() { return blockX; }
