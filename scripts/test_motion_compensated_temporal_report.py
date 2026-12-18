@@ -53,10 +53,12 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         # plane shifts by four pixels, producing two distinct motion fields.
         far = self.texture(width, height)
         near = [
-            ((x * 19 + y * 43 + x * y * 7) & 255) / 255.0,
-            ((x * 53 + y * 11 + x * y * 3) & 255) / 255.0,
-            ((x * 7 + y * 29 + x * y * 17) & 255) / 255.0,
-        ] for y in range(height) for x in range(width)
+            (
+                ((x * 19 + y * 43 + x * y * 7) & 255) / 255.0,
+                ((x * 53 + y * 11 + x * y * 3) & 255) / 255.0,
+                ((x * 7 + y * 29 + x * y * 17) & 255) / 255.0,
+            )
+            for y in range(height) for x in range(width)
         ]
         previous = [
             near[y * width + x] if x >= boundary else far[y * width + x]
