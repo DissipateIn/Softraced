@@ -68,6 +68,11 @@ jobs:
       - name: Self-tests
         working-directory: fabric
         run: ./gradlew selfTest --no-daemon
+      - name: Compare full and dirty-range voxel SSBO uploads
+        working-directory: fabric
+        run: ./gradlew benchmarkVoxelUploads --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: { name: voxel-ssbo-upload-benchmark, path: fabric/build/reports/voxel-upload-benchmark.csv }
       - name: Build Fabric 26.3
         working-directory: fabric
         run: ./gradlew build --no-daemon
