@@ -117,8 +117,12 @@ def summarize(values: Iterable[float]):
     }
 
 
-def analyze(groups, metadata, allow_mismatch=()):
+def analyze(groups, metadata, allow_mismatch=(), baseline_variant=None):
     variants = sorted(groups)
+    if baseline_variant is not None:
+        if baseline_variant not in groups:
+            raise CaptureError(f"unknown baseline variant: {baseline_variant!r}")
+        variants = [baseline_variant] + [variant for variant in variants if variant != baseline_variant]
     baseline = variants[0]
     ignored = set(allow_mismatch)
     mismatches = {}
@@ -200,6 +204,31 @@ def analyze(groups, metadata, allow_mismatch=()):
     return results
 
 
+def analyze_gi_scales(groups, metadata):
+    """Compare exactly 100%, 75%, and 50% GI receiver scales against full resolution."""
+    variants_by_scale = {}
+    for variant, fields in metadata.items():
+        scale = fields.get("gi_render_scale", "").strip()
+        if scale not in {"100", "75", "50"}:
+            raise CaptureError(
+                f"variant {variant!r}: gi_render_scale must be 100, 75, or 50 for a GI-scale comparison"
+            )
+        if scale in variants_by_scale:
+            raise CaptureError(f"multiple variants use gi_render_scale={scale}")
+        variants_by_scale[scale] = variant
+    required = {"100", "75", "50"}
+    if set(variants_by_scale) != required:
+        missing = sorted(required - set(variants_by_scale))
+        extra = sorted(set(variants_by_scale) - required)
+        raise CaptureError(
+            f"GI-scale comparison requires exactly one variant at 100, 75, and 50; missing={missing}, extra={extra}"
+        )
+    return analyze(
+        groups, metadata, allow_mismatch=("gi_render_scale",),
+        baseline_variant=variants_by_scale["100"],
+    )
+
+
 def variants_baseline(results):
     return next(iter(results))
 
@@ -225,7 +254,7 @@ def render_text(results, min_frames):
                 f"protocol target is at least {min_frames}."
             )
         if result["paired_vs_baseline"]:
-            for metric in ("gpu_frame_us", "cpu_frame_us"):
+            for metric in ("gpu_frame_us", "cpu_frame_us", "restir_gi_us"):
                 paired_stats = result["paired_vs_baseline"].get(metric)
                 if paired_stats and paired_stats["percent_delta"]:
                     delta = paired_stats["percent_delta"]["mean"]
@@ -248,6 +277,8 @@ def render_text(results, min_frames):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path, help="combined one-row-per-frame capture CSV")
+    parser.add_argument("--compare-gi-scales", action="store_true",
+                        help="require matched 100/75/50 GI-scale variants and use 100 as the baseline")
     parser.add_argument("--min-frames", type=int, default=1200,
                         help="minimum frames expected per variant (default: 1200)")
     parser.add_argument("--allow-mismatch", nargs="*", default=[],
@@ -260,7 +291,9 @@ def main(argv=None):
         parser.error("--min-frames must be positive")
     try:
         groups, metadata = load_capture(args.csv)
-        results = analyze(groups, metadata, args.allow_mismatch)
+        if args.compare_gi_scales and args.allow_mismatch:
+            raise CaptureError("--compare-gi-scales automatically allows only gi_render_scale to differ")
+        results = analyze_gi_scales(groups, metadata) if args.compare_gi_scales else analyze(groups, metadata, args.allow_mismatch)
     except (OSError, CaptureError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
