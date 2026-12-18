@@ -124,6 +124,30 @@ public final class CoreSelfTest {
         check(dirtyPalette.faceVersion() == faceVersion && dirtyPalette.paletteVersion() > paletteVersion,
                 "material changes only dirty the material-palette SSBO");
 
+        java.nio.ByteBuffer[] olderFull = new java.nio.ByteBuffer[9];
+        java.nio.ByteBuffer[] newerFull = new java.nio.ByteBuffer[9];
+        olderFull[SrLayout.BUF_FACES] = java.nio.ByteBuffer.allocateDirect(8);
+        newerFull[SrLayout.BUF_BLOCK_IDS] = java.nio.ByteBuffer.allocateDirect(16);
+        java.util.List<GpuPacker.BufferUpdate> olderRanges = new java.util.ArrayList<>();
+        olderRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_OCCUPANCY, 0L, java.nio.ByteBuffer.allocateDirect(4)));
+        olderRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BLOCK_IDS, 4L, java.nio.ByteBuffer.allocateDirect(4)));
+        olderRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_SHAPES, 8L, java.nio.ByteBuffer.allocateDirect(4)));
+        java.util.List<GpuPacker.BufferUpdate> newerRanges = new java.util.ArrayList<>();
+        newerRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_OCCUPANCY, 4L, java.nio.ByteBuffer.allocateDirect(4)));
+        newerRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_FACES, 8L, java.nio.ByteBuffer.allocateDirect(4)));
+        GpuPacker.mergePendingUploads(newerFull, newerRanges, olderFull, olderRanges);
+        check(newerFull[SrLayout.BUF_FACES] == olderFull[SrLayout.BUF_FACES]
+                        && newerFull[SrLayout.BUF_BLOCK_IDS] != null,
+                "pending asynchronous upload keeps an older full snapshot and accepts a newer full snapshot");
+        check(newerRanges.size() == 4
+                        && newerRanges.get(0).bufferIndex() == SrLayout.BUF_OCCUPANCY
+                        && newerRanges.get(1).bufferIndex() == SrLayout.BUF_SHAPES
+                        && newerRanges.get(2).bufferIndex() == SrLayout.BUF_OCCUPANCY
+                        && newerRanges.get(3).bufferIndex() == SrLayout.BUF_FACES,
+                "pending asynchronous upload preserves old dirty ranges before newer overlapping ranges");
+        check(newerRanges.stream().noneMatch(update -> update.bufferIndex() == SrLayout.BUF_BLOCK_IDS),
+                "newer full-buffer upload supersedes obsolete pending dirty ranges for that SSBO");
+
         ShapeTable dirtyShapes = new ShapeTable();
         long shapeVersion = dirtyShapes.version();
         dirtyShapes.register(3, new int[ShapeTable.MASK_UINTS]);
