@@ -344,7 +344,6 @@ scale and capture precision. The report returns null summaries when no
 stationary transitions are available.
 
 
-
 ## Offline block-motion-compensated temporal diagnostic
 
 Use `scripts/motion_compensated_temporal_report.py` to estimate coarse image motion between consecutive PNG frames and compare residual temporal change after block translation:
