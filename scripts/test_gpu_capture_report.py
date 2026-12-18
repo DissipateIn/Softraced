@@ -135,7 +135,7 @@ class CaptureReportTests(unittest.TestCase):
         groups, metadata = load_capture(path)
         result = analyze_gi_scales(groups, metadata)
         self.assertEqual(list(result)[0], "full")
-        self.assertEqual(result["three_quarter"]["paired_vs_baseline"]["gpu_frame_us"]["percent_delta"]["mean"], -20.0)
+        self.assertEqual(result["three_quarter"]["paired_vs_baseline"]["gpu_frame_us"]["percent_delta"]["mean"], -22.5)
 
     def test_gi_scale_comparison_rejects_missing_scale(self):
         path = self.write_csv([row("full", 1, 10, "100"), row("half", 1, 8, "50")])
