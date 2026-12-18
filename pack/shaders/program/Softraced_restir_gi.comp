@@ -23,6 +23,8 @@ layout (rgba32f) uniform image2D sr_gres0_image;
 layout (rgba32f) uniform image2D sr_gres1_image;
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
+uniform sampler2D colortex5;
+uniform vec3 worldSunVector;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
 uniform mat4 gbufferPreviousModelView;
@@ -200,7 +202,21 @@ void main() {
 	// variance through better sampling/denoising rather than clipping the estimator.
 	// Translucent voxels are skipped by the opaque GI intersection tracer; apply their
 	// accumulated tint here so indirect light is attenuated through glass and similar blocks.
-	vec3 gi = srGiContribution(acc.y, local, N) * W * selectedVisibility;
+	SrSky waterSky;
+    waterSky.sunDir = worldSunVector.y > 0.0 ? worldSunVector : -worldSunVector;
+    waterSky.sunRadiance = 64.0 * SUNLIGHT_INTENSITY * texelFetch(colortex5, ivec2(skyCaptureRes.x, 0), 0).rgb;
+    waterSky.skyRadiance = 64.0 * SKYLIGHT_INTENSITY * texelFetch(colortex5, ivec2(skyCaptureRes.x, 1), 0).rgb * 0.25;
+    #ifndef IS_OVERWORLD
+        waterSky.sunRadiance = vec3(0.0);
+        waterSky.skyRadiance = vec3(0.0);
+    #endif
+    // Evaluate water reflection separately from the reusable reservoir. Its
+    // reflected direction depends on this receiver's incident sample and must
+    // not be stored as source-independent reservoir radiance.
+    vec3 waterReflectionDir = srGIDir(N, N);
+    vec3 waterReflection = srWaterReflectionAlongRay(local, waterReflectionDir, N,
+            waterSky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE);
+    vec3 gi = srGiContribution(acc.y, local, N) * W * selectedVisibility + waterReflection;
 	float mStore = min(acc.M, SR_RESTIR_GI_MCAP);
 	// M is capped in metadata while W remains the normalized estimator weight.
 	// M is capped to limit temporal history length. Keep the normalized reservoir
