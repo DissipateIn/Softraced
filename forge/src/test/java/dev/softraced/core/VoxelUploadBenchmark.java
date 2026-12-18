@@ -16,7 +16,7 @@ import java.util.Locale;
  * host-side copy/submission overhead only; use an external GPU capture for actual GPU timings.
  */
 public final class VoxelUploadBenchmark {
-    private static final int[] CHANGE_PERCENT = {1, 5, 10, 25, 50, 75, 100};
+    private static final int[] CHANGE_PERCENT = {0, 1, 5, 10, 25, 50, 75, 100};
     private static final int BUFFER_BRICKS = 0, BUFFER_OCCUPANCY = 1, BUFFER_IDS = 2;
 
     private VoxelUploadBenchmark() {}
@@ -107,7 +107,7 @@ public final class VoxelUploadBenchmark {
         BufferSet initial = new BufferSet();
         copyFullSnapshot(grid, initial);
 
-        int changed = Math.max(1, (SrLayout.MAX_SLOTS * percent + 99) / 100);
+        int changed = (SrLayout.MAX_SLOTS * percent + 99) / 100;
         for (int slot = 0; slot < changed; slot++) {
             int bx = slot % 32;
             int by = (slot / 32) % 16;
