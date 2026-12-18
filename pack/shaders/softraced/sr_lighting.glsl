@@ -332,37 +332,6 @@ vec3 srWaterRefractedPathRadiance(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float 
     return radiance + throughput * cappedT * cappedL;
 }
 
-vec3 srWaterReflectionAlongRay(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float maxDist, float lightScale) {
-#if SR_WATER_REFLECTION_GI
-    vec3 o = pos + Ng * 0.02;
-    SrWaterInterfaceHit waterHit = srTraceWaterInterface(o, dir, maxDist);
-    if (!waterHit.hit) return vec3(0.0);
-    float cosTheta = clamp(abs(dot(normalize(dir), waterHit.normal)), 0.0, 1.0);
-    float F = srWaterInterfaceReflectance(cosTheta, waterHit.enteringWater);
-    if (F <= 0.0) return vec3(0.0);
-
-    // Stop just on the incident side so the interface's reflected fraction is
-    // not incorrectly attenuated as though it had entered the water.
-    vec3 incidentEnd = waterHit.position + waterHit.normal * 0.01;
-    vec3 incidentThroughput = srTransmittance(o, incidentEnd);
-    float reflectedMaxDist = max(0.0, maxDist - waterHit.t);
-    if (reflectedMaxDist <= 1e-4) return vec3(0.0);
-    vec3 reflectedDir = normalize(reflect(normalize(dir), waterHit.normal));
-    vec3 reflectedOrigin = waterHit.position + waterHit.normal * 0.02;
-    SrHit reflectedHit = srTrace(reflectedOrigin, reflectedDir, reflectedMaxDist);
-    vec3 reflectedEnd = reflectedHit.hit
-        ? reflectedOrigin + reflectedDir * reflectedHit.t
-        : reflectedOrigin + reflectedDir * reflectedMaxDist;
-    vec3 reflectedThroughput = srTransmittance(reflectedOrigin, reflectedEnd);
-    vec3 reflectedRadiance = reflectedHit.hit
-        ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale)
-        : srSkyAt(reflectedDir, sky);
-    return F * incidentThroughput * reflectedThroughput * reflectedRadiance;
-#else
-    return vec3(0.0);
-#endif
-}
-
 // Sample the geometric hemisphere with a known cosine PDF. Mirroring directions
 // from a shading-normal hemisphere folds probability mass across the horizon and
 // invalidates the assumed pi / cos proposal weight.
@@ -376,14 +345,7 @@ vec3 srGIDir(vec3 N, vec3 Ng) {
 void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo, out vec3 hitNormal) {
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
-	SrWaterInterfaceHit waterHit = srTraceWaterInterface(o, dir, maxDist);
 	SrHit h = srTrace(o, dir, maxDist);
-	if (waterHit.hit && (!h.hit || waterHit.t < h.t)) {
-		hitPos = waterHit.position;
-		hitNormal = waterHit.normal;
-		Lo = srWaterReflectionAlongRay(o, dir, Ng, sky, maxDist, lightScale);
-		return;
-	}
 	if (!h.hit) {
 		hitPos = pos + dir * 1.0e4;
 		Lo = srSkyAt(dir, sky);
