@@ -300,3 +300,45 @@ signal and can be mistaken for rendering instability. Do not use this metric
 for camera-motion sequences or describe it as motion-compensated flicker
 detection. Moving-camera analysis remains a separate future task requiring
 motion compensation or trusted camera metadata.
+
+
+## Camera-motion-aware temporal gating
+
+For sequences that include camera movement, provide one JSON manifest per
+variant. Each manifest uses schema version 1 and lists PNGs in capture order:
+
+```json
+{
+  "schema_version": 1,
+  "capture_id": "same-scene-and-camera-path-identifier",
+  "frames": [
+    {
+      "file": "frame_0001.png",
+      "camera_position": [0.0, 64.0, 0.0],
+      "camera_rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "scene_state_id": "scene-state-0001"
+    },
+    {
+      "file": "frame_0002.png",
+      "camera_position": [0.0, 64.0, 0.0],
+      "camera_rotation_xyzw": [0.0, 0.0, 0.0, 1.0],
+      "scene_state_id": "scene-state-0001"
+    }
+  ]
+}
+```
+
+Run `scripts/camera_motion_temporal_report.py` with paired manifests and
+matching image directories. It validates that baseline and candidate used the
+same capture identifier, ordered frame names, camera pose, and scene-state
+identifiers. It then scores only transitions whose camera translation and
+rotation remain within the configured stationary thresholds. Camera-moving or
+scene-changing transitions are explicitly excluded and counted.
+
+This is motion-aware gating, **not motion compensation**. It does not estimate
+optical flow, reproject pixels, or recover the expected image under camera
+motion. The capture producer must update `scene_state_id` whenever visible
+non-camera content changes; a stale identifier can invalidate the interpretation.
+The thresholds are in world units and degrees and must match the coordinate
+scale and capture precision. The report returns null summaries when no
+stationary transitions are available.
