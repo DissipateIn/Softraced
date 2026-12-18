@@ -433,3 +433,46 @@ python scripts/gpu_capture_report.py gi-resolution-capture.csv --compare-gi-scal
 ```
 
 The mode requires exactly one 100%, 75%, and 50% variant, selects 100% as the baseline regardless of variant names, permits only `gi_render_scale` to differ, and enforces identical frame-index sets and all other metadata. It reports paired full-frame and ReSTIR GI timing deltas. Pair these captures with identical screenshot sequences and image-quality/temporal-stability reports; a faster GI pass is not acceptable if it introduces disocclusion leaks, thin-geometry loss, unstable moving surfaces, or unacceptable reconstruction error. Keep 100% as the default until both performance and image-quality evidence pass on each target renderer.
+
+
+## Exporting in-game runtime telemetry
+
+The mod writes rolling summaries to Minecraft's `latest.log`. After a
+representative session, preserve the complete log and run the offline exporter:
+
+```sh
+python3 scripts/runtime_log_telemetry.py path/to/latest.log \
+  --json-out captures/runtime-telemetry.json \
+  --csv-out captures/runtime-telemetry.csv
+```
+
+The exporter recognizes:
+- GPU pass query windows (voxel trace, ReSTIR direct/spatial/GI, SVGF à-trous,
+  and other), which are completed GPU timestamp-query durations in microseconds.
+- Snapshot capture-work and worker-processing CPU time per 120-tick window,
+  including average processed snapshots and queue high-water context.
+- Snapshot capture-to-render-upload CPU latency and worker publication-to-upload
+  queue delay.
+- CPU buffer-packing and CPU upload-submission windows, including average bytes
+  and buffer counts.
+
+JSON preserves each reported window's source line, sample count, metric name,
+and original unit. CSV is a flat one-row-per-window view. The exporter does not
+reconstruct individual frame samples from percentiles, convert CPU submission
+time into GPU time, infer missing metrics, or claim that an absent log line is
+a zero. A missing GPU pass window may mean the relevant adapter did not produce
+120 completed samples, profiling was unavailable on that backend, or the log
+was captured before the window completed.
+
+For mobile OpenGL ES / translation-layer sessions, treat GPU-pass data as
+available only when the adapter actually reports completed GPU queries. Desktop
+OpenGL timestamp queries are intentionally disabled on unsupported GLES
+contexts; CPU capture, processing, packing, and submission metrics remain
+separate and must not be relabeled as GPU time.
+
+For repeatable A/B analysis, keep the original `latest.log`, the JSON/CSV
+exports, the completed GPU capture CSV, screenshots, exact mod and shader-pack
+builds, and device/renderer metadata together. The existing
+`scripts/gpu_capture_report.py` still requires real per-frame capture-tool
+measurements; this log exporter is a complementary window-summary extractor,
+not a replacement for per-frame GPU capture.
