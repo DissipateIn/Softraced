@@ -277,12 +277,14 @@ vec3 srWaterReflectionAlongRay(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float max
     // not incorrectly attenuated as though it had entered the water.
     vec3 incidentEnd = waterHit.position + waterHit.normal * 0.01;
     vec3 incidentThroughput = srTransmittance(o, incidentEnd);
+    float reflectedMaxDist = max(0.0, maxDist - waterHit.t);
+    if (reflectedMaxDist <= 1e-4) return vec3(0.0);
     vec3 reflectedDir = normalize(reflect(normalize(dir), waterHit.normal));
     vec3 reflectedOrigin = waterHit.position + waterHit.normal * 0.02;
-    SrHit reflectedHit = srTrace(reflectedOrigin, reflectedDir, maxDist);
+    SrHit reflectedHit = srTrace(reflectedOrigin, reflectedDir, reflectedMaxDist);
     vec3 reflectedEnd = reflectedHit.hit
         ? reflectedOrigin + reflectedDir * reflectedHit.t
-        : reflectedOrigin + reflectedDir * maxDist;
+        : reflectedOrigin + reflectedDir * reflectedMaxDist;
     vec3 reflectedThroughput = srTransmittance(reflectedOrigin, reflectedEnd);
     vec3 reflectedRadiance = reflectedHit.hit
         ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale)
