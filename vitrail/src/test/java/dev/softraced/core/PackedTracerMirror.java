@@ -95,6 +95,26 @@ public final class PackedTracerMirror {
     }
 
     /** Float transcription of srTransmittance over the packed SSBO buffers. */
+    /** Snell refraction; interface normal points back into the incident medium. Null means total internal reflection. */
+    static float[] waterRefractDirection(float dx, float dy, float dz,
+                                         float nx, float ny, float nz, boolean enteringWater) {
+        float dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        float nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (!(dl > 1e-12) || !(nl > 1e-12)) return null;
+        dx /= dl; dy /= dl; dz /= dl;
+        nx /= nl; ny /= nl; nz /= nl;
+        float cosI = Math.max(0.0, Math.min(1.0, -(dx * nx + dy * ny + dz * nz)));
+        float eta = enteringWater ? 1.0 / 1.333 : 1.333;
+        float k = 1.0 - eta * eta * (1.0 - cosI * cosI);
+        if (k < 0.0) return null;
+        float scale = eta * cosI - (float)Math.sqrt(Math.max(0.0, k));
+        float rx = eta * dx + scale * nx;
+        float ry = eta * dy + scale * ny;
+        float rz = eta * dz + scale * nz;
+        float rl = (float)Math.sqrt(rx * rx + ry * ry + rz * rz);
+        return rl > 1e-12 ? new float[]{(float)(rx / rl), (float)(ry / rl), (float)(rz / rl)} : null;
+    }
+
     static float waterInterfaceReflectance(float cosTheta, boolean enteringWater) {
         float cosI = Math.max(0f, Math.min(1f, cosTheta));
         float n1 = enteringWater ? 1f : 1.333f;
