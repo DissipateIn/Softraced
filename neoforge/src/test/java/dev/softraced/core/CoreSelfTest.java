@@ -182,20 +182,25 @@ public final class CoreSelfTest {
         VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity,
                 5.5, 5.5, 5.5, 15.5, 10.5, 5.5, angledWaterTr);
         double angledCos = 2.0 / Math.sqrt(5.0);
-        double angledF = waterF0 + (1.0 - waterF0) * Math.pow(1.0 - angledCos, 5.0);
+        double angledFEnter = VoxelTracer.waterInterfaceReflectance(angledCos, true);
+        double angledFExit = VoxelTracer.waterInterfaceReflectance(angledCos, false);
         double angledWaterLength = 2.0 / angledCos;
         double angledInterfaceT = 1.0 - angledF;
         check(Math.abs(angledWaterTr[0] - (float)Math.exp(-waterSigma[0] * angledWaterLength)
                         * (float)(angledInterfaceT * angledInterfaceT)) < 2e-5,
                 "oblique water transmission increases Fresnel loss and preserves physical path length");
-        float normalReflectance = VoxelTracer.waterInterfaceReflectance(1.0);
-        float grazingReflectance = VoxelTracer.waterInterfaceReflectance(0.1);
-        float packedNormalReflectance = PackedTracerMirror.waterInterfaceReflectance(1f);
+        float normalReflectance = VoxelTracer.waterInterfaceReflectance(1.0, true);
+        float grazingAirReflectance = VoxelTracer.waterInterfaceReflectance(0.1, true);
+        float totalInternalReflectance = VoxelTracer.waterInterfaceReflectance(0.5, false);
+        float packedNormalReflectance = PackedTracerMirror.waterInterfaceReflectance(1f, true);
+        float packedTotalInternalReflectance = PackedTracerMirror.waterInterfaceReflectance(0.5f, false);
         check(Math.abs(normalReflectance - (float)waterF0) < 1e-6
                 && Math.abs(normalReflectance + normalInterfaceT - 1f) < 1e-6
-                && grazingReflectance > normalReflectance
-                && Math.abs(packedNormalReflectance - normalReflectance) < 1e-6,
-                "water Fresnel reflection and transmission conserve interface energy and match the packed reference");
+                && grazingAirReflectance > normalReflectance
+                && totalInternalReflectance == 1f
+                && Math.abs(packedNormalReflectance - normalReflectance) < 1e-6
+                && Math.abs(packedTotalInternalReflectance - totalInternalReflectance) < 1e-6,
+                "exact water Fresnel conserves energy, distinguishes entry/exit, handles total internal reflection, and matches packed reference");
         float[] waterBlockMode = new float[3];
         VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
                 VoxelTracer.TRANSPARENCY_PER_BLOCK, waterBlockMode);
