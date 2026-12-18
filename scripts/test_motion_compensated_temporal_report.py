@@ -171,9 +171,9 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         self.assertEqual(report["scored_transitions"], 1)
         self.assertEqual(report["low_coverage_transitions"], 1)
         self.assertEqual(report["inconclusive_transitions"], 1)
-        self.assertEqual(report["motion_compensated_linear_rgb_rmse"]["count"], 1)
+        self.assertEqual(report["motion_compensated_linear_rgb_rmse"]["samples"], 1)
         self.assertAlmostEqual(report["motion_compensated_linear_rgb_rmse"]["mean"], 0.1)
-        self.assertEqual(report["valid_pixel_coverage"]["count"], 2)
+        self.assertEqual(report["valid_pixel_coverage"]["samples"], 2)
 
     def test_no_legal_match_returns_a_rejected_block_without_unpacking_error(self):
         pixels = self.texture(8, 8)
