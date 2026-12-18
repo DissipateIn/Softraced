@@ -219,9 +219,10 @@ class CaptureReportTests(unittest.TestCase):
 
     def test_spatial_round_comparison_rejects_unmatched_candidate_budget(self):
         baseline = row("one", 1, 10, spatial_rounds="1")
+        middle = row("two", 1, 11, spatial_rounds="2")
         candidate = row("three", 1, 9, spatial_rounds="3")
         candidate["direct_candidate_count"] = "32"
-        path = self.write_csv([baseline, candidate])
+        path = self.write_csv([baseline, middle, candidate])
         groups, metadata = load_capture(path)
         with self.assertRaisesRegex(CaptureError, "direct_candidate_count"):
             analyze_spatial_rounds(groups, metadata)
