@@ -108,12 +108,17 @@ public final class VoxelUploadBenchmark {
         copyFullSnapshot(grid, initial);
 
         int changed = (SrLayout.MAX_SLOTS * percent + 99) / 100;
+        // Mix brick removal (dirties the index plus pooled slot data) with an in-place
+        // voxel edit (dirties occupancy and IDs without changing the brick index).
+        int removedBricks = (changed + 1) / 2;
         for (int slot = 0; slot < changed; slot++) {
             int bx = slot % 32;
             int by = (slot / 32) % 16;
             int bz = slot / (32 * 16);
-            boolean ok = grid.setKind(bx * 8 + 1, by * 8, bz * 8,
-                    2 + (slot % 100), VoxelGrid.TRANSLUCENT);
+            boolean ok = slot < removedBricks
+                    ? grid.setKind(bx * 8, by * 8, bz * 8, 0, VoxelGrid.AIR)
+                    : grid.setKind(bx * 8 + 1, by * 8, bz * 8,
+                            2 + (slot % 100), VoxelGrid.TRANSLUCENT);
             if (!ok) throw new IllegalStateException("benchmark failed to update slot " + slot);
         }
 
