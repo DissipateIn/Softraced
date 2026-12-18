@@ -194,9 +194,13 @@ public final class SrEngine {
     /** Registers a custom 3D model for a block id (e.g. "minecraft:lantern"). Throws if larger than 16^3. */
     public void setModel(String blockKey, VoxModel m) {
         m.cellCounts();                                   // throws if larger than 2x2x2 blocks (32^3 voxels)
+        boolean hadMultiBlockModels = bigModels > 0;
         models.put(blockKey, m);
         bigModels = 0;
         for (VoxModel v : models.values()) { int[] c = v.cellCounts(); if (c[0] * c[1] * c[2] > 1) bigModels++; }
+        // A pending compact snapshot has no west/north spill halo. Invalidate it when
+        // model registration changes whether the halo is required.
+        if (hadMultiBlockModels != (bigModels > 0)) resetWorld();
         cache.clear(); snapshotInfoCache.clear();
     }
 
