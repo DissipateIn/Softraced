@@ -262,7 +262,8 @@ def main() -> None:
         raise SystemExit("Direct ReSTIR must expose one to three sequential spatial rounds")
     if "[4 8 10 12 16 20 24]" not in settings_source:
         raise SystemExit("Direct ReSTIR spatial radius options must include the Photonics 10-pixel radius")
-    if "#if SR_RESTIR_SPATIAL_ROUNDS > 1\nimage.sr_spatial_res_image" not in shader_properties or "deferred4_d.enabled" not in shader_properties or "deferred4_e.enabled" not in shader_properties:
+    spatial_schedule = (SHADERS / "shaders.properties").read_text(encoding="utf-8")
+    if "#if SR_RESTIR_SPATIAL_ROUNDS > 1\nimage.sr_spatial_res_image" not in spatial_schedule or "deferred4_d.enabled" not in spatial_schedule or "deferred4_e.enabled" not in spatial_schedule:
         raise SystemExit("Direct ReSTIR intermediate image and optional spatial dispatches must be declared")
 
     buffers_source = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
