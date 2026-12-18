@@ -413,7 +413,7 @@ public final class CoreSelfTest {
             float h = sx == 2 ? 0.25f : (sx == 3 ? 0.5f : 0.75f);
             slopeGrid.setFluid(sx, 1, sz, 9, h);
         }
-        long slopeCorners = FluidSurface.corners(slopeGrid, surfacePalette.colorOpacity, 3, 1, 3, 9);
+        long slopeCorners = FluidSurface.corners(slopeGrid, 3, 1, 3, 9);
         double slopeHeight = FluidSurface.height(slopeCorners, 0.5, 0.5);
         double slopeX = FluidSurface.slopeX(slopeCorners, 0.5);
         double slopeCosine = FluidSurface.incidenceCosine(slopeCorners, 0.5, 0.5, 0.0, -1.0, 0.0);
