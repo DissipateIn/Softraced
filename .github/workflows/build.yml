@@ -2,7 +2,7 @@ name: Build Softraced (Forge 1.20.1, NeoForge 1.21.1, Fabric 26.3, Fabric 1.21.1
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: ['**']
   push:
     branches: [main]
 
