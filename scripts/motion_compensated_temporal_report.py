@@ -3,14 +3,13 @@
 
 This is an offline diagnostic, not a substitute for renderer-side reprojection.
 It uses deterministic block matching in linear-light luminance, forward/backward
-consistency to reject likely occlusions, and a configurable match-error gate.
+consistency and match-error gates to reject likely occlusions and false matches.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import math
-import statistics
 import sys
 from pathlib import Path
 
@@ -65,13 +64,21 @@ def estimate_valid_blocks(previous, current, width, height, block, radius,
     previous_luma = luminance(previous)
     current_luma = luminance(current)
     valid = []
-    rejected = {"no_match": 0, "forward_backward": 0, "match_error": 0}
+    rejected = {
+        "no_match": 0,
+        "forward_backward": 0,
+        "match_error": 0,
+        "reverse_match_error": 0,
+    }
     for x, y in _grid(width, height, block):
         error, dx, dy = _best_match(
             previous_luma, current_luma, width, height, x, y, block, radius
         )
         if not math.isfinite(error):
             rejected["no_match"] += 1
+            continue
+        if error > max_match_error:
+            rejected["match_error"] += 1
             continue
         reverse_error, reverse_dx, reverse_dy = _best_match(
             current_luma, previous_luma, width, height,
@@ -83,8 +90,11 @@ def estimate_valid_blocks(previous, current, width, height, block, radius,
         if math.hypot(dx + reverse_dx, dy + reverse_dy) > consistency_tolerance:
             rejected["forward_backward"] += 1
             continue
-        if error > max_match_error:
-            rejected["match_error"] += 1
+        # A geometrically consistent reverse vector can still be a poor match
+        # (for example, an occluded or repetitive-texture block). Gate its SAD
+        # independently instead of accepting it merely because it is finite.
+        if reverse_error > max_match_error:
+            rejected["reverse_match_error"] += 1
             continue
         valid.append((x, y, dx, dy, error))
     return valid, rejected
@@ -226,9 +236,9 @@ def main(argv=None):
             },
             "interpretation": (
                 "Lower residual indicates greater frame-to-frame agreement after coarse block translation. "
-                "Forward/backward-inconsistent blocks and high-error blocks are rejected. Low coverage means "
-                "the result is inconclusive; this offline metric cannot distinguish all disocclusions, animated "
-                "content, transparency changes, or complex/deforming motion."
+                "Forward/backward-inconsistent blocks and high-error blocks in either matching direction are "
+                "rejected. Low coverage means the result is inconclusive; this offline metric cannot distinguish "
+                "all disocclusions, animated content, transparency changes, or complex/deforming motion."
             ),
             "baseline": baseline,
             "candidate": candidate,
