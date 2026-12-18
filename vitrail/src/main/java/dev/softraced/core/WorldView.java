@@ -51,39 +51,6 @@ public interface WorldView {
             return property.equals("height") ? (int)Math.round(Double.parseDouble(value) * 1000.0) : Integer.parseInt(value);
         } catch (RuntimeException ignored) { return -1; }
     }
-    /** Uses the native FluidState height API when available, retaining the state-key fallback on renamed runtimes. */
-    static float nativeFluidHeight(Object state, Object world, Object pos, float fallback) {
-        try {
-            java.lang.reflect.Method getter = null;
-            for (java.lang.reflect.Method method : state.getClass().getMethods())
-                if (method.getName().equals("getFluidState") && method.getParameterCount() == 0) { getter = method; break; }
-            if (getter == null) return fallback;
-            Object fluid = getter.invoke(state);
-            if (fluid == null) return fallback;
-            for (java.lang.reflect.Method method : fluid.getClass().getMethods()) {
-                if (method.getName().equals("isEmpty") && method.getParameterCount() == 0
-                        && Boolean.TRUE.equals(method.invoke(fluid))) return 0f;
-                if (!method.getName().equals("getHeight") || method.getParameterCount() != 2) continue;
-                Class<?>[] types = method.getParameterTypes();
-                if (!types[0].isInstance(world) || !types[1].isInstance(pos)) continue;
-                Object value = method.invoke(fluid, world, pos);
-                if (value instanceof Number number) {
-                    float height = number.floatValue();
-                    if (Float.isFinite(height)) return Math.max(0f, Math.min(1f, height));
-                }
-            }
-            for (java.lang.reflect.Method method : fluid.getClass().getMethods()) {
-                if (method.getName().equals("getOwnHeight") && method.getParameterCount() == 0) {
-                    Object value = method.invoke(fluid);
-                    if (value instanceof Number number) {
-                        float height = number.floatValue();
-                        if (Float.isFinite(height)) return Math.max(0f, Math.min(1f, height));
-                    }
-                }
-            }
-        } catch (Throwable ignored) { }
-        return Math.max(0f, Math.min(1f, fallback));
-    }
 
 }
 
