@@ -190,14 +190,7 @@ if (palette.paletteVersion() != uploadedVersions[5]) {
         pending.updateAndGet(old -> {
             if (p.epoch != epoch) return old;
             if (old == null || old.epoch != p.epoch) return p;
-            for (int i = 0; i < p.data.length; i++)
-                if (p.data[i] == null) p.data[i] = old.data[i];
-            java.util.List<GpuPacker.BufferUpdate> merged = new java.util.ArrayList<>();
-            for (GpuPacker.BufferUpdate update : old.updates)
-                if (p.data[update.bufferIndex()] == null) merged.add(update);
-            merged.addAll(p.updates);
-            p.updates.clear();
-            p.updates.addAll(merged);
+            GpuPacker.mergePendingUploads(p.data, p.updates, old.data, old.updates);
             return p;
         });
     }
