@@ -291,7 +291,8 @@ def main(argv=None):
         parser.error("--min-frames must be positive")
     try:
         groups, metadata = load_capture(args.csv)
-        if args.compare_gi_scales and args.allow_mismatch:\n            raise CaptureError("--compare-gi-scales automatically allows only gi_render_scale to differ")
+        if args.compare_gi_scales and args.allow_mismatch:
+            raise CaptureError("--compare-gi-scales automatically allows only gi_render_scale to differ")
         results = analyze_gi_scales(groups, metadata) if args.compare_gi_scales else analyze(groups, metadata, args.allow_mismatch)
     except (OSError, CaptureError) as exc:
         print(f"error: {exc}", file=sys.stderr)
