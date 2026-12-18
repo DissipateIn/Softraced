@@ -318,7 +318,7 @@ vec3 srTransmittance(vec3 a, vec3 b) {
         bool waterEnd = waterVoxel && a.y + d.y * (segmentEnd - 1e-5) < float(v.y) + fluidHeight;
         bool firstWaterState = !waterStateKnown;
         if (firstWaterState) {
-            insideWater = waterVoxel && a.y < float(v.y) + fluidHeight;
+            insideWater = waterVoxel && a.y < float(v.y) + fluidHeight - 1e-5;
             waterStateKnown = true;
         }
         if (waterStart != insideWater) {
