@@ -224,8 +224,8 @@ if (palette.paletteVersion() != uploadedVersions[5]) { packed.data[SrLayout.BUF_
     }
 
     private void upload(Packed packed) {
-        if (packed.snapshotStartedNanos != 0L) PIPELINE_TIMING.record(System.nanoTime() - packed.snapshotStartedNanos);
         if (packed == null) return;
+        if (packed.snapshotStartedNanos != 0L) PIPELINE_TIMING.record(System.nanoTime() - packed.snapshotStartedNanos);
         if (packed.publishedNanos != 0L) QUEUE_TIMING.record(System.nanoTime() - packed.publishedNanos);
         long startedNanos = System.nanoTime();
         long bytes = 0L;
