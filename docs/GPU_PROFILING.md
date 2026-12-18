@@ -233,3 +233,37 @@ When diagnosing shader-pack behavior, record the exact shader-pack ZIP version
 as well as the mod JAR version. The mod and shader pack must be from matching
 Softraced releases; a stale pack can expose missing settings and unrelated
 shader preprocessing errors.
+
+
+## Paired screenshot image-quality comparison
+
+Use `scripts/image_quality_report.py` to compare aligned baseline and
+candidate PNG captures. It uses only the Python standard library, decodes
+non-interlaced 8-bit PNG images, linearizes sRGB before RGB error metrics, and
+reports per-frame linear RGB RMSE/PSNR/MAE, per-channel RMSE, alpha MAE, and
+mean 8x8-window luminance SSIM. RGBA images are composited over black by
+default; an explicit linear-RGB background can be supplied.
+
+Compare either one pair of files or two directories containing matching PNG
+filenames:
+
+```sh
+python3 scripts/image_quality_report.py captures/scene-A captures/scene-B \
+  --json-out captures/image-quality.json
+```
+
+For a single screenshot pair:
+
+```sh
+python3 scripts/image_quality_report.py baseline.png candidate.png
+```
+
+Only compare the same scene, frame index, resolution, camera transform, and
+render settings. Directory mode rejects missing or extra filenames, and file
+mode rejects mismatched dimensions. The report does not align images, estimate
+camera motion, measure temporal stability, prove unbiased radiance, or measure
+GPU performance. SSIM is a non-overlapping 8x8 luminance-window statistic,
+not a perceptual certification. Review difference images and representative
+motion sequences alongside numeric results; do not accept a faster variant
+when it introduces structured bias, light leaks, flicker, or unacceptable
+detail loss.
