@@ -112,13 +112,16 @@ public final class VoxelTracer {
 
     /** Backwards-compatible default: tint every translucent block crossed. */
     /** Schlick dielectric transmission for an air/water interface (water IOR ~= 1.333). */
-    private static float waterInterfaceTransmission(double cosTheta) {
+    static float waterInterfaceReflectance(double cosTheta) {
         double c = Math.max(0.0, Math.min(1.0, cosTheta));
         double f0 = (1.333 - 1.0) / (1.333 + 1.0);
         f0 *= f0;
         double m = 1.0 - c;
-        double reflectance = f0 + (1.0 - f0) * m * m * m * m * m;
-        return (float) (1.0 - reflectance);
+        return (float) (f0 + (1.0 - f0) * m * m * m * m * m);
+    }
+
+    private static float waterInterfaceTransmission(double cosTheta) {
+        return 1f - waterInterfaceReflectance(cosTheta);
     }
 
     public static void transmittance(VoxelGrid g, float[] palette, double ax, double ay, double az,
