@@ -14,7 +14,9 @@ import java.util.concurrent.atomic.AtomicReference;
 final class GlUploader {
 
     /** Packed buffers by SSBO index; null entries are unchanged. */
-    static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; int epoch; }
+    static final class Packed { final ByteBuffer[] data = new ByteBuffer[9];
+        final java.util.List<GpuPacker.BufferUpdate> updates = new java.util.ArrayList<>();
+        int epoch; }
 
     private Object lastHolder;
     private final int[] ids = new int[9];                          // GL ids by SSBO index (3..8 used)
@@ -23,7 +25,7 @@ final class GlUploader {
     private volatile int epoch;
     // worker-side state (guarded by the engine lock)
     private int seenEpoch = -1, ticksSinceFull = 1000, frame;
-    private long uploadedVersion = -1;
+    private final long[] uploadedVersions = new long[6]; // faces, shapes, brick index, occupancy, block IDs, palette
     private boolean sentFull;
     private int originX, originY, originZ;
 
@@ -55,22 +57,62 @@ final class GlUploader {
         final int packingEpoch = epoch;
         try {
             VoxelGrid grid = engine.grid; BlockPalette palette = engine.palette; SceneState scene = engine.scene;
-            if (seenEpoch != epoch) { seenEpoch = epoch; uploadedVersion = -1; ticksSinceFull = 1000; sentFull = false; }
+            if (seenEpoch != epoch) { seenEpoch = epoch; java.util.Arrays.fill(uploadedVersions, -1L); ticksSinceFull = 1000; sentFull = false; }
             ticksSinceFull++;
             Packed p = null;
-            if (grid.dataVersion() != uploadedVersion && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
+            boolean dirty = palette.faceVersion() != uploadedVersions[0]
+                    || grid.shapes.version() != uploadedVersions[1]
+                    || grid.brickIndexVersion() != uploadedVersions[2]
+                    || grid.occupancyVersion() != uploadedVersions[3]
+                    || grid.blockIdVersion() != uploadedVersions[4]
+                    || palette.paletteVersion() != uploadedVersions[5];
+            if (dirty && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
                 p = new Packed();
-                ByteBuffer[] voxelBuffers = GpuPacker.packVoxelBuffers(grid, palette);
-                p.data[SrLayout.BUF_FACES] = voxelBuffers[0];
-                p.data[SrLayout.BUF_SHAPES] = voxelBuffers[1];
-                p.data[SrLayout.BUF_BRICK_INDEX] = voxelBuffers[2];
-                p.data[SrLayout.BUF_OCCUPANCY] = voxelBuffers[3];
-                p.data[SrLayout.BUF_BLOCK_IDS] = voxelBuffers[4];
-                p.data[SrLayout.BUF_PALETTE] = voxelBuffers[5];
+                if (palette.faceVersion() != uploadedVersions[0]) { p.data[SrLayout.BUF_FACES] = GpuPacker.faces(palette); uploadedVersions[0] = palette.faceVersion(); }
+                if (grid.shapes.version() != uploadedVersions[1]) { p.data[SrLayout.BUF_SHAPES] = GpuPacker.shapes(grid.shapes); uploadedVersions[1] = grid.shapes.version(); }
+                if (grid.brickIndexVersion() != uploadedVersions[2]) {
+        int[] range = grid.consumeBrickIndexDirtyRange();
+        int count = range[1] - range[0];
+        if (uploadedVersions[2] < 0L || count <= 0 || (long) count * Integer.BYTES >= SrLayout.SIZE_BRICK_INDEX / 2L) {
+            p.data[SrLayout.BUF_BRICK_INDEX] = GpuPacker.brickIndex(grid);
+        } else {
+            p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BRICK_INDEX,
+                    (long) range[0] * Integer.BYTES, GpuPacker.brickIndexRange(grid, range[0], count)));
+        }
+        uploadedVersions[2] = grid.brickIndexVersion();
+    }
+    if (grid.occupancyVersion() != uploadedVersions[3]) {
+        int[] range = grid.consumeOccupancyDirtyRange();
+        int count = range[1] - range[0];
+        long bytes = (long) count * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES;
+        if (uploadedVersions[3] < 0L || count <= 0 || bytes >= SrLayout.SIZE_OCCUPANCY / 2L) {
+            p.data[SrLayout.BUF_OCCUPANCY] = GpuPacker.occupancy(grid);
+        } else {
+            p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_OCCUPANCY,
+                    (long) range[0] * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES,
+                    GpuPacker.occupancyRange(grid, range[0], count)));
+        }
+        uploadedVersions[3] = grid.occupancyVersion();
+    }
+    if (grid.blockIdVersion() != uploadedVersions[4]) {
+        int[] range = grid.consumeBlockIdDirtyRange();
+        int count = range[1] - range[0];
+        long bytes = (long) count * VoxelGrid.BRICK_VOXELS * Short.BYTES;
+        if (uploadedVersions[4] < 0L || count <= 0 || bytes >= SrLayout.SIZE_BLOCK_IDS / 2L) {
+            p.data[SrLayout.BUF_BLOCK_IDS] = GpuPacker.blockIds(grid);
+        } else {
+            p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BLOCK_IDS,
+                    (long) range[0] * VoxelGrid.BRICK_VOXELS * Short.BYTES,
+                    GpuPacker.blockIdsRange(grid, range[0], count)));
+        }
+        uploadedVersions[4] = grid.blockIdVersion();
+    }
+if (palette.paletteVersion() != uploadedVersions[5]) { p.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette); uploadedVersions[5] = palette.paletteVersion(); }
                 originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
-                uploadedVersion = grid.dataVersion(); ticksSinceFull = 0; sentFull = true;
+                ticksSinceFull = 0; sentFull = true;
             }
             if (sentFull) {
+                originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
                 if (p == null) p = new Packed();
                 scene.originX = originX; scene.originY = originY; scene.originZ = originZ; scene.frame = frame++;
                 p.data[SrLayout.BUF_SCENE] = GpuPacker.scene(scene);
@@ -90,7 +132,14 @@ final class GlUploader {
         pending.updateAndGet(old -> {
             if (p.epoch != epoch) return old;
             if (old == null || old.epoch != p.epoch) return p;
-            for (int i = 0; i < p.data.length; i++) if (p.data[i] == null) p.data[i] = old.data[i];
+            for (int i = 0; i < p.data.length; i++)
+                if (p.data[i] == null) p.data[i] = old.data[i];
+            java.util.List<GpuPacker.BufferUpdate> merged = new java.util.ArrayList<>();
+            for (GpuPacker.BufferUpdate update : old.updates)
+                if (p.data[update.bufferIndex()] == null) merged.add(update);
+            merged.addAll(p.updates);
+            p.updates.clear();
+            p.updates.addAll(merged);
             return p;
         });
     }
@@ -103,7 +152,11 @@ final class GlUploader {
 
     private void upload(Packed p) {
         try {
-            for (int i = 0; i < p.data.length; i++) if (p.data[i] != null) IrisBridge.write(ids[i], p.data[i]);
+            for (int i = 0; i < p.data.length; i++) {
+                if (p.data[i] != null) IrisBridge.write(ids[i], p.data[i]);
+                for (GpuPacker.BufferUpdate update : p.updates) if (update.bufferIndex() == i)
+                    IrisBridge.writeRange(ids[i], update.offset(), update.data());
+            }
             everUploaded = true;
         } catch (Throwable t) {
             SoftracedNeoForge.LOGGER.error("Softraced upload failed - disabled until the pack is reloaded", t);

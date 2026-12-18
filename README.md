@@ -91,7 +91,7 @@ Use the [runtime test matrix](docs/MOBILE_RENDERER_TEST_MATRIX.md) to run and re
 5. Place the shader pack in `shaderpacks/`.
 6. Enable the shader pack and keep the pack-side and mod-side window settings aligned.
 
-Softraced remains inactive when the selected shader pack does not declare and size-match the expected SSBO buffers.
+Softraced remains inactive when the selected shader pack does not declare and size-match the expected SSBO buffers. CPU-side dirty versions track face colours, shape masks, brick indices, occupancy, block IDs, and material palettes independently. Brick-index cells and voxel occupancy/block-ID slots use bounded contiguous byte-range updates when the dirty span is small; large spans fall back to a full-buffer upload. Face colours, shapes, and material palettes remain per-buffer uploads.
 
 ## Configuration
 

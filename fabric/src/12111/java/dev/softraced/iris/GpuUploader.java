@@ -6,7 +6,9 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class GpuUploader {
-    public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9]; int epoch; }
+    public static final class Packed { final ByteBuffer[] data = new ByteBuffer[9];
+        final java.util.List<GpuPacker.BufferUpdate> updates = new java.util.ArrayList<>();
+        int epoch; }
 
     private static final TimingWindow PACK_TIMING = new TimingWindow("CPU buffer packing");
     private static final TimingWindow UPLOAD_TIMING = new TimingWindow("GPU buffer upload submission");
@@ -45,7 +47,7 @@ public final class GpuUploader {
     private volatile boolean ready, disabled, everUploaded;
     private volatile int epoch;
     private int seenEpoch = -1, ticksSinceFull = 1000, frame;
-    private long uploadedVersion = -1;
+    private final long[] uploadedVersions = new long[6]; // faces, shapes, brick index, occupancy, block IDs, palette
     private boolean sentFull;
     private int originX, originY, originZ;
 
@@ -80,22 +82,62 @@ public final class GpuUploader {
         VoxelGrid grid = engine.grid;
         BlockPalette palette = engine.palette;
         SceneState scene = engine.scene;
-        if (seenEpoch != epoch) { seenEpoch = epoch; uploadedVersion = -1; ticksSinceFull = 1000; sentFull = false; }
+        if (seenEpoch != epoch) { seenEpoch = epoch; java.util.Arrays.fill(uploadedVersions, -1L); ticksSinceFull = 1000; sentFull = false; }
         ticksSinceFull++;
         Packed packed = null;
-        if (grid.dataVersion() != uploadedVersion && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
+        boolean dirty = palette.faceVersion() != uploadedVersions[0]
+                || grid.shapes.version() != uploadedVersions[1]
+                || grid.brickIndexVersion() != uploadedVersions[2]
+                || grid.occupancyVersion() != uploadedVersions[3]
+                || grid.blockIdVersion() != uploadedVersions[4]
+                || palette.paletteVersion() != uploadedVersions[5];
+        if (dirty && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
             packed = new Packed();
-            ByteBuffer[] voxelBuffers = GpuPacker.packVoxelBuffers(grid, palette);
-            packed.data[SrLayout.BUF_FACES] = voxelBuffers[0];
-            packed.data[SrLayout.BUF_SHAPES] = voxelBuffers[1];
-            packed.data[SrLayout.BUF_BRICK_INDEX] = voxelBuffers[2];
-            packed.data[SrLayout.BUF_OCCUPANCY] = voxelBuffers[3];
-            packed.data[SrLayout.BUF_BLOCK_IDS] = voxelBuffers[4];
-            packed.data[SrLayout.BUF_PALETTE] = voxelBuffers[5];
+            if (palette.faceVersion() != uploadedVersions[0]) { packed.data[SrLayout.BUF_FACES] = GpuPacker.faces(palette); uploadedVersions[0] = palette.faceVersion(); }
+            if (grid.shapes.version() != uploadedVersions[1]) { packed.data[SrLayout.BUF_SHAPES] = GpuPacker.shapes(grid.shapes); uploadedVersions[1] = grid.shapes.version(); }
+            if (grid.brickIndexVersion() != uploadedVersions[2]) {
+        int[] range = grid.consumeBrickIndexDirtyRange();
+        int count = range[1] - range[0];
+        if (uploadedVersions[2] < 0L || count <= 0 || (long) count * Integer.BYTES >= SrLayout.SIZE_BRICK_INDEX / 2L) {
+            packed.data[SrLayout.BUF_BRICK_INDEX] = GpuPacker.brickIndex(grid);
+        } else {
+            packed.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BRICK_INDEX,
+                    (long) range[0] * Integer.BYTES, GpuPacker.brickIndexRange(grid, range[0], count)));
+        }
+        uploadedVersions[2] = grid.brickIndexVersion();
+    }
+    if (grid.occupancyVersion() != uploadedVersions[3]) {
+        int[] range = grid.consumeOccupancyDirtyRange();
+        int count = range[1] - range[0];
+        long bytes = (long) count * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES;
+        if (uploadedVersions[3] < 0L || count <= 0 || bytes >= SrLayout.SIZE_OCCUPANCY / 2L) {
+            packed.data[SrLayout.BUF_OCCUPANCY] = GpuPacker.occupancy(grid);
+        } else {
+            packed.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_OCCUPANCY,
+                    (long) range[0] * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES,
+                    GpuPacker.occupancyRange(grid, range[0], count)));
+        }
+        uploadedVersions[3] = grid.occupancyVersion();
+    }
+    if (grid.blockIdVersion() != uploadedVersions[4]) {
+        int[] range = grid.consumeBlockIdDirtyRange();
+        int count = range[1] - range[0];
+        long bytes = (long) count * VoxelGrid.BRICK_VOXELS * Short.BYTES;
+        if (uploadedVersions[4] < 0L || count <= 0 || bytes >= SrLayout.SIZE_BLOCK_IDS / 2L) {
+            packed.data[SrLayout.BUF_BLOCK_IDS] = GpuPacker.blockIds(grid);
+        } else {
+            packed.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BLOCK_IDS,
+                    (long) range[0] * VoxelGrid.BRICK_VOXELS * Short.BYTES,
+                    GpuPacker.blockIdsRange(grid, range[0], count)));
+        }
+        uploadedVersions[4] = grid.blockIdVersion();
+    }
+if (palette.paletteVersion() != uploadedVersions[5]) { packed.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette); uploadedVersions[5] = palette.paletteVersion(); }
             originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
-            uploadedVersion = grid.dataVersion(); ticksSinceFull = 0; sentFull = true;
+            ticksSinceFull = 0; sentFull = true;
         }
         if (sentFull) {
+            originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
             if (packed == null) packed = new Packed();
             scene.originX = originX; scene.originY = originY; scene.originZ = originZ; scene.frame = frame++;
             packed.data[SrLayout.BUF_SCENE] = GpuPacker.scene(scene);
@@ -103,6 +145,10 @@ public final class GpuUploader {
         if (packed != null) for (ByteBuffer buffer : packed.data) if (buffer != null) {
             packedBuffers++;
             packedBytes += buffer.remaining();
+        }
+        if (packed != null) for (GpuPacker.BufferUpdate update : packed.updates) {
+            packedBuffers++;
+            packedBytes += update.data().remaining();
         }
         PACK_TIMING.record(System.nanoTime() - startedNanos, packedBytes, packedBuffers, SoftracedClient.LOG);
         if (packed != null) packed.epoch = packingEpoch;
@@ -116,6 +162,12 @@ public final class GpuUploader {
             if (old == null || old.epoch != packed.epoch) return packed;
             for (int i = 0; i < packed.data.length; i++)
                 if (packed.data[i] == null) packed.data[i] = old.data[i];
+            java.util.List<GpuPacker.BufferUpdate> merged = new java.util.ArrayList<>();
+            for (GpuPacker.BufferUpdate update : old.updates)
+                if (packed.data[update.bufferIndex()] == null) merged.add(update);
+            merged.addAll(packed.updates);
+            packed.updates.clear();
+            packed.updates.addAll(merged);
             return packed;
         });
     }
@@ -131,15 +183,21 @@ public final class GpuUploader {
         long bytes = 0L;
         int buffers = 0;
         try {
-            for (int i = 0; i < packed.data.length; i++) if (packed.data[i] != null) {
-                bytes += packed.data[i].remaining();
-                buffers++;
-                IrisBridge.write(lastHolder, i, packed.data[i]);
+            for (int i = 0; i < packed.data.length; i++) {
+                if (packed.data[i] != null) {
+                    bytes += packed.data[i].remaining();
+                    buffers++;
+                    IrisBridge.write(lastHolder, i, packed.data[i]);
+                }
+                for (GpuPacker.BufferUpdate update : packed.updates) if (update.bufferIndex() == i) {
+                    bytes += update.data().remaining();
+                    buffers++;
+                    IrisBridge.writeRange(lastHolder, i, update.offset(), update.data());
+                }
             }
             everUploaded = true;
         } catch (Throwable t) {
-            if (!disabled) SoftracedClient.LOG.error("Softraced upload failed", t);
-            disabled = true;
+            if (!disabled) SoftracedClient.LOG.error("Softraced upload failed", t); disabled = true;
         } finally {
             UPLOAD_TIMING.record(System.nanoTime() - startedNanos, bytes, buffers, SoftracedClient.LOG);
         }

@@ -154,6 +154,8 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 
 - Better sparse voxel-brick allocation.
 - Faster incremental voxel updates.
+- [x] Track independent dirty versions for face colours, shape masks, brick indices, occupancy, block IDs, and material palettes across all loaders; pack and submit only SSBOs whose source data changed.
+- [x] Track dirty brick-index cells and whole voxel slots; coalesce them into bounded byte ranges for OpenGL, RenderPearl, and Vulkan uploads, with a 50% full-buffer fallback when the dirty span is broad. Face colours, shapes, and material palettes still use whole-buffer updates.
 - Asynchronous scene uploads.
 - Adaptive ray budgets.
 - Adaptive GI resolution.

@@ -69,9 +69,13 @@ final class IrisBridge {
         return size;
     }
 
-    static void write(int id, ByteBuffer data) {
+    static void write(int id, ByteBuffer data) { writeRange(id, 0L, data); }
+
+    static void writeRange(int id, long offset, ByteBuffer data) {
+        if (id <= 0 || offset < 0L || data.remaining() <= 0)
+            throw new IllegalArgumentException("invalid SSBO range");
         GL15C.glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, id);
-        GL15C.glBufferSubData(GL43C.GL_SHADER_STORAGE_BUFFER, 0L, data);
+        GL15C.glBufferSubData(GL43C.GL_SHADER_STORAGE_BUFFER, offset, data);
         GL15C.glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, 0);
     }
 

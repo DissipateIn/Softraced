@@ -24,6 +24,112 @@ public final class CoreSelfTest {
         check(!shifted.isSolid(10, 2, 2), "second window shift drops old non-overlapping data");
         check(shifted.set(18, 2, 2, 31, true) && shifted.blockId(18, 2, 2) == 31, "shifted grid safely reuses released brick slots");
 
+        VoxelGrid dirtyGrid = new VoxelGrid(8, 8, 8, 4);
+        long brickVersion = dirtyGrid.brickIndexVersion();
+        long occupancyVersion = dirtyGrid.occupancyVersion();
+        long idVersion = dirtyGrid.blockIdVersion();
+        dirtyGrid.setKind(1, 1, 1, 7, VoxelGrid.OPAQUE);
+        check(dirtyGrid.brickIndexVersion() > brickVersion
+                && dirtyGrid.occupancyVersion() > occupancyVersion
+                && dirtyGrid.blockIdVersion() > idVersion,
+                "first voxel in a brick dirties index, occupancy and block-id SSBOs");
+        brickVersion = dirtyGrid.brickIndexVersion();
+        dirtyGrid.setKind(2, 1, 1, 8, VoxelGrid.OPAQUE);
+        check(dirtyGrid.brickIndexVersion() == brickVersion
+                && dirtyGrid.occupancyVersion() > occupancyVersion,
+                "additional voxel in an allocated brick does not dirty brick-index SSBO");
+        long stableOccupancy = dirtyGrid.occupancyVersion();
+        long priorIdVersion = dirtyGrid.blockIdVersion();
+        dirtyGrid.setKind(2, 1, 1, 9, VoxelGrid.OPAQUE);
+        check(dirtyGrid.occupancyVersion() == stableOccupancy
+                && dirtyGrid.blockIdVersion() > priorIdVersion,
+                "block-id-only edits do not dirty occupancy SSBO");
+        dirtyGrid.setKind(1, 1, 1, 0, VoxelGrid.AIR);
+        check(dirtyGrid.brickIndexVersion() == brickVersion,
+                "removing a voxel from a non-empty brick does not dirty brick-index SSBO");
+        dirtyGrid.setKind(2, 1, 1, 0, VoxelGrid.AIR);
+        check(dirtyGrid.brickIndexVersion() > brickVersion,
+                "removing the final voxel dirties brick-index SSBO");
+        long clearOccupancyVersion = dirtyGrid.occupancyVersion();
+        dirtyGrid.clear();
+        check(dirtyGrid.occupancyVersion() > clearOccupancyVersion
+                && dirtyGrid.blockIdVersion() > idVersion,
+                "grid clear invalidates voxel payload versions");
+
+        VoxelGrid recycledGrid = new VoxelGrid(16, 8, 8, 1);
+        recycledGrid.setKind(1, 1, 1, 23, VoxelGrid.OPAQUE);
+        recycledGrid.setKind(1, 1, 1, 0, VoxelGrid.AIR);
+        long recycledIdVersion = recycledGrid.blockIdVersion();
+        recycledGrid.setKind(9, 1, 1, 0, VoxelGrid.OPAQUE);
+        check(recycledGrid.blockIdVersion() > recycledIdVersion,
+                "recycled slot clears stale GPU block IDs even when the replacement ID is zero");
+
+        VoxelGrid rangeGrid = new VoxelGrid(16, 8, 8, 4);
+        rangeGrid.setKind(1, 1, 1, 31, VoxelGrid.OPAQUE);
+        rangeGrid.setKind(9, 1, 1, 32, VoxelGrid.OPAQUE);
+        int[] brickRange = rangeGrid.consumeBrickIndexDirtyRange();
+        int[] occupancyRange = rangeGrid.consumeOccupancyDirtyRange();
+        int[] idRange = rangeGrid.consumeBlockIdDirtyRange();
+        check(brickRange[0] == 0 && brickRange[1] == 2
+                && occupancyRange[0] == 0 && occupancyRange[1] == 2
+                && idRange[0] == 0 && idRange[1] == 2,
+                "dirty voxel data coalesces adjacent brick/slot edits into bounded ranges");
+        java.nio.ByteBuffer packedBrickRange = GpuPacker.brickIndexRange(rangeGrid, brickRange[0], 2);
+        java.nio.ByteBuffer packedOccupancyRange = GpuPacker.occupancyRange(rangeGrid, occupancyRange[0], 2);
+        java.nio.ByteBuffer packedIdRange = GpuPacker.blockIdsRange(rangeGrid, idRange[0], 2);
+        check(packedBrickRange.remaining() == 2 * Integer.BYTES
+                && packedBrickRange.asIntBuffer().get(0) == rangeGrid.brickIndexData()[0]
+                && packedBrickRange.asIntBuffer().get(1) == rangeGrid.brickIndexData()[1],
+                "brick-index range packer preserves cell order and exact byte length");
+        check(packedOccupancyRange.remaining() == 2 * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES
+                && packedOccupancyRange.asIntBuffer().get(0) == rangeGrid.occupancyData()[0],
+                "occupancy range packer preserves complete slot records");
+        check(packedIdRange.remaining() == 2 * VoxelGrid.BRICK_VOXELS * Short.BYTES
+                && packedIdRange.asShortBuffer().get(0) == rangeGrid.blockIdData()[0],
+                "block-ID range packer preserves complete u16 slot records");
+        rangeGrid.clear();
+        int[] clearBrickRange = rangeGrid.consumeBrickIndexDirtyRange();
+        int[] clearOccupancyRange = rangeGrid.consumeOccupancyDirtyRange();
+        int[] clearIdRange = rangeGrid.consumeBlockIdDirtyRange();
+        check(clearBrickRange[0] == 0 && clearBrickRange[1] == 2
+                && clearOccupancyRange[0] == 0 && clearOccupancyRange[1] == 2
+                && clearIdRange[0] == 0 && clearIdRange[1] == 2,
+                "grid clear marks all previously allocated index and slot payloads dirty");
+
+        VoxelGrid shiftRangeGrid = new VoxelGrid(16, 8, 8, 4);
+        shiftRangeGrid.setKind(1, 1, 1, 41, VoxelGrid.OPAQUE);
+        shiftRangeGrid.consumeBrickIndexDirtyRange();
+        shiftRangeGrid.consumeOccupancyDirtyRange();
+        shiftRangeGrid.consumeBlockIdDirtyRange();
+        long shiftOccupancyVersion = shiftRangeGrid.occupancyVersion();
+        long shiftIdVersion = shiftRangeGrid.blockIdVersion();
+        shiftRangeGrid.shiftOrigin(8, 0, 0);
+        int[] shiftIndexRange = shiftRangeGrid.consumeBrickIndexDirtyRange();
+        int[] shiftOccupancyRange = shiftRangeGrid.consumeOccupancyDirtyRange();
+        int[] shiftIdRange = shiftRangeGrid.consumeBlockIdDirtyRange();
+        check(shiftIndexRange[0] == 0 && shiftIndexRange[1] == 2
+                && shiftOccupancyRange[1] <= shiftOccupancyRange[0]
+                && shiftIdRange[1] <= shiftIdRange[0]
+                && shiftRangeGrid.occupancyVersion() == shiftOccupancyVersion
+                && shiftRangeGrid.blockIdVersion() == shiftIdVersion,
+                "window shifts dirty the brick index without uploading unchanged pooled voxel slots");
+
+        BlockPalette dirtyPalette = new BlockPalette();
+        long faceVersion = dirtyPalette.faceVersion(), paletteVersion = dirtyPalette.paletteVersion();
+        dirtyPalette.setFace(3, 0, 1f, 0f, 0f);
+        check(dirtyPalette.faceVersion() > faceVersion && dirtyPalette.paletteVersion() == paletteVersion,
+                "face colour changes only dirty the face-colour SSBO");
+        faceVersion = dirtyPalette.faceVersion();
+        dirtyPalette.setMaterial(3, 0.4f, 0.2f);
+        check(dirtyPalette.faceVersion() == faceVersion && dirtyPalette.paletteVersion() > paletteVersion,
+                "material changes only dirty the material-palette SSBO");
+
+        ShapeTable dirtyShapes = new ShapeTable();
+        long shapeVersion = dirtyShapes.version();
+        dirtyShapes.register(3, new int[ShapeTable.MASK_UINTS]);
+        check(dirtyShapes.version() > shapeVersion,
+                "new shape registration advances the shape SSBO version");
+
         SrConfig legacyConfig = SrConfig.parse(new java.io.StringReader(
                 "{\"scanColumnsPerTick\":24,\"traceRadius\":256,\"maxLightsPerChunk\":20,\"maxLights\":510,\"perfMode\":0,\"textureColors\":true,\"multiThread\":true}"));
         check(legacyConfig.configVersion == 2 && legacyConfig.scanColumnsPerTick == 4 && legacyConfig.traceRadius == 64

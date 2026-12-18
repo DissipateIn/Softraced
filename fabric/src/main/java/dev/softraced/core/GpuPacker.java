@@ -7,6 +7,9 @@ import java.nio.ByteOrder;
 public final class GpuPacker {
     private GpuPacker() {}
 
+    /** A compact byte-range update for one existing shader-storage buffer. */
+    public record BufferUpdate(int bufferIndex, long offset, ByteBuffer data) {}
+
     /**
      * Packs independent voxel SSBO payloads concurrently. Caller must hold the engine lock so the
      * arrays remain stable until all tasks complete. No graphics API is called by these tasks.
@@ -32,9 +35,29 @@ public final class GpuPacker {
         return b;
     }
 
+    /** Packs a contiguous brick-index cell range; the returned byte offset is startCell * 4. */
+    public static ByteBuffer brickIndexRange(VoxelGrid g, int startCell, int cellCount) {
+        if (startCell < 0 || cellCount <= 0 || startCell + cellCount > g.brickIndexData().length)
+            throw new IllegalArgumentException("invalid brick-index range");
+        ByteBuffer b = alloc(cellCount * Integer.BYTES);
+        b.asIntBuffer().put(g.brickIndexData(), startCell, cellCount);
+        return b;
+    }
+
     public static ByteBuffer occupancy(VoxelGrid g) {
         ByteBuffer b = alloc(SrLayout.SIZE_OCCUPANCY);
         b.asIntBuffer().put(g.occupancyData(), 0, SrLayout.MAX_SLOTS * SrLayout.OCC_UINTS_PER_SLOT);
+        return b;
+    }
+
+    /** Packs contiguous whole-brick occupancy records; offset is startSlot * 48 * 4. */
+    public static ByteBuffer occupancyRange(VoxelGrid g, int startSlot, int slotCount) {
+        if (startSlot < 0 || slotCount <= 0 || startSlot + slotCount > g.occupancyData().length / SrLayout.OCC_UINTS_PER_SLOT)
+            throw new IllegalArgumentException("invalid occupancy slot range");
+        int start = startSlot * SrLayout.OCC_UINTS_PER_SLOT;
+        int count = slotCount * SrLayout.OCC_UINTS_PER_SLOT;
+        ByteBuffer b = alloc(count * Integer.BYTES);
+        b.asIntBuffer().put(g.occupancyData(), start, count);
         return b;
     }
 
@@ -43,6 +66,17 @@ public final class GpuPacker {
         ByteBuffer b = alloc(SrLayout.SIZE_BLOCK_IDS);
         short[] ids = g.blockIdData();
         b.asShortBuffer().put(ids, 0, SrLayout.MAX_SLOTS * VoxelGrid.BRICK_VOXELS);   // LE shorts == packed pairs
+        return b;
+    }
+
+    /** Packs contiguous whole-brick u16 ID records; offset is startSlot * 512 * 2. */
+    public static ByteBuffer blockIdsRange(VoxelGrid g, int startSlot, int slotCount) {
+        if (startSlot < 0 || slotCount <= 0 || startSlot + slotCount > g.blockIdData().length / VoxelGrid.BRICK_VOXELS)
+            throw new IllegalArgumentException("invalid block-ID slot range");
+        int start = startSlot * VoxelGrid.BRICK_VOXELS;
+        int count = slotCount * VoxelGrid.BRICK_VOXELS;
+        ByteBuffer b = alloc(count * Short.BYTES);
+        b.asShortBuffer().put(g.blockIdData(), start, count);
         return b;
     }
 
