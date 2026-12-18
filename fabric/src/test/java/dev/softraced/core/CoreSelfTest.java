@@ -425,6 +425,21 @@ public final class CoreSelfTest {
                 "sloped fluid surface changes Fresnel incidence from the flat-water normal");
         check(Math.abs(slopeHit - (3.0 - slopeHeight)) < 2e-5,
                 "ray/surface intersection solves the bilinear fluid top exactly");
+        float[] slopeWaterTr = new float[3];
+        VoxelTracer.transmittance(slopeGrid, surfacePalette.colorOpacity,
+                3.5, 3.0, 3.5, 3.5, 0.0, 3.5, slopeWaterTr);
+        double slopeEntryT = 1.0 - VoxelTracer.waterInterfaceReflectance(slopeCosine, true);
+        double slopeExitT = 1.0 - VoxelTracer.waterInterfaceReflectance(1.0, false);
+        float expectedSlopeWater = (float)Math.exp(-waterSigma[0] * slopeHeight)
+                * (float)(slopeEntryT * slopeExitT);
+        check(Math.abs(slopeWaterTr[0] - expectedSlopeWater) < 3e-5,
+                "water attenuation and Fresnel use the sloped surface intersection and normal");
+        PackedTracerMirror slopeMirror = new PackedTracerMirror(slopeGrid);
+        float[] packedSlopeWater = new float[3];
+        slopeMirror.transmittance(GpuPacker.palette(surfacePalette),
+                3.5f, 3.0f, 3.5f, 3.5f, 0.0f, 3.5f, packedSlopeWater);
+        check(Math.abs(packedSlopeWater[0] - slopeWaterTr[0]) < 3e-5,
+                "packed-buffer water transport matches the CPU sloped-surface result");
 
         float[] partialWaterTr = new float[3];
         VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
