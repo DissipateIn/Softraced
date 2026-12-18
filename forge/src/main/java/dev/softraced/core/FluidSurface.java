@@ -8,23 +8,23 @@ package dev.softraced.core;
 public final class FluidSurface {
     private FluidSurface() {}
 
-    public static long corners(VoxelGrid grid, float[] palette, int x, int y, int z, int fluidId) {
-        double h00 = corner(grid, palette, x, y, z, fluidId, 0, 0);
+    public static long corners(VoxelGrid grid, int x, int y, int z, int fluidId) {
+        double h00 = corner(grid, x, y, z, fluidId, 0, 0);
         double h10 = corner(grid, palette, x, y, z, fluidId, 1, 0);
         double h01 = corner(grid, palette, x, y, z, fluidId, 0, 1);
         double h11 = corner(grid, palette, x, y, z, fluidId, 1, 1);
         return quantize(h00) | (quantize(h10) << 16) | (quantize(h01) << 32) | (quantize(h11) << 48);
     }
 
-    private static double corner(VoxelGrid grid, float[] palette, int x, int y, int z,
+    private static double corner(VoxelGrid grid, int x, int y, int z,
                                  int fluidId, int cornerX, int cornerZ) {
         double sum = 0.0;
         int count = 0;
         for (int dz = cornerZ - 1; dz <= cornerZ; dz++) {
             for (int dx = cornerX - 1; dx <= cornerX; dx++) {
                 int nx = x + dx, nz = z + dz;
-                if (!sameFluid(grid, palette, nx, y, nz, fluidId)) continue;
-                if (sameFluid(grid, palette, nx, y + 1, nz, fluidId)) return 1.0;
+                if (!sameFluid(grid, nx, y, nz, fluidId)) continue;
+                if (sameFluid(grid, nx, y + 1, nz, fluidId)) return 1.0;
                 double height = grid.fluidHeightAt(nx, y, nz);
                 if (height >= 0.8) return 1.0;
                 sum += height;
@@ -34,10 +34,10 @@ public final class FluidSurface {
         return count == 0 ? grid.fluidHeightAt(x, y, z) : sum / count;
     }
 
-    private static boolean sameFluid(VoxelGrid grid, float[] palette, int x, int y, int z, int fluidId) {
+    private static boolean sameFluid(VoxelGrid grid, int x, int y, int z, int fluidId) {
         if (!grid.contains(x, y, z) || grid.kindAt(x, y, z) != VoxelGrid.TRANSLUCENT) return false;
         int id = grid.blockId(x, y, z) & 0xFFF;
-        return id == fluidId && id * 4 + 3 < palette.length && palette[id * 4 + 3] < 0f;
+        return id == fluidId;
     }
 
     private static long quantize(double height) {
