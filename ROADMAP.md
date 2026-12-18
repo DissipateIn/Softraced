@@ -108,7 +108,8 @@ Improve the existing voxel representation with:
   - [x] Add Snell-law transmission for non-ReSTIR GI paths, with exact Fresnel energy splitting, up to four bounded water interfaces, reflected branches, and Beer-Lambert attenuation along each bent segment.
   - [x] Use four-float-ULP DDA tie handling and recompute water-interface boundary times from the original ray origin to avoid long-distance tie merging and accumulated stepping drift.
   - [ ] Add equivalent refracted-path estimation to ReSTIR GI without storing receiver-dependent refracted endpoints in reusable reservoirs.
-  - [ ] Improve water geometry beyond full-cube voxel boundaries (fluid height, side exposure, slopes, and animated waves); current interface normals still represent voxel faces only.
+  - [x] Replace full-cube water occupancy with per-voxel fluid heights. Capture native Minecraft FluidState heights through a cached reflection bridge, with state-key fallback; store 1/15-quantized heights in the existing block-ID upper nibble; detect top-surface crossings inside voxels; and integrate absorption only through the actual fluid segment. CPU, packed-buffer, and GLSL paths share the same encoding and surface rules.
+  - [ ] Improve fluid meshes beyond horizontal height surfaces: sloped/custom fluid shapes and animated waves remain unsupported.
   - [ ] Add rough-water/multiple-bounce reflection and temporal stability validation.
 - Foliage and cutout handling.
 - [x] State-aware vine face masks and lower/upper tall-seagrass masks.
@@ -163,7 +164,12 @@ Implementation requirements:
 Softraced should scale across low-, medium-, and high-performance GPUs:
 
 - Better sparse voxel-brick allocation.
+- [x] Track dirty versions independently for voxel payloads, brick indices, shapes, palette data, and face colours; repack only affected SSBO categories, retaining parallel full packing for full refreshes.
+- [x] Capture an 8×8 column snapshot when multi-block model spill checks are inactive, omitting the 9×9 neighbour halo and reducing captured cells/world-state lookups by about 21%; retain the halo when multi-block models need it.
+- [x] Replace stringified 16³ shape-mask dedupe keys with compact content-addressed array keys.
+- [x] Reduce temporary allocations during sparse voxel-window shifts by eliminating the extra shifted-index and used-slot arrays.
 - Faster incremental voxel updates.
+- [ ] Add dirty-range/dirty-brick GPU sub-buffer uploads where each renderer backend can preserve synchronization and buffer lifetime guarantees.
 - Asynchronous scene uploads.
 - Adaptive ray budgets.
 - Adaptive GI resolution.
