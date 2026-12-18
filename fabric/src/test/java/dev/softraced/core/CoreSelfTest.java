@@ -407,6 +407,25 @@ public final class CoreSelfTest {
         check((surfaceGrid.blockId(10, 5, 5) & 0xFFF) == 9
                 && Math.abs(surfaceHeight - 8f / 15f) < 1e-6,
                 "fluid height is packed per voxel without changing the palette ID");
+        VoxelGrid slopeGrid = new VoxelGrid(8, 8, 8, 32);
+        slopeGrid.setOrigin(0, 0, 0);
+        for (int sx = 2; sx <= 4; sx++) for (int sz = 2; sz <= 4; sz++) {
+            float h = sx == 2 ? 0.25f : (sx == 3 ? 0.5f : 0.75f);
+            slopeGrid.setFluid(sx, 1, sz, 9, h);
+        }
+        long slopeCorners = FluidSurface.corners(slopeGrid, surfacePalette.colorOpacity, 3, 1, 3, 9);
+        double slopeHeight = FluidSurface.height(slopeCorners, 0.5, 0.5);
+        double slopeX = FluidSurface.slopeX(slopeCorners, 0.5);
+        double slopeCosine = FluidSurface.incidenceCosine(slopeCorners, 0.5, 0.5, 0.0, -1.0, 0.0);
+        double slopeHit = FluidSurface.intersectionT(slopeCorners, 3, 1, 3,
+                3.5, 3.0, 3.5, 0.0, -1.0, 0.0, 0.0, 3.0);
+        check(slopeX > 0.1 && slopeHeight > 0.4 && slopeHeight < 0.7,
+                "neighboring fluid levels produce a sloped bilinear top surface");
+        check(slopeCosine < 1.0 && slopeCosine > 0.9,
+                "sloped fluid surface changes Fresnel incidence from the flat-water normal");
+        check(Math.abs(slopeHit - (3.0 - slopeHeight)) < 2e-5,
+                "ray/surface intersection solves the bilinear fluid top exactly");
+
         float[] partialWaterTr = new float[3];
         VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
                 10.5, 6.5, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
