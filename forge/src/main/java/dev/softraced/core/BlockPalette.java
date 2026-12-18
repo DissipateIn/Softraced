@@ -39,6 +39,31 @@ public final class BlockPalette {
         setFace(id, 2, top[0], top[1], top[2]); setFace(id, 3, bottom[0], bottom[1], bottom[2]);
         for (int f : new int[]{0, 1, 4, 5}) setFace(id, f, side[0], side[1], side[2]);
     }
+    /** Applies biome tint while keeping the incremental palette/face upload versions coherent. */
+    public void applyTint(int id, float[] tint, boolean topOnly, boolean multiplyFaces) {
+        if (id < 0 || id >= SrLayout.MAX_PALETTE || tint == null || tint.length < 3) return;
+        if (!topOnly) {
+            colorOpacity[id * 4] = tint[0];
+            colorOpacity[id * 4 + 1] = tint[1];
+            colorOpacity[id * 4 + 2] = tint[2];
+            paletteVersion++;
+        }
+        for (int face = 0; face < SrLayout.FACE_COUNT; face++) {
+            if (topOnly && face != 2) continue;
+            int offset = (id * SrLayout.FACE_COUNT + face) * 4;
+            if (multiplyFaces) {
+                faceColor[offset] *= tint[0] * 1.6f;
+                faceColor[offset + 1] *= tint[1] * 1.6f;
+                faceColor[offset + 2] *= tint[2] * 1.6f;
+            } else {
+                faceColor[offset] = tint[0];
+                faceColor[offset + 1] = tint[1];
+                faceColor[offset + 2] = tint[2];
+            }
+        }
+        faceVersion++;
+    }
+
     public void setRoughness(int id, float v) { if (id >= 0 && id < SrLayout.MAX_PALETTE) { roughness[id] = v; paletteVersion++; } }
     public void setMaterial(int id, float rough, float metal) {
         if (id < 0 || id >= SrLayout.MAX_PALETTE) return;
