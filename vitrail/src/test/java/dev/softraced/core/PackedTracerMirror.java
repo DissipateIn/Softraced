@@ -202,7 +202,7 @@ public final class PackedTracerMirror {
             boolean waterEnd = waterVoxel && o[1] + d[1] * (segmentEnd - 1e-5f) < v[1] + waterHeight;
             boolean firstWaterState = !waterStateKnown;
             if (firstWaterState) {
-                insideWater = waterVoxel && o[1] + d[1] * t < v[1] + waterHeight;
+                insideWater = waterVoxel && o[1] + d[1] * t < v[1] + waterHeight - 1e-5f;
                 waterStateKnown = true;
             }
             if (waterStart != insideWater) {
