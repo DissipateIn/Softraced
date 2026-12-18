@@ -1,8 +1,4 @@
-import struct
-import tempfile
 import unittest
-import zlib
-from pathlib import Path
 from unittest.mock import patch
 
 from motion_compensated_temporal_report import score_transition
@@ -77,6 +73,61 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         self.assertEqual(result["valid_blocks"], 0)
         self.assertEqual(result["rejected_blocks"]["reverse_match_error"], 1)
         self.assertIsNone(result["linear_rgb_rmse"])
+
+    def test_forward_backward_inconsistency_rejects_occluded_correspondence(self):
+        pixels = self.texture(2, 2)
+        # A forward displacement with no cancelling reverse displacement is
+        # an invalid correspondence, as expected at a disocclusion boundary.
+        with patch(
+            "motion_compensated_temporal_report._best_match",
+            side_effect=[(0.0, 1, 0), (0.0, 0, 0)],
+        ):
+            result = score_transition(
+                pixels, pixels, 2, 2, block=2, radius=1,
+                consistency_tolerance=0.5, max_match_error=0.1,
+            )
+        self.assertEqual(result["valid_blocks"], 0)
+        self.assertEqual(result["rejected_blocks"]["forward_backward"], 1)
+
+    def test_local_animated_region_is_rejected_without_discarding_static_blocks(self):
+        width = height = 32
+        previous = self.texture(width, height)
+        current = list(previous)
+        for y in range(8, 16):
+            for x in range(8, 16):
+                index = y * width + x
+                r, g, b = current[index]
+                current[index] = (1.0 - r, 1.0 - g, 1.0 - b)
+        result = score_transition(
+            previous, current, width, height, block=8, radius=0,
+            consistency_tolerance=0.0, max_match_error=0.001,
+        )
+        self.assertEqual(result["valid_blocks"], 15)
+        self.assertEqual(result["rejected_blocks"]["match_error"], 1)
+        self.assertAlmostEqual(result["coverage"], 15 / 16)
+
+    def test_non_divisible_resolution_coverage_uses_full_image_area(self):
+        width, height, block = 34, 33, 8
+        pixels = self.texture(width, height)
+        result = score_transition(pixels, pixels, width, height, block=block, radius=0)
+        expected_valid_pixels = 4 * 4 * block * block
+        self.assertEqual(result["valid_pixels"], expected_valid_pixels)
+        self.assertAlmostEqual(
+            result["coverage"], expected_valid_pixels / (width * height)
+        )
+        self.assertLess(result["coverage"], 1.0)
+
+    def test_motion_beyond_search_radius_fails_match_error_gate(self):
+        width = height = 48
+        previous = self.texture(width, height)
+        current = self.shift(previous, width, height, 8, 0)
+        result = score_transition(
+            previous, current, width, height, block=8, radius=2,
+            consistency_tolerance=1.0, max_match_error=0.001,
+        )
+        self.assertEqual(result["valid_blocks"], 0)
+        self.assertIsNone(result["linear_rgb_rmse"])
+        self.assertGreater(result["rejected_blocks"]["match_error"], 0)
 
 
 if __name__ == "__main__":
