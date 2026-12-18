@@ -414,3 +414,24 @@ Example identity portion of the CSV header:
 ```csv
 variant,frame_index,gpu_frame_us,cpu_frame_us,scene_id,camera_mode,minecraft,loader,softraced_build,shader_pack_build,graphics_api,renderer_backend,gpu_vendor,gpu_model,driver,resolution,gi_render_scale,active_light_count,direct_candidate_count,capture_tool
 ```
+
+
+## Adaptive ReSTIR GI resolution comparison
+
+Use this comparison before changing the default `SR_GI_RENDER_SCALE`. Capture three variants from the same scene and camera path:
+
+- `full`: `SR_GI_RENDER_SCALE 100`
+- `three_quarter`: `SR_GI_RENDER_SCALE 75`
+- `half`: `SR_GI_RENDER_SCALE 50`
+
+Keep the Minecraft build, loader, Softraced and shader-pack builds, graphics API, renderer backend, GPU/driver, output resolution, light count, direct candidate budget, temporal settings, and camera path identical. Use the same frame indices for all three variants. Warm up for at least 300 frames, then capture at least 1,200 matched frames per scale. Record `restir_gi_us` separately from full-frame GPU time when the capture backend exposes it; never substitute CPU submission time for GPU execution time.
+
+Run the dedicated validation mode:
+
+```bash
+python scripts/gpu_capture_report.py gi-resolution-capture.csv \\
+  --compare-gi-scales --min-frames 1200 \\
+  --json-out gi-resolution-report.json
+```
+
+The mode requires exactly one 100%, 75%, and 50% variant, selects 100% as the baseline regardless of variant names, permits only `gi_render_scale` to differ, and enforces identical frame-index sets and all other metadata. It reports paired full-frame and ReSTIR GI timing deltas. Pair these captures with identical screenshot sequences and image-quality/temporal-stability reports; a faster GI pass is not acceptable if it introduces disocclusion leaks, thin-geometry loss, unstable moving surfaces, or unacceptable reconstruction error. Keep 100% as the default until both performance and image-quality evidence pass on each target renderer.
