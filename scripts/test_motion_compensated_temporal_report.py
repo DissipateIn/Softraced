@@ -160,12 +160,12 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
             {"linear_rgb_rmse": 0.1, "coverage": 0.75},
             {"linear_rgb_rmse": 0.9, "coverage": 0.125},
         ]
-        with patch("motion_compensated_temporal_report.sequence_paths", return_value=paths), \\
-             patch("motion_compensated_temporal_report.read_png", return_value=(16, 16, [], None)), \\
-             patch("motion_compensated_temporal_report.score_transition", side_effect=scores):
-            report = analyze_sequence(
-                Path("capture"), (0.0, 0.0, 0.0), 8, 2, 1.5, 0.08, 0.001, 0.5
-            )
+        with patch("motion_compensated_temporal_report.sequence_paths", return_value=paths):
+            with patch("motion_compensated_temporal_report.read_png", return_value=(16, 16, [], None)):
+                with patch("motion_compensated_temporal_report.score_transition", side_effect=scores):
+                    report = analyze_sequence(
+                        Path("capture"), (0.0, 0.0, 0.0), 8, 2, 1.5, 0.08, 0.001, 0.5
+                    )
 
         self.assertEqual(report["measured_transitions"], 2)
         self.assertEqual(report["scored_transitions"], 1)
