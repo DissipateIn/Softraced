@@ -187,16 +187,21 @@ SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
         if (nextT > maxT) return h;
         float eps = srDdaTieEpsilon(nextT);
-        if (srWaterVoxel(v) && abs(d.y) > 1e-8) {
-            float surfaceT = (float(v.y) + srFluidHeight(v) - o.y) / d.y;
-            bool crossesTop = (d.y < 0.0 && !wasWater) || (d.y > 0.0 && wasWater);
-            if (crossesTop && surfaceT >= t - 1e-5 && surfaceT < nextT - eps && surfaceT <= maxT) {
-                h.hit = true;
-                h.enteringWater = d.y < 0.0;
-                h.t = surfaceT;
-                h.position = o + d * surfaceT;
-                h.normal = vec3(0.0, d.y < 0.0 ? 1.0 : -1.0, 0.0);
-                return h;
+        if (srWaterVoxel(v)) {
+            float surfaceT;
+            if (srFluidSurfaceIntersection(v, o, d, t, min(nextT - eps, maxT), surfaceT)) {
+                vec3 surfacePosition = o + d * surfaceT;
+                bool beforeSurface = srWaterAt(v, o + d * (surfaceT - 1e-5));
+                bool afterSurface = srWaterAt(v, o + d * (surfaceT + 1e-5));
+                if (beforeSurface != afterSurface) {
+                    h.hit = true;
+                    h.enteringWater = !beforeSurface && afterSurface;
+                    h.t = surfaceT;
+                    h.position = surfacePosition;
+                    h.normal = srFluidSurfaceNormal(v, surfacePosition);
+                    if (dot(d, h.normal) > 0.0) h.normal = -h.normal;
+                    return h;
+                }
             }
         }
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + eps));
