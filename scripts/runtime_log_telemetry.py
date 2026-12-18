@@ -89,7 +89,9 @@ def parse_log(path: Path) -> dict:
                     "line": line_number, "metric": metric,
                     "sample_count": int(values["count"]), "unit": unit,
                 }
-                if values.get("pass") is not None:\n                    record["pass"] = values["pass"]\n                for key in ("p50", "p95", "p99", "mean", "min", "max"):
+                if values.get("pass") is not None:
+                    record["pass"] = values["pass"]
+                for key in ("p50", "p95", "p99", "mean", "min", "max"):
                     if values.get(key) is not None:
                         record[key] = float(values[key])
                 for source, target in (("avg_bytes", "avg_bytes"),
