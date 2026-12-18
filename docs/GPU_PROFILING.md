@@ -233,3 +233,47 @@ When diagnosing shader-pack behavior, record the exact shader-pack ZIP version
 as well as the mod JAR version. The mod and shader pack must be from matching
 Softraced releases; a stale pack can expose missing settings and unrelated
 shader preprocessing errors.
+
+
+## Machine-readable capture comparison
+
+Use `scripts/gpu_capture_report.py` to compare two or more variants from a
+single combined CSV. Each row represents one captured frame. The script
+computes nearest-rank p50/p95/p99, mean, minimum, and maximum for frame and
+available pass timings. It rejects duplicate frame indices, non-finite or
+negative durations, metadata changes within a variant, and unmatched test
+conditions between variants.
+
+Required CSV columns:
+
+```csv
+variant,frame_index,gpu_frame_us,cpu_frame_us,scene_id,camera_mode,minecraft,loader,softraced_build,shader_pack_build,backend,gpu,driver,resolution,gi_render_scale,active_light_count,direct_candidate_count,capture_tool
+```
+
+Optional pass-duration columns are `voxel_trace_us`, `restir_direct_us`,
+`restir_spatial_us`, `restir_gi_us`, and `svgf_atrous_us`. Leave a pass
+cell empty when the capture tool cannot isolate that pass; do not substitute
+CPU submission duration. All durations are microseconds.
+
+Run:
+
+```sh
+python3 scripts/gpu_capture_report.py captures/ab-comparison.csv \
+  --json-out captures/ab-comparison-summary.json
+```
+
+The default protocol target is at least 1,200 captured frames per variant.
+Shorter runs are summarized but explicitly warned. All metadata must match
+between variants by default; when intentionally comparing GI receiver scales,
+allow only that declared difference:
+
+```sh
+python3 scripts/gpu_capture_report.py captures/gi-scales.csv \
+  --allow-mismatch gi_render_scale
+```
+
+The tool validates measurement comparability and summarizes supplied data; it
+does not capture GPU timings, infer missing pass durations, or establish image
+quality. Keep external capture files and image/energy validation results with
+the report. A faster p95/p99 is not an acceptance criterion by itself if
+radiance, variance, temporal stability, or image quality regresses.
