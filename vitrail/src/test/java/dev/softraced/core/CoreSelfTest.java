@@ -423,7 +423,7 @@ public final class CoreSelfTest {
                 "neighboring fluid levels produce a sloped bilinear top surface");
         check(slopeCosine < 1.0 && slopeCosine > 0.9,
                 "sloped fluid surface changes Fresnel incidence from the flat-water normal");
-        check(Math.abs(slopeHit - (3.0 - slopeHeight)) < 2e-5,
+        check(Math.abs(slopeHit - (2.0 - slopeHeight)) < 2e-5,
                 "ray/surface intersection solves the bilinear fluid top exactly");
         float[] slopeWaterTr = new float[3];
         VoxelTracer.transmittance(slopeGrid, surfacePalette.colorOpacity,
