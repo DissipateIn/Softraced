@@ -1,6 +1,6 @@
 // Shared temporal material signature for Softraced direct, GI, and SVGF histories.
-// RGB stores linear albedo; alpha stores the 8-bit material class. RGBA8 keeps the
-// ping-ponged history substantially smaller than the lighting reservoirs.
+// RGB stores linear albedo; alpha stores a 7-bit material class plus a reactive bit.
+// Reactive surfaces have no valid object-space motion vector and never reuse temporal history.
 #ifndef SR_MATERIAL_INCLUDED
 #define SR_MATERIAL_INCLUDED
 layout (rgba8) uniform image2D sr_material_image;
