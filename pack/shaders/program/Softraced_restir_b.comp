@@ -1,82 +1,108 @@
-// Softraced ReSTIR pass 2: spatial reuse over neighbours (normal/distance gated) and final shading with a shadow ray.
-//   writes sr_raw_dir (rgb = direct block light, a = view distance, 0 = sky, -1 = inactive) for the shared filter pass.
+// Softraced ReSTIR DI spatial round. Each dispatch reads the preceding round's
+// reservoir image and writes a distinct image; only the final round shades.
+#ifndef SR_RESTIR_SPATIAL_ROUND
+#define SR_RESTIR_SPATIAL_ROUND 1
+#endif
+#ifndef SR_RESTIR_SPATIAL_ROUNDS
+#define SR_RESTIR_SPATIAL_ROUNDS 1
+#endif
 layout (local_size_x = 8, local_size_y = 8) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
-
 #include "/lib/Head/Common.inc"
 uniform vec2 screenSize;
-
-// History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
 ivec2 srPA(ivec2 p) { return p; }
 ivec2 srPB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
 
 #if defined SR_IN_USE && defined SR_RESTIR
-
 layout (rgba32f) uniform image2D sr_res_image;
+layout (rgba32f) uniform image2D sr_spatial_res_image;
 layout (rgba16f) uniform image2D sr_raw_dir_image;
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
-uniform mat4 gbufferPreviousModelView;
-uniform mat4 gbufferPreviousProjection;
 uniform vec3 cameraPosition;
-uniform vec3 previousCameraPosition;
-uniform vec2 taaOffset;
 uniform int frameCounter;
-
 #include "/softraced/sr_restir.glsl"
 #include "/program/Softraced_pixel.inc"
 #include "/softraced/sr_material.glsl"
 
-void main() {
-	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
-	ivec2 size = ivec2(screenSize);
-	if (any(greaterThanEqual(px, size))) return;
-	bool even = (frameCounter & 1) == 0;
-	if (!srActive()) { imageStore(sr_raw_dir_image, px, vec4(0.0, 0.0, 0.0, -1.0)); return; }
-	vec3 local, N; float dist;
-	if (!SrReconstruct(px, local, N, dist)) { imageStore(sr_raw_dir_image, px, vec4(0.0)); return; }
-	srSeed(uvec2(px) + uvec2(5u, 313u), uint(frameCounter));
-	#ifdef HELD_TORCHLIGHT
-		float hs = HELDLIGHT_BRIGHTNESS;
-	#else
-		float hs = 0.0;
-	#endif
-	SrReservoir own = srResLoad(even ? imageLoad(sr_res_image, srPA(px)) : imageLoad(sr_res_image, srPB(px)));
-	SrReservoir r = srResEmpty();
-	// Keep direct-light reservoir reuse within matching current-frame material/albedo regions.
-	vec4 receiverMaterialSignature = srMaterialCurrent(px);
-	srResUpdate(r, int(own.y), srTarget(int(own.y), local, N, hs) * own.W * own.M, own.M);
-	for (int i = 0; i < SR_RESTIR_SPATIAL; i++) {
-		vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * float(SR_RESTIR_SPATIAL_RADIUS);
-		ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
-		vec3 l2, N2; float d2;
-		if (!SrReconstruct(q, l2, N2, d2)) continue;
-		if (dot(N, N2) < 0.9 || abs(d2 - dist) > 0.1 * dist + 0.1) continue;
-		if (!srMaterialSignatureMatches(receiverMaterialSignature, srMaterialCurrent(q))) continue;
-		SrReservoir nb = srResLoad(even ? imageLoad(sr_res_image, srPA(q)) : imageLoad(sr_res_image, srPB(q)));
-		srResMerge(r, nb, local, N, hs, SR_RESTIR_MCAP);
-	}
-	#if SR_RESTIR_DISOCC > 0
-		// disocclusion repair: pixels with little temporal history (M small) pull extra reservoirs from a wider area
-		if (own.M < 3.0) {
-			for (int i = 0; i < SR_RESTIR_DISOCC; i++) {
-				vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * float(SR_RESTIR_DISOCC_RADIUS);
-				ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
-				vec3 l2, N2; float d2;
-				if (!SrReconstruct(q, l2, N2, d2)) continue;
-				if (dot(N, N2) < 0.85 || abs(d2 - dist) > 0.15 * dist + 0.15) continue;
-				if (!srMaterialSignatureMatches(receiverMaterialSignature, srMaterialCurrent(q))) continue;
-				srResMerge(r, srResLoad(even ? imageLoad(sr_res_image, srPA(q)) : imageLoad(sr_res_image, srPB(q))), local, N, hs, SR_RESTIR_MCAP);
-			}
-		}
-	#endif
-	srResFinish(r, local, N, hs);
-	vec3 direct = srResShade(r, local, N, hs, SR_LIGHT_SCALE);
-	imageStore(sr_raw_dir_image, px, vec4(direct, dist));
+SrReservoir srLoadSpatial(ivec2 p, bool even) {
+#if SR_RESTIR_SPATIAL_ROUND == 1 || SR_RESTIR_SPATIAL_ROUND == 3
+    return srResLoad(even ? imageLoad(sr_res_image, srPA(p)) : imageLoad(sr_res_image, srPB(p)));
+#else
+    return srResLoad(imageLoad(sr_spatial_res_image, p));
+#endif
 }
-
+void srStoreSpatial(ivec2 p, bool even, SrReservoir r, vec3 N) {
+#if SR_RESTIR_SPATIAL_ROUND == 1 || SR_RESTIR_SPATIAL_ROUND == 3
+    imageStore(sr_spatial_res_image, p, srResStore(r, N));
+#else
+    if (even) imageStore(sr_res_image, srPA(p), srResStore(r, N));
+    else imageStore(sr_res_image, srPB(p), srResStore(r, N));
+#endif
+}
+void srWriteInactive(ivec2 p, bool even, vec3 N, float marker) {
+#if SR_RESTIR_SPATIAL_ROUND == SR_RESTIR_SPATIAL_ROUNDS
+    imageStore(sr_raw_dir_image, p, vec4(0.0, 0.0, 0.0, marker));
+#else
+    srStoreSpatial(p, even, srResEmpty(), N);
+#endif
+}
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = ivec2(screenSize);
+    if (any(greaterThanEqual(px, size))) return;
+    bool even = (frameCounter & 1) == 0;
+    vec3 local = vec3(0.0), N = vec3(0.0, 1.0, 0.0);
+    float dist = 0.0;
+    if (!srActive()) { srWriteInactive(px, even, N, -1.0); return; }
+    if (!SrReconstruct(px, local, N, dist)) { srWriteInactive(px, even, N, 0.0); return; }
+    srSeed(uvec2(px) + uvec2(5u + uint(SR_RESTIR_SPATIAL_ROUND) * 97u,
+                             313u + uint(SR_RESTIR_SPATIAL_ROUND) * 53u), uint(frameCounter));
+#ifdef HELD_TORCHLIGHT
+    float hs = HELDLIGHT_BRIGHTNESS;
+#else
+    float hs = 0.0;
+#endif
+    SrReservoir own = srLoadSpatial(px, even);
+    SrReservoir r = srResEmpty();
+    bool ownSelected = srResUpdate(r, int(own.y),
+        srTarget(int(own.y), local, N, hs) * own.W * own.M, own.M);
+    if (ownSelected) r.age = own.age;
+    vec4 receiverMaterialSignature = srMaterialCurrent(px);
+    for (int i = 0; i < SR_RESTIR_SPATIAL; i++) {
+        vec2 offset = (vec2(srRand(), srRand()) * 2.0 - 1.0) * float(SR_RESTIR_SPATIAL_RADIUS);
+        ivec2 q = clamp(px + ivec2(offset), ivec2(0), size - 1);
+        vec3 neighborLocal, neighborNormal; float neighborDepth;
+        if (!SrReconstruct(q, neighborLocal, neighborNormal, neighborDepth)) continue;
+        if (dot(N, neighborNormal) < 0.9 || abs(neighborDepth - dist) > 0.1 * dist + 0.1) continue;
+        if (!srMaterialSignatureMatches(receiverMaterialSignature, srMaterialCurrent(q))) continue;
+        srResMerge(r, srLoadSpatial(q, even), local, N, hs, SR_RESTIR_MCAP);
+    }
+#if SR_RESTIR_SPATIAL_ROUND == 1
+#if SR_RESTIR_DISOCC > 0
+    // Wide-area repair is applied once; repeating it would multiply the candidate budget.
+    if (own.M < 3.0) {
+        for (int i = 0; i < SR_RESTIR_DISOCC; i++) {
+            vec2 offset = (vec2(srRand(), srRand()) * 2.0 - 1.0) * float(SR_RESTIR_DISOCC_RADIUS);
+            ivec2 q = clamp(px + ivec2(offset), ivec2(0), size - 1);
+            vec3 neighborLocal, neighborNormal; float neighborDepth;
+            if (!SrReconstruct(q, neighborLocal, neighborNormal, neighborDepth)) continue;
+            if (dot(N, neighborNormal) < 0.85 || abs(neighborDepth - dist) > 0.15 * dist + 0.15) continue;
+            if (!srMaterialSignatureMatches(receiverMaterialSignature, srMaterialCurrent(q))) continue;
+            srResMerge(r, srLoadSpatial(q, even), local, N, hs, SR_RESTIR_MCAP);
+        }
+    }
+#endif
+#endif
+    srResFinish(r, local, N, hs);
+#if SR_RESTIR_SPATIAL_ROUND == SR_RESTIR_SPATIAL_ROUNDS
+    imageStore(sr_raw_dir_image, px, vec4(srResShade(r, local, N, hs, SR_LIGHT_SCALE), dist));
+#else
+    srStoreSpatial(px, even, r, N);
+#endif
+}
 #else
 void main() {}
 #endif
