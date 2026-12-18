@@ -113,7 +113,13 @@ public final class VoxelUploadBenchmark {
         // voxel edit (dirties occupancy and IDs without changing the brick index).
         int removedBricks = (changed + 1) / 2;
         for (int i = 0; i < changed; i++) {
-            int slot = pattern.equals("fragmented") ? (int) (((long) i * 37L) % SrLayout.MAX_SLOTS) : i;
+            int slot;
+            if (pattern.equals("fragmented")) {
+                int clusterCount = (SrLayout.MAX_SLOTS + 7) / 8;
+                int cluster = (int) (((long) (i / 8) * 37L) % clusterCount);
+                slot = cluster * 8 + (i % 8);
+                if (slot >= SrLayout.MAX_SLOTS) slot %= SrLayout.MAX_SLOTS;
+            } else slot = i;
             int bx = slot % 32;
             int by = (slot / 32) % 16;
             int bz = slot / (32 * 16);
