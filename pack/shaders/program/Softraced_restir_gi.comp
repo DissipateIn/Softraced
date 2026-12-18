@@ -4,7 +4,8 @@ layout (local_size_x = 8, local_size_y = 8) in;
 
 #include "/lib/Head/Common.inc"
 #include "/softraced/sr_gi_resolution.glsl"
-const vec2 workGroupsRender = vec2(SR_GI_EFFECTIVE_SCALE);
+// Keep full-screen dispatch for renderer portability; non-representative invocations exit before GI work.
+const vec2 workGroupsRender = vec2(1.0, 1.0);
 uniform vec2 screenSize;
 
 // History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
