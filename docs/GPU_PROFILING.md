@@ -272,3 +272,6 @@ detail loss.
 ## Paired frame validation
 
 The GPU capture analyzer requires every A/B variant to contain exactly the same `frame_index` set. Missing or extra frames are rejected. JSON output includes paired candidate-minus-baseline timing deltas and percentage deltas for each metric, with nearest-rank p50/p95/p99 summaries. Percentage deltas are omitted where the baseline sample is zero. A negative GPU timing delta indicates lower measured time for that paired sample, not proof of a visual or overall performance win.
+
+
+The screenshot report's aggregate section summarizes the distribution across paired frames, not just a single mean: linear-RGB RMSE and 8x8 luminance SSIM each include nearest-rank p50/p95/p99, mean, minimum, maximum, and sample count. For RMSE, higher values indicate larger image differences; for SSIM, lower values indicate weaker structural similarity. These frame-wise percentiles do not replace per-frame inspection or temporal analysis.
