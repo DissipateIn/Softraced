@@ -410,8 +410,8 @@ public final class CoreSelfTest {
         VoxelGrid slopeGrid = new VoxelGrid(8, 8, 8, 32);
         slopeGrid.setOrigin(0, 0, 0);
         for (int sx = 2; sx <= 4; sx++) for (int sz = 2; sz <= 4; sz++) {
-            float h = sx == 2 ? 0.25f : (sx == 3 ? 0.5f : 0.75f);
-            slopeGrid.setFluid(sx, 1, sz, 9, h);
+            float levelHeight = sx == 2 ? 0.25f : (sx == 3 ? 0.5f : 0.75f);
+            slopeGrid.setFluid(sx, 1, sz, 9, levelHeight);
         }
         long slopeCorners = FluidSurface.corners(slopeGrid, 3, 1, 3, 9);
         double slopeHeight = FluidSurface.height(slopeCorners, 0.5, 0.5);
