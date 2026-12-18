@@ -407,6 +407,40 @@ public final class CoreSelfTest {
         check((surfaceGrid.blockId(10, 5, 5) & 0xFFF) == 9
                 && Math.abs(surfaceHeight - 8f / 15f) < 1e-6,
                 "fluid height is packed per voxel without changing the palette ID");
+        VoxelGrid slopeGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        slopeGrid.setOrigin(0, 0, 0);
+        for (int sx = 2; sx <= 4; sx++) for (int sz = 2; sz <= 4; sz++) {
+            float levelHeight = sx == 2 ? 0.25f : (sx == 3 ? 0.5f : 0.75f);
+            slopeGrid.setFluid(sx, 1, sz, 9, levelHeight);
+        }
+        long slopeCorners = FluidSurface.corners(slopeGrid, 3, 1, 3, 9);
+        double slopeHeight = FluidSurface.height(slopeCorners, 0.5, 0.5);
+        double slopeX = FluidSurface.slopeX(slopeCorners, 0.5);
+        double slopeCosine = FluidSurface.incidenceCosine(slopeCorners, 0.5, 0.5, 0.0, -1.0, 0.0);
+        double slopeHit = FluidSurface.intersectionT(slopeCorners, 3, 1, 3,
+                3.5, 3.0, 3.5, 0.0, -1.0, 0.0, 0.0, 3.0);
+        check(slopeX > 0.1 && slopeHeight > 0.4 && slopeHeight < 0.7,
+                "neighboring fluid levels produce a sloped bilinear top surface");
+        check(slopeCosine < 1.0 && slopeCosine > 0.9,
+                "sloped fluid surface changes Fresnel incidence from the flat-water normal");
+        check(Math.abs(slopeHit - (2.0 - slopeHeight)) < 2e-5,
+                "ray/surface intersection solves the bilinear fluid top exactly");
+        float[] slopeWaterTr = new float[3];
+        VoxelTracer.transmittance(slopeGrid, surfacePalette.colorOpacity,
+                3.5, 3.0, 3.5, 3.5, 0.0, 3.5, slopeWaterTr);
+        double slopeEntryT = 1.0 - VoxelTracer.waterInterfaceReflectance(slopeCosine, true);
+        double slopeExitT = 1.0 - VoxelTracer.waterInterfaceReflectance(1.0, false);
+        float expectedSlopeWater = (float)Math.exp(-waterSigma[0] * slopeHeight)
+                * (float)(slopeEntryT * slopeExitT);
+        check(Math.abs(slopeWaterTr[0] - expectedSlopeWater) < 3e-5,
+                "water attenuation and Fresnel use the sloped surface intersection and normal");
+        PackedTracerMirror slopeMirror = new PackedTracerMirror(slopeGrid);
+        float[] packedSlopeWater = new float[3];
+        slopeMirror.transmittance(GpuPacker.palette(surfacePalette),
+                3.5f, 3.0f, 3.5f, 3.5f, 0.0f, 3.5f, packedSlopeWater);
+        check(Math.abs(packedSlopeWater[0] - slopeWaterTr[0]) < 3e-5,
+                "packed-buffer water transport matches the CPU sloped-surface result");
+
         float[] partialWaterTr = new float[3];
         VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
                 10.5, 6.5, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
@@ -421,6 +455,11 @@ public final class CoreSelfTest {
                 10.5, exactSurfaceY, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
         check(Math.abs(partialWaterTr[0] - expectedPartialWater) < 2e-5,
                 "ray starting exactly on the fluid surface still applies entry Fresnel loss");
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                10.5, exactSurfaceY, 5.5, 10.5, 7.0, 5.5, partialWaterTr);
+        float expectedExactSurfaceExit = 1f - VoxelTracer.waterInterfaceReflectance(1.0, false);
+        check(Math.abs(partialWaterTr[0] - expectedExactSurfaceExit) < 2e-5,
+                "ray starting exactly on the fluid surface and moving outward applies exit Fresnel loss");
         double obliqueCos = 0.8;
         double obliqueFEnter = VoxelTracer.waterInterfaceReflectance(obliqueCos, true);
         double obliqueFExit = VoxelTracer.waterInterfaceReflectance(obliqueCos, false);
@@ -450,6 +489,10 @@ public final class CoreSelfTest {
                 10.5f, (float) exactSurfaceY, 5.5f, 11.25f, (float) exactSurfaceY - 1.0f, 5.5f, packedPartialWater);
         check(Math.abs(packedPartialWater[0] - expectedObliqueSurface) < 3e-5,
                 "packed-buffer mirror preserves oblique exact-surface Fresnel incidence");
+        surfaceMirror.transmittance(GpuPacker.palette(surfacePalette),
+                10.5f, (float) exactSurfaceY, 5.5f, 10.5f, 7.0f, 5.5f, packedPartialWater);
+        check(Math.abs(packedPartialWater[0] - expectedExactSurfaceExit) < 2e-5,
+                "packed-buffer mirror applies exit Fresnel for an exact-surface outward ray");
 
 
         VoxelGrid waterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);

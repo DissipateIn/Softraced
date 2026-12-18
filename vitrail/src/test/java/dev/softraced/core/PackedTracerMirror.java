@@ -28,6 +28,38 @@ public final class PackedTracerMirror {
     }
 
 
+
+    private boolean sameFluid(int x, int y, int z, int fluidId) {
+        if (!inWindow(x, y, z)) return false;
+        int slot = slotOf(x, y, z);
+        return slot >= 0 && kind(x, y, z, slot) == 2 && (blockId(x, y, z) & 0xFFF) == fluidId;
+    }
+    private float fluidHeight(int x, int y, int z) {
+        int q = (blockId(x, y, z) >>> 12) & 15;
+        return q == 0 ? 1f : q / 15f;
+    }
+    private long fluidCorner(int x, int y, int z, int fluidId, int cornerX, int cornerZ) {
+        float sum = 0f;
+        int count = 0;
+        for (int dz = cornerZ - 1; dz <= cornerZ; dz++) for (int dx = cornerX - 1; dx <= cornerX; dx++) {
+            int nx = x + dx, nz = z + dz;
+            if (!sameFluid(nx, y, nz, fluidId)) continue;
+            if (sameFluid(nx, y + 1, nz, fluidId)) return 65535L;
+            float height = fluidHeight(nx, y, nz);
+            if (height >= 0.8f) return 65535L;
+            sum += height;
+            count++;
+        }
+        float height = count == 0 ? fluidHeight(x, y, z) : sum / count;
+        return Math.max(0L, Math.min(65535L, Math.round(height * 65535f)));
+    }
+    private long fluidCorners(int x, int y, int z, int fluidId) {
+        return fluidCorner(x, y, z, fluidId, 0, 0)
+                | (fluidCorner(x, y, z, fluidId, 1, 0) << 16)
+                | (fluidCorner(x, y, z, fluidId, 0, 1) << 32)
+                | (fluidCorner(x, y, z, fluidId, 1, 1) << 48);
+    }
+
     boolean shapeBit(int shape, int cx, int cy, int cz) {
         if (cx < 0 || cy < 0 || cz < 0 || cx >= 16 || cy >= 16 || cz >= 16) return false;
         int bit = (cz * 16 + cy) * 16 + cx;
@@ -196,26 +228,39 @@ public final class PackedTracerMirror {
                 }
             }
             float segmentEnd = Math.min(len, nextT);
-            float surfaceT = Math.abs(d[1]) > 1e-7f
-                    ? (v[1] + waterHeight - o[1]) / d[1] : Float.POSITIVE_INFINITY;
-            boolean waterStart = waterVoxel && o[1] + d[1] * (t + 1e-5f) < v[1] + waterHeight;
-            boolean waterEnd = waterVoxel && o[1] + d[1] * (segmentEnd - 1e-5f) < v[1] + waterHeight;
+            long fluidCorners = waterVoxel ? fluidCorners(v[0], v[1], v[2], paletteId) : 0L;
+            float startX = o[0] + d[0] * t - v[0], startZ = o[2] + d[2] * t - v[2];
+            float endX = o[0] + d[0] * segmentEnd - v[0], endZ = o[2] + d[2] * segmentEnd - v[2];
+            double exactSurfaceT = waterVoxel
+                    ? FluidSurface.intersectionT(fluidCorners, v[0], v[1], v[2],
+                            o[0], o[1], o[2], d[0], d[1], d[2], t, segmentEnd)
+                    : Double.NaN;
+            float surfaceT = Double.isFinite(exactSurfaceT) ? (float) exactSurfaceT : Float.NaN;
+            boolean waterStart = waterVoxel && o[1] + d[1] * (t + 1e-5f) < v[1]
+                    + (float)FluidSurface.height(fluidCorners, startX + d[0] * 1e-5f, startZ + d[2] * 1e-5f);
+            boolean waterEnd = waterVoxel && o[1] + d[1] * (segmentEnd - 1e-5f) < v[1]
+                    + (float)FluidSurface.height(fluidCorners, endX - d[0] * 1e-5f, endZ - d[2] * 1e-5f);
             boolean firstWaterState = !waterStateKnown;
             if (firstWaterState) {
-                insideWater = waterVoxel && o[1] + d[1] * t < v[1] + waterHeight - 1e-5f;
+                float initialSurfaceY = v[1] + (float)FluidSurface.height(fluidCorners, startX, startZ);
+                float initialY = o[1] + d[1] * t;
+                insideWater = waterVoxel && (initialY < initialSurfaceY - 1e-5f
+                        || (Math.abs(initialY - initialSurfaceY) <= 1e-5f && d[1] > 0f));
                 waterStateKnown = true;
             }
             if (waterStart != insideWater) {
-                float interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
-                        ? Math.abs(d[1]) : entryCosTheta;
+                float interfaceCosTheta = firstWaterState && waterVoxel && Float.isFinite(surfaceT)
+                        ? (float)FluidSurface.incidenceCosine(fluidCorners,
+                                o[0] + d[0] * surfaceT - v[0], o[2] + d[2] * surfaceT - v[2],
+                                d[0], d[1], d[2]) : entryCosTheta;
                 float interfaceTransmission = waterInterfaceTransmission(interfaceCosTheta, !insideWater);
                 out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
                 insideWater = waterStart;
             }
             if (waterStart || waterEnd) {
                 float segmentStart = t, absorptionEnd = segmentEnd;
-                if (!waterStart && waterEnd) segmentStart = Math.max(segmentStart, surfaceT);
-                if (waterStart && !waterEnd) absorptionEnd = Math.min(absorptionEnd, surfaceT);
+                if (!waterStart && waterEnd && Float.isFinite(surfaceT)) segmentStart = Math.max(segmentStart, surfaceT);
+                if (waterStart && !waterEnd && Float.isFinite(surfaceT)) absorptionEnd = Math.min(absorptionEnd, surfaceT);
                 float segmentLength = Math.max(0f, absorptionEnd - segmentStart);
                 if (segmentLength > 0f) for (int channel = 0; channel < 3; channel++) {
                     float sigma = palette.getFloat(paletteId * 32 + channel * 4);
@@ -224,7 +269,11 @@ public final class PackedTracerMirror {
                 }
             }
             if (waterStart != waterEnd) {
-                float interfaceTransmission = waterInterfaceTransmission(Math.abs(d[1]), !waterStart);
+                float interfaceCosTheta = Float.isFinite(surfaceT)
+                        ? (float)FluidSurface.incidenceCosine(fluidCorners,
+                                o[0] + d[0] * surfaceT - v[0], o[2] + d[2] * surfaceT - v[2],
+                                d[0], d[1], d[2]) : entryCosTheta;
+                float interfaceTransmission = waterInterfaceTransmission(interfaceCosTheta, !waterStart);
                 out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
                 insideWater = waterEnd;
             }
