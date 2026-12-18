@@ -156,6 +156,8 @@ The included pack-side contract is documented by the files in:
 
 A compatible pack must declare the SSBO indices, buffer sizes, and image bindings expected by `SrLayout` and `sr_buffers.glsl`.
 
+The included pack optionally enables confidence-aware direct ReSTIR candidate budgeting with `SR_RESTIR_ADAPTIVE_CANDIDATES` in `pack/shaders/Settings.glsl`. It reduces fresh candidates only when reprojected history passes camera, depth, normal, material/albedo, reservoir-weight, and age validation; invalid history always uses the configured maximum. Disable the define for fixed-budget A/B comparisons. GPU timing and image-quality validation remain pending.
+
 ## Building
 
 Java and Gradle requirements are loader-specific:
