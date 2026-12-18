@@ -160,6 +160,10 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - [x] Prepare scene snapshots and SSBO payloads on the bounded CPU worker, publish them through an epoch-guarded pending handoff, and keep OpenGL/Vulkan writes on the render thread. Pending full snapshots supersede obsolete ranges; pending dirty ranges are retained and applied in chronological order. Cross-loader regression tests cover this merge contract. This is asynchronous CPU preparation and render-thread submission, not background graphics-API access.
 - [ ] Improve dirty-range selection for fragmented/dense changes; current single-span measurements save over 75% at 25% changed slots but only about 0.7–0.8% at 50–100%. See [measured benchmark](docs/VOXEL_UPLOAD_BENCHMARK.md).
 - Adaptive ray budgets.
+  - [x] Add an opt-out A/B switch for adaptive direct ReSTIR candidate counts. The shader uses the full configured budget whenever reprojection, depth, normal, material/albedo, camera-cut, reservoir weight, or age validation fails. Only a valid reusable history reservoir can reduce fresh candidates; the minimum is one and the configured maximum is preserved.
+  - [x] Add matching CPU reference coverage for no-history/full-budget behavior, mature-history reduction, age-based recovery, minimum/maximum bounds, and invalid configuration.
+  - [ ] Measure GPU pass time and image/variance quality against the fixed-candidate baseline before treating adaptive mode as a performance win or tuning its thresholds.
+
 - Adaptive GI resolution.
 - Better acceleration structures.
 - [x] Skip redundant receiver-visibility traversal when the selected ReSTIR GI sample is the fresh cosine sample already traced from the current receiver; reused samples remain visibility-validated, and occlusion fallback reuses the already-traced sample. GPU timing and in-game validation remain pending.
