@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from gpu_capture_report import (CaptureError, analyze, analyze_gi_scales, analyze_spatial_neighbors,
-                                 analyze_svgf_passes, load_capture, summarize)
+                                 analyze_spatial_rounds, analyze_svgf_passes, load_capture, summarize)
 
 
 FIELDS = [
@@ -12,11 +12,11 @@ FIELDS = [
     "scene_id", "camera_mode", "minecraft", "loader", "softraced_build",
     "shader_pack_build", "graphics_api", "renderer_backend", "gpu_vendor", "gpu_model", "driver", "resolution",
     "gi_render_scale", "active_light_count", "direct_candidate_count",
-    "capture_tool", "restir_gi_us", "svgf_passes", "restir_spatial_neighbors",
+    "capture_tool", "restir_gi_us", "svgf_passes", "restir_spatial_neighbors", "restir_spatial_rounds",
 ]
 
 
-def row(variant, frame, gpu, scale="100", svgf_passes="3", spatial_neighbors="2"):
+def row(variant, frame, gpu, scale="100", svgf_passes="3", spatial_neighbors="2", spatial_rounds="1"):
     return {
         "variant": variant, "frame_index": str(frame),
         "gpu_frame_us": str(gpu), "cpu_frame_us": "5000",
@@ -29,6 +29,7 @@ def row(variant, frame, gpu, scale="100", svgf_passes="3", spatial_neighbors="2"
         "active_light_count": "64", "direct_candidate_count": "4",
         "capture_tool": "synthetic-test", "restir_gi_us": "1200",
         "svgf_passes": svgf_passes, "restir_spatial_neighbors": spatial_neighbors,
+        "restir_spatial_rounds": spatial_rounds,
     }
 
 
@@ -185,6 +186,46 @@ class CaptureReportTests(unittest.TestCase):
         groups, metadata = load_capture(path)
         with self.assertRaisesRegex(CaptureError, "active_light_count"):
             analyze_spatial_neighbors(groups, metadata)
+
+    def test_spatial_round_comparison_uses_one_round_baseline(self):
+        rows = []
+        for rounds in ("1", "2", "3"):
+            rows.extend([
+                row("rounds" + rounds, 1, 100 + 10 * int(rounds), spatial_rounds=rounds),
+                row("rounds" + rounds, 2, 120 + 10 * int(rounds), spatial_rounds=rounds),
+            ])
+        path = self.write_csv(rows)
+        groups, metadata = load_capture(path)
+        result = analyze_spatial_rounds(groups, metadata)
+        self.assertEqual(list(result)[0], "rounds1")
+        self.assertEqual(result["rounds1"]["paired_vs_baseline"], {})
+        self.assertEqual(result["rounds3"]["paired_vs_baseline"]["gpu_frame_us"]["delta_us"]["mean"], 20.0)
+
+    def test_spatial_round_comparison_rejects_missing_or_duplicate_counts(self):
+        path = self.write_csv([
+            row("one", 1, 10, spatial_rounds="1"),
+            row("three", 1, 9, spatial_rounds="3"),
+        ])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "requires exactly one variant"):
+            analyze_spatial_rounds(groups, metadata)
+        path = self.write_csv([
+            row("one", 1, 10, spatial_rounds="1"),
+            row("one_b", 1, 9, spatial_rounds="1"),
+        ])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "multiple variants use"):
+            analyze_spatial_rounds(groups, metadata)
+
+    def test_spatial_round_comparison_rejects_unmatched_candidate_budget(self):
+        baseline = row("one", 1, 10, spatial_rounds="1")
+        middle = row("two", 1, 11, spatial_rounds="2")
+        candidate = row("three", 1, 9, spatial_rounds="3")
+        candidate["direct_candidate_count"] = "32"
+        path = self.write_csv([baseline, middle, candidate])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "direct_candidate_count"):
+            analyze_spatial_rounds(groups, metadata)
 
     def test_gi_scale_comparison_rejects_duplicate_scale(self):
         path = self.write_csv([
