@@ -39,7 +39,7 @@ def _block_sad(source, target, width, height, x, y, dx, dy, block):
 
 
 def _best_match(source, target, width, height, x, y, block, radius):
-    best = (math.inf, 0, 0)
+    best = (math.inf, 0, 0, math.inf)
     # Stable tie-breaking: smallest displacement magnitude, then dy, then dx.
     candidates = []
     for dy in range(-radius, radius + 1):
@@ -227,7 +227,8 @@ def main(argv=None):
         )
         candidate = analyze_sequence(
             args.candidate, tuple(args.background), args.block_size,
-            args.search_radius, args.consistency_tolerance, args.max_match_error
+            args.search_radius, args.consistency_tolerance, args.max_match_error,
+            args.min_match_uniqueness
         )
         left_names = [t["to"] for t in baseline["transitions_detail"]]
         right_names = [t["to"] for t in candidate["transitions_detail"]]
