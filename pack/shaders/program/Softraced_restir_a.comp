@@ -47,32 +47,41 @@ void main() {
 		#else
 			float hs = 0.0;
 		#endif
-		r = srResInitial(local, N, SR_RESTIR_CANDIDATES, hs);
-		if (srResVisible(r, local, N) < 0.5) r.W = 0.0;           // occluded sample: keep M, drop its contribution
 
-		// temporal reuse: reproject to last frame, reuse its reservoir (light slots are stable between frames)
+		// Reproject and validate history before choosing this frame's fresh-candidate
+		// budget. Only a genuinely reusable surface reservoir may reduce ray work.
 		vec3 worldPos = local + vec3(srOrigin.xyz);
 		vec3 prevView = mat3(gbufferPreviousModelView) * (worldPos - previousCameraPosition) + gbufferPreviousModelView[3].xyz;
 		vec4 prevClip = gbufferPreviousProjection * vec4(prevView, 1.0);
 		vec2 prevUv = prevClip.xy / prevClip.w * 0.5 + 0.5;
+		bool reusableHistory = false;
+		SrReservoir prev = srResEmpty();
 		if (!cameraCut && prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
 			ivec2 pq = ivec2(prevUv * screenSize);
-			SrReservoir prev = srResLoad(even ? imageLoad(sr_res_image, srPB(pq)) : imageLoad(sr_res_image, srPA(pq)));
+			prev = srResLoad(even ? imageLoad(sr_res_image, srPB(pq)) : imageLoad(sr_res_image, srPA(pq)));
 			vec4 history = even ? imageLoad(sr_dir_image, srPB(pq)) : imageLoad(sr_dir_image, srPA(pq));
 			float expectedDepth = length(prevView);
 			bool sameSurface = srMaterialMatches(pq, even, px) && history.a > 0.0
 					&& abs(history.a - expectedDepth) <= max(0.1, 0.02 * expectedDepth)
 					&& dot(prev.surfaceNormal, N) >= 0.85;
-			if (sameSurface && prev.M > 0.0 && prev.W > 0.0 && prev.age < float(SR_RESTIR_MAX_AGE)) {
-				SrReservoir m = srResEmpty();
-				srResUpdate(m, int(r.y), srTarget(int(r.y), local, N, hs) * r.W * r.M, r.M);
-				if (srResMerge(m, prev, local, N, hs, SR_RESTIR_MCAP)) m.age = min(prev.age + 1.0, 63.0);
-				srResFinish(m, local, N, hs);
-				if (m.y >= 0.0) r = m;
-			}
+			reusableHistory = sameSurface && prev.M > 0.0 && prev.W > 0.0
+					&& prev.age < float(SR_RESTIR_MAX_AGE);
 		}
-	}
-	srMaterialStore(px, even, hasSurface);
+		int candidateBudget = srAdaptiveCandidateCount(SR_RESTIR_CANDIDATES,
+			reusableHistory ? prev.M : 0.0,
+			reusableHistory ? prev.age : float(SR_RESTIR_MAX_AGE),
+			float(SR_RESTIR_MAX_AGE));
+		r = srResInitial(local, N, candidateBudget, hs);
+		if (srResVisible(r, local, N) < 0.5) r.W = 0.0;
+
+		if (reusableHistory) {
+			SrReservoir m = srResEmpty();
+			srResUpdate(m, int(r.y), srTarget(int(r.y), local, N, hs) * r.W * r.M, r.M);
+			if (srResMerge(m, prev, local, N, hs, SR_RESTIR_MCAP)) m.age = min(prev.age + 1.0, 63.0);
+			srResFinish(m, local, N, hs);
+			if (m.y >= 0.0) r = m;
+		}
+	}	srMaterialStore(px, even, hasSurface);
 	vec4 o = srResStore(r, N);
 	if (even) imageStore(sr_res_image, srPA(px), o); else imageStore(sr_res_image, srPB(px), o);
 }
