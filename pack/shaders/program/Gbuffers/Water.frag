@@ -254,7 +254,9 @@ void main() {
 	
 
 	colortex7Out.xy = lightmap + (bayer4(gl_FragCoord.xy) - 0.5) * rcp(255.0);
-	colortex7Out.z = float(materialIDs + 0.1) * rcp(255.0);
+	// Water vertices can be displaced by the evolving water-state simulation.
+	float reactiveBit = materialIDs == 17u ? 128.0 : 0.0;
+	colortex7Out.z = float(materialIDs + uint(reactiveBit) + 0.1) * rcp(255.0);
 
 	colortex3Out.xy = EncodeNormal(normalData);
 	colortex3Out.z = PackUnorm2x8(albedo.rg);
