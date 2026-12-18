@@ -9,7 +9,7 @@ from gpu_capture_report import CaptureError, analyze, load_capture, summarize
 FIELDS = [
     "variant", "frame_index", "gpu_frame_us", "cpu_frame_us",
     "scene_id", "camera_mode", "minecraft", "loader", "softraced_build",
-    "shader_pack_build", "backend", "gpu", "driver", "resolution",
+    "shader_pack_build", "graphics_api", "renderer_backend", "gpu_vendor", "gpu_model", "driver", "resolution",
     "gi_render_scale", "active_light_count", "direct_candidate_count",
     "capture_tool", "restir_gi_us",
 ]
@@ -22,7 +22,7 @@ def row(variant, frame, gpu, scale="100"):
         "scene_id": "test-scene", "camera_mode": "static",
         "minecraft": "1.21.11", "loader": "Fabric",
         "softraced_build": "test-commit", "shader_pack_build": "test-pack",
-        "backend": "OpenGL", "gpu": "test-gpu", "driver": "test-driver",
+        "graphics_api": "OpenGL", "renderer_backend": "Desktop OpenGL",\n        "gpu_vendor": "Test Vendor", "gpu_model": "Test GPU", "driver": "test-driver",
         "resolution": "1920x1080", "gi_render_scale": scale,
         "active_light_count": "64", "direct_candidate_count": "4",
         "capture_tool": "synthetic-test", "restir_gi_us": "1200",
@@ -82,6 +82,37 @@ class CaptureReportTests(unittest.TestCase):
         groups, metadata = load_capture(path)
         result = analyze(groups, metadata, ["gi_render_scale"])
         self.assertEqual(set(result), {"A", "B"})
+
+    def test_gpu_identity_mismatch_is_rejected_by_default(self):
+        baseline = row("A", 1, 10)
+        candidate = row("B", 1, 9)
+        candidate["gpu_model"] = "Different GPU"
+        path = self.write_csv([baseline, candidate])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "gpu_model"):
+            analyze(groups, metadata)
+
+    def test_intentional_gpu_identity_mismatch_can_be_allowed(self):
+        baseline = row("A", 1, 10)
+        candidate = row("B", 1, 9)
+        candidate["gpu_vendor"] = "Different Vendor"
+        candidate["gpu_model"] = "Different GPU"
+        path = self.write_csv([baseline, candidate])
+        groups, metadata = load_capture(path)
+        result = analyze(groups, metadata, ["gpu_vendor", "gpu_model"])
+        self.assertEqual(set(result), {"A", "B"})
+        self.assertEqual(result["B"]["metadata"]["gpu_model"], "Different GPU")
+
+    def test_renderer_and_api_are_independent_metadata(self):
+        baseline = row("A", 1, 10)
+        candidate = row("B", 1, 9)
+        candidate["renderer_backend"] = "MobileGL"
+        path = self.write_csv([baseline, candidate])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "renderer_backend"):
+            analyze(groups, metadata)
+        result = analyze(groups, metadata, ["renderer_backend"])
+        self.assertEqual(result["B"]["metadata"]["graphics_api"], "OpenGL")
 
     def test_duplicate_frame_rejected(self):
         path = self.write_csv([row("A", 1, 10), row("A", 1, 11), row("B", 1, 9)])
