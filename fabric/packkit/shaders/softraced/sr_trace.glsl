@@ -52,7 +52,7 @@ float srPartialHit(uint shape, vec3 o, vec3 d, ivec3 v, float tEnter, float tExi
     for (int i = 0; i < 64; i++) {
         if (srShapeBit(shape, c)) return t;
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
-        float tieEpsilon = srDdaTieEpsilon(nextT);
+        float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
         t = nextT;
         n = ivec3(0);
