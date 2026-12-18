@@ -118,6 +118,17 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         self.assertLess(result["coverage"], 1.0)
 
 
+    def test_no_legal_match_returns_a_rejected_block_without_unpacking_error(self):
+        pixels = self.texture(8, 8)
+        with patch("motion_compensated_temporal_report._block_sad", return_value=float("inf")):
+            result = score_transition(
+                pixels, pixels, 8, 8, block=8, radius=1,
+                consistency_tolerance=0.0, max_match_error=0.1,
+            )
+        self.assertEqual(result["valid_blocks"], 0)
+        self.assertEqual(result["rejected_blocks"]["no_match"], 1)
+        self.assertIsNone(result["linear_rgb_rmse"])
+
     def test_repeated_texture_is_rejected_as_ambiguous(self):
         width = height = 32
         tile = [
