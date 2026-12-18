@@ -1,4 +1,4 @@
-// Shared mapping between the reduced ReSTIR GI dispatch grid and full-resolution receivers.
+// Shared mapping between the reduced ReSTIR GI active-receiver grid and full-resolution receivers.
 // Reservoirs and history remain in the existing full-resolution images; only representative
 // receiver pixels run GI ray/reuse work. The filter reconstructs the sparse GI signal at full res.
 #ifndef SR_GI_RENDER_SCALE
