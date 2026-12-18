@@ -202,9 +202,10 @@ public final class VoxelTracer {
             boolean waterStart = waterVoxel && ay + dy * (t + eps) < y + fluidHeight;
             boolean waterEnd = waterVoxel && ay + dy * (segmentEnd - eps) < y + fluidHeight;
             if (!waterStateKnown) {
-                insideWater = waterStart; // A ray beginning underwater has no artificial entry interface.
+                insideWater = waterVoxel && ay < y + fluidHeight;
                 waterStateKnown = true;
-            } else if (waterStart != insideWater) {
+            }
+            if (waterStart != insideWater) {
                 float interfaceTransmission = waterInterfaceTransmission(entryCosTheta, !insideWater);
                 out[0] *= interfaceTransmission;
                 out[1] *= interfaceTransmission;
