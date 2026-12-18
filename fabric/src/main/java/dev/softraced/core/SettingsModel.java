@@ -7,7 +7,7 @@ package dev.softraced.core;
 public final class SettingsModel {
     public static final int PERF = 0, TRACE = 1, LIGHTS_PER_CHUNK = 2, HANDHELD = 3, SCAN = 4, WIDE = 5, TINT = 6, TEXTURES = 7, MAX_LIGHTS = 8, MULTI = 9, COUNT = 9; // Multi-thread toggle stays hidden until world snapshots are thread-safe.
     private static final int[] LIGHT_STEPS = {5, 10, 20, 40, 60, 100};
-    private static final int[] GLOBAL_LIGHT_STEPS = {32, 64, 128, 256, 384, 510};
+    private static final int[] GLOBAL_LIGHT_STEPS = {32, 64, 128, 256, 384, 508};
     private static final int[] TRACE_STEPS = {16, 32, 48, 64, 96, 128, 192, 256};
     private static final int[] SCAN_STEPS = {6, 12, 24, 48, 96};
 
@@ -79,7 +79,7 @@ public final class SettingsModel {
             case PERF -> "Less CPU/GPU-upload work per tick: fewer rescans, fewer lights, rarer uploads. Lower stutter and latency, changes appear later.";
             case TRACE -> "Radius around you where lighting is traced, independent of render distance. Smaller = less CPU and quicker block updates; blocks/lights beyond it are not traced. More than 128 needs Wide window.";
             case LIGHTS_PER_CHUNK -> "Traced lights kept per 16x16 chunk (higher = more light sources, slower).";
-            case MAX_LIGHTS -> "Maximum block lights uploaded per frame. Two slots remain reserved for main-hand and offhand lights; higher limits increase GPU work and buffer use.";
+            case MAX_LIGHTS -> "Maximum block lights uploaded per frame. Four slots remain reserved for main-hand, offhand, and their independent enchantment-glint contributions; higher limits increase GPU work and buffer use.";
             case HANDHELD -> "Light from torches/lanterns held in your hands.";
             case SCAN -> "Brick columns rescanned per tick. Higher = block changes show sooner.";
             case MULTI -> "Disabled until Softraced can provide immutable world snapshots; Minecraft world and texture APIs must remain on the client thread.";

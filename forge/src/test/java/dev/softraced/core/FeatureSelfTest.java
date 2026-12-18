@@ -164,6 +164,12 @@ public final class FeatureSelfTest {
         SettingsModel lightLimitSettings = new SettingsModel(new SrConfig(), false);
         lightLimitSettings.cycle(SettingsModel.MAX_LIGHTS);
         check(lightLimitSettings.edited.maxLights == 256, "global light limit can be raised from 128 to 256 in settings");
+        lightLimitSettings.cycle(SettingsModel.MAX_LIGHTS);
+        lightLimitSettings.cycle(SettingsModel.MAX_LIGHTS);
+        check(lightLimitSettings.edited.maxLights == 508
+                && lightLimitSettings.label(SettingsModel.MAX_LIGHTS).contains("508")
+                && lightLimitSettings.hint(SettingsModel.MAX_LIGHTS).contains("Four slots"),
+                "global light limit respects four reserved handheld/glint slots");
 
         // ---- light limit per chunk ----
         List<SceneState.LightRec> many = new ArrayList<>();
