@@ -70,7 +70,9 @@ public final class ColumnSnapshot implements WorldView {
                         descriptions.add(data);
                     }
                     ids[index] = id;
-                    heights[index] = Math.max(0f, Math.min(1f, world.fluidHeight(state, x, y, z)));
+                    BlockData captured = descriptions.get(id);
+                    heights[index] = captured != null && captured.fluid()
+                            ? Math.max(0f, Math.min(1f, world.fluidHeight(captured, x, y, z))) : 0f;
                     index++;
                 }
             }
