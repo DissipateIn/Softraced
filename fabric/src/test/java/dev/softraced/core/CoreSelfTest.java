@@ -455,6 +455,11 @@ public final class CoreSelfTest {
                 10.5, exactSurfaceY, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
         check(Math.abs(partialWaterTr[0] - expectedPartialWater) < 2e-5,
                 "ray starting exactly on the fluid surface still applies entry Fresnel loss");
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                10.5, exactSurfaceY, 5.5, 10.5, 7.0, 5.5, partialWaterTr);
+        float expectedExactSurfaceExit = 1f - VoxelTracer.waterInterfaceReflectance(1.0, false);
+        check(Math.abs(partialWaterTr[0] - expectedExactSurfaceExit) < 2e-5,
+                "ray starting exactly on the fluid surface and moving outward applies exit Fresnel loss");
         double obliqueCos = 0.8;
         double obliqueFEnter = VoxelTracer.waterInterfaceReflectance(obliqueCos, true);
         double obliqueFExit = VoxelTracer.waterInterfaceReflectance(obliqueCos, false);
@@ -484,6 +489,10 @@ public final class CoreSelfTest {
                 10.5f, (float) exactSurfaceY, 5.5f, 11.25f, (float) exactSurfaceY - 1.0f, 5.5f, packedPartialWater);
         check(Math.abs(packedPartialWater[0] - expectedObliqueSurface) < 3e-5,
                 "packed-buffer mirror preserves oblique exact-surface Fresnel incidence");
+        surfaceMirror.transmittance(GpuPacker.palette(surfacePalette),
+                10.5f, (float) exactSurfaceY, 5.5f, 10.5f, 7.0f, 5.5f, packedPartialWater);
+        check(Math.abs(packedPartialWater[0] - expectedExactSurfaceExit) < 2e-5,
+                "packed-buffer mirror applies exit Fresnel for an exact-surface outward ray");
 
 
         VoxelGrid waterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
