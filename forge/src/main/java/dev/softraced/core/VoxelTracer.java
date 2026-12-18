@@ -181,7 +181,6 @@ public final class VoxelTracer {
                     if (Float.isFinite(sigma) && sigma > 0f)
                         out[c] *= (float) Math.exp(-sigma * segmentLength);
                 }
-                translucentSeen = true;
             } else if (!ends) {
                 if (k == VoxelGrid.OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                 if (k == VoxelGrid.PARTIAL) {
