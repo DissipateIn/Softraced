@@ -30,7 +30,7 @@ class ReactiveTemporalHistoryTests(unittest.TestCase):
 
     def test_dynamic_nonterrain_surfaces_are_marked_reactive(self):
         expectations = {
-            "program/Gbuffers/Water.frag": "materialIDs == 17u ? 128.0 : 0.0",
+            "program/Gbuffers/Water.frag": "uint reactiveBit = materialIDs == 17u ? 128u : 0u",
             "program/Gbuffers/Entities.frag": "mod(float(materialIDs), 128.0) + 128.1",
             "program/Gbuffers/Block.frag": "mod(float(materialIDs), 128.0) + 128.1",
             "program/Gbuffers/Particles.frag": "128.1 / 255.0",
