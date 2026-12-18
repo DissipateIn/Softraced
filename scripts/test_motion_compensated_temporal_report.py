@@ -1,10 +1,11 @@
 import io
 import tempfile
 import unittest
+from pathlib import Path
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from motion_compensated_temporal_report import main, score_transition
+from motion_compensated_temporal_report import analyze_sequence, main, score_transition
 
 
 class MotionCompensatedTemporalTests(unittest.TestCase):
@@ -126,7 +127,10 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
             "frames": 2,
             "transitions": 1,
             "resolution": {"width": 8, "height": 8},
+            "measured_transitions": 1,
             "scored_transitions": 1,
+            "low_coverage_transitions": 0,
+            "inconclusive_transitions": 0,
             "motion_compensated_linear_rgb_rmse": {"count": 1},
             "valid_pixel_coverage": {"count": 1},
             "transitions_detail": [{
@@ -141,11 +145,35 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
                 "motion_compensated_temporal_report.analyze_sequence",
                 return_value=sequence,
             ) as analyze, redirect_stdout(io.StringIO()):
-                result = main([baseline, candidate])
+                result = main([baseline, candidate, "--min-coverage", "0.5"])
         self.assertEqual(result, 0)
         self.assertEqual(analyze.call_count, 2)
-        self.assertEqual(analyze.call_args_list[0].args[-1], 0.001)
-        self.assertEqual(analyze.call_args_list[1].args[-1], 0.001)
+        for call in analyze.call_args_list:
+            self.assertEqual(call.args[-2], 0.001)
+            self.assertEqual(call.args[-1], 0.5)
+
+    def test_sequence_aggregate_excludes_low_coverage_transitions(self):
+        from types import SimpleNamespace
+
+        paths = [SimpleNamespace(name=f"frame_{index:04d}.png") for index in range(3)]
+        scores = [
+            {"linear_rgb_rmse": 0.1, "coverage": 0.75},
+            {"linear_rgb_rmse": 0.9, "coverage": 0.125},
+        ]
+        with patch("motion_compensated_temporal_report.sequence_paths", return_value=paths), \\
+             patch("motion_compensated_temporal_report.read_png", return_value=(16, 16, [], None)), \\
+             patch("motion_compensated_temporal_report.score_transition", side_effect=scores):
+            report = analyze_sequence(
+                Path("capture"), (0.0, 0.0, 0.0), 8, 2, 1.5, 0.08, 0.001, 0.5
+            )
+
+        self.assertEqual(report["measured_transitions"], 2)
+        self.assertEqual(report["scored_transitions"], 1)
+        self.assertEqual(report["low_coverage_transitions"], 1)
+        self.assertEqual(report["inconclusive_transitions"], 1)
+        self.assertEqual(report["motion_compensated_linear_rgb_rmse"]["count"], 1)
+        self.assertAlmostEqual(report["motion_compensated_linear_rgb_rmse"]["mean"], 0.1)
+        self.assertEqual(report["valid_pixel_coverage"]["count"], 2)
 
     def test_no_legal_match_returns_a_rejected_block_without_unpacking_error(self):
         pixels = self.texture(8, 8)
