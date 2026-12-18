@@ -67,11 +67,10 @@ final class SoftracedClient {
         public int maxYExclusive() { return level.getMaxBuildHeight(); }
         public Object stateAt(int x, int y, int z) { return level.getBlockState(pos.set(x, y, z)); }
         public BlockData describe(Object s) { return SoftracedClient.describe((BlockState) s); }
-        public float fluidHeight(Object s, int x, int y, int z) {
-            BlockData data = describe(s);
+        public float fluidHeight(Object s, BlockData data, int x, int y, int z) {
             if (data == null || !data.fluid()) return 0f;
-            float fallback = WorldView.super.fluidHeight(data, x, y, z);
-            return WorldView.nativeFluidHeight(s, level, pos.set(x, y, z), fallback);
+            float nativeHeight = WorldView.nativeFluidHeight(s, level, pos.set(x, y, z), Float.NaN);
+            return Float.isFinite(nativeHeight) ? nativeHeight : WorldView.super.fluidHeight(data, x, y, z);
         }
     }
 
