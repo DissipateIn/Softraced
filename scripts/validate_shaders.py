@@ -202,15 +202,15 @@ def main() -> None:
         if macro not in atrous_source:
             raise SystemExit(f"SVGF ping-pong implementation is missing {macro}")
     for dimension in ("world0", "world-1", "world1"):
-        expected = {"f": ("SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_RADIUS 2"),
-                    "g": ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_RADIUS 4"),
-                    "h": ("SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_RADIUS 8"),
-                    "i": ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_RADIUS 16")}
+        expected = {"h": ("SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_RADIUS 2"),
+                    "i": ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_RADIUS 4"),
+                    "j": ("SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_RADIUS 8"),
+                    "k": ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_RADIUS 16")}
         for suffix, tokens in expected.items():
             wrapper = (SHADERS / dimension / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
             if any(token not in wrapper for token in tokens):
                 raise SystemExit(f"{dimension}/deferred4_{suffix}.csh has an invalid ping-pong stage")
-        for suffix in ("g", "i"):
+        for suffix in ("i", "k"):
             wrapper = (SHADERS / dimension / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
             if "#if SR_SVGF_PASSES ==" not in wrapper or "SR_ATROUS_COPY_ONLY" not in wrapper:
                 raise SystemExit(f"{dimension}/deferred4_{suffix}.csh lacks safe copy finalization")
