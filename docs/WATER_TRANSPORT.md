@@ -16,7 +16,7 @@ This document describes the water-like fluid transport path currently implemente
 - Air/fluid interfaces use unpolarized dielectric Fresnel reflectance with a fixed water-like index of refraction of 1.333. Entry and exit losses are applied independently.
 - Snell refraction is used for the transmitted GI branch. Total internal reflection is handled explicitly.
 - The non-ReSTIR GI path is bounded to four fluid interfaces. Reflected branches are single-bounce; this is not a caustics or multi-bounce fluid solver.
-- ReSTIR GI stores initialized source-side outgoing radiance and can sample a one-bounce reflected-water contribution. Its reusable reservoir path remains straight-line: a receiver-independent refracted-endpoint estimator and its correct Jacobian/weighting are still future work.
+- ReSTIR GI stores initialized source-side outgoing radiance and keeps receiver visibility/transmittance out of reusable reservoir payloads. Its reusable path remains straight-line; water-specific reflected/refracted endpoints require a receiver-independent estimator and correct Jacobian/weighting, so they remain future work.
 
 ## Current limitations
 
