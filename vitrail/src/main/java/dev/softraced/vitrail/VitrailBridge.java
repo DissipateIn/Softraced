@@ -99,14 +99,23 @@ public final class VitrailBridge {
         if (h.buffer[index] == 0) throw new IllegalStateException("SSBO " + index + " not declared by the pack");
         long n = data.remaining();
         if (h.size[index] != n) throw new IllegalStateException("SSBO " + index + " is " + h.size[index] + " bytes in the pack but Softraced has " + n);
+        writeRange(h, index, 0L, data);
+    }
+
+    /** Copies a compact staging payload into a byte range of the pack SSBO. */
+    public static void writeRange(Holder h, int index, long offset, ByteBuffer data) {
+        if (h.buffer[index] == 0) throw new IllegalStateException("SSBO " + index + " not declared by the pack");
+        long n = data.remaining();
+        if (offset < 0L || n <= 0L || offset > h.size[index] - n)
+            throw new IllegalArgumentException("SSBO " + index + " range " + offset + "+" + n + " exceeds " + h.size[index]);
         try {
-            copy(h.buffer[index], data, n);
+            copy(h.buffer[index], offset, data, n);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    private static void copy(long dst, ByteBuffer data, long n) throws ReflectiveOperationException {
+    private static void copy(long dst, long dstOffset, ByteBuffer data, long n) throws ReflectiveOperationException {
         GpuDevice device = RenderSystem.tryGetDevice();
         if (device == null) throw new IllegalStateException("no GPU device");
         if (!(mDeviceBackend.invoke(device) instanceof VulkanDevice vulkan)) throw new IllegalStateException("the game is not on the Vulkan backend");
@@ -142,7 +151,7 @@ public final class VitrailBridge {
             pre.srcAccessMask(VK12.VK_ACCESS_MEMORY_READ_BIT | VK12.VK_ACCESS_MEMORY_WRITE_BIT).dstAccessMask(VK12.VK_ACCESS_TRANSFER_WRITE_BIT);
             VK12.vkCmdPipelineBarrier(cmd, VK12.VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK12.VK_PIPELINE_STAGE_TRANSFER_BIT, 0, pre, null, null);
 
-            VkBufferCopy.Buffer region = VkBufferCopy.calloc(1, stack).srcOffset(0L).dstOffset(0L).size(n);
+            VkBufferCopy.Buffer region = VkBufferCopy.calloc(1, stack).srcOffset(0L).dstOffset(dstOffset).size(n);
             VK12.vkCmdCopyBuffer(cmd, staging, dst, region);
 
             // this transfer -> every later shader read

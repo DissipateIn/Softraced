@@ -2,7 +2,7 @@ name: Build Softraced (Forge 1.20.1, NeoForge 1.21.1, Fabric 26.3, Fabric 1.21.1
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: ['**']
   push:
     branches: [main]
 
@@ -68,6 +68,11 @@ jobs:
       - name: Self-tests
         working-directory: fabric
         run: ./gradlew selfTest --no-daemon
+      - name: Compare full and dirty-range voxel SSBO uploads
+        working-directory: fabric
+        run: ./gradlew benchmarkVoxelUploads --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: { name: voxel-ssbo-upload-benchmark, path: fabric/build/reports/voxel-upload-benchmark.csv }
       - name: Build Fabric 26.3
         working-directory: fabric
         run: ./gradlew build --no-daemon

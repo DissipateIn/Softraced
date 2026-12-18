@@ -91,7 +91,7 @@ Use the [runtime test matrix](docs/MOBILE_RENDERER_TEST_MATRIX.md) to run and re
 5. Place the shader pack in `shaderpacks/`.
 6. Enable the shader pack and keep the pack-side and mod-side window settings aligned.
 
-Softraced remains inactive when the selected shader pack does not declare and size-match the expected SSBO buffers.
+Softraced remains inactive when the selected shader pack does not declare and size-match the expected SSBO buffers. CPU-side dirty versions track face colours, shape masks, brick indices, occupancy, block IDs, and material palettes independently. Brick-index cells and voxel occupancy/block-ID slots use bounded contiguous byte-range updates when the dirty span is small; large spans fall back to a full-buffer upload. Face colours, shapes, and material palettes remain per-buffer uploads.
 
 ## Configuration
 
@@ -175,6 +175,18 @@ cd forge && ./gradlew selfTest
 cd ../neoforge && ./gradlew selfTest
 cd ../fabric && ./gradlew selfTest
 ```
+
+### Compare full and incremental voxel SSBO uploads
+
+Run the deterministic CPU-side benchmark from the Fabric project:
+
+```sh
+cd fabric && ./gradlew benchmarkVoxelUploads
+```
+
+It compares full repacking/copying with dirty-range repacking/copying at 0%, 1%, 5%, 10%, 25%, 50%, 75%, and 100% changed slots, mixing brick removals with in-place voxel edits so the brick-index, occupancy, and block-ID paths are all exercised. The report includes bytes transferred, upload-operation counts, p50 packing/copy/total times, p95 total time, and effective host-copy throughput. The CSV is written to `fabric/build/reports/voxel-upload-benchmark.csv`; CI runs it and uploads the CSV artifact.
+
+The destination is a simulated direct-memory buffer. These timings measure Java packing and host-side copy cost only; they are **not** OpenGL/Vulkan driver timings or GPU transfer timings. Use the external GPU-capture protocol below for device-level measurements.
 
 ### Release all loader builds
 

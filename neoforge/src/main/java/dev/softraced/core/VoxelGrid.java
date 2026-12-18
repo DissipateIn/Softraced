@@ -23,7 +23,11 @@ public final class VoxelGrid {
     private int slotCount;
     private int[] freeSlots = new int[64];
     private int freeCount;
-    private long version;                           // bumped on every change (for upload throttling)
+    private long version;                           // aggregate compatibility version
+    private long brickIndexVersion, occupancyVersion, blockIdVersion;
+    private int brickDirtyMin = Integer.MAX_VALUE, brickDirtyMax = -1;
+    private int occupancyDirtyMin = Integer.MAX_VALUE, occupancyDirtyMax = -1;
+    private int blockIdDirtyMin = Integer.MAX_VALUE, blockIdDirtyMax = -1;
     private long dropped;                           // bricks refused because the pool was full
 
     public VoxelGrid(int sizeX, int sizeY, int sizeZ) { this(sizeX, sizeY, sizeZ, SrLayout.MAX_SLOTS); }
@@ -62,12 +66,50 @@ public final class VoxelGrid {
         }
         for (int slot = 0; slot < slotCount; slot++) if (used[slot] && !retained[slot]) freeSlot(slot);
         System.arraycopy(shifted, 0, brickIndex, 0, brickIndex.length);
-        originX = x; originY = y; originZ = z; version++;
+        markAllBrickIndexDirty();
+        originX = x; originY = y; originZ = z; version++; brickIndexVersion++;
     }
     public int originX() { return originX; }
     public int originY() { return originY; }
     public int originZ() { return originZ; }
     public long version() { return version; }
+    public long brickIndexVersion() { return brickIndexVersion; }
+    public long occupancyVersion() { return occupancyVersion; }
+    public long blockIdVersion() { return blockIdVersion; }
+
+    /** Returns [first, last-exclusive] for pending dirty cells/slots and clears that range. */
+    public int[] consumeBrickIndexDirtyRange() {
+        int[] range = {brickDirtyMin, brickDirtyMax + 1};
+        brickDirtyMin = Integer.MAX_VALUE; brickDirtyMax = -1;
+        return range;
+    }
+    public int[] consumeOccupancyDirtyRange() {
+        int[] range = {occupancyDirtyMin, occupancyDirtyMax + 1};
+        occupancyDirtyMin = Integer.MAX_VALUE; occupancyDirtyMax = -1;
+        return range;
+    }
+    public int[] consumeBlockIdDirtyRange() {
+        int[] range = {blockIdDirtyMin, blockIdDirtyMax + 1};
+        blockIdDirtyMin = Integer.MAX_VALUE; blockIdDirtyMax = -1;
+        return range;
+    }
+    private void markBrickIndexDirty(int cell) {
+        brickDirtyMin = Math.min(brickDirtyMin, cell); brickDirtyMax = Math.max(brickDirtyMax, cell);
+    }
+    private void markOccupancyDirty(int slot) {
+        occupancyDirtyMin = Math.min(occupancyDirtyMin, slot); occupancyDirtyMax = Math.max(occupancyDirtyMax, slot);
+    }
+    private void markBlockIdsDirty(int slot) {
+        blockIdDirtyMin = Math.min(blockIdDirtyMin, slot); blockIdDirtyMax = Math.max(blockIdDirtyMax, slot);
+    }
+    private void markAllBrickIndexDirty() {
+        if (brickIndex.length > 0) { brickDirtyMin = 0; brickDirtyMax = brickIndex.length - 1; }
+    }
+    private void markAllVoxelSlotsDirty(int slots) {
+        if (slots <= 0) return;
+        occupancyDirtyMin = 0; occupancyDirtyMax = Math.max(occupancyDirtyMax, slots - 1);
+        blockIdDirtyMin = 0; blockIdDirtyMax = Math.max(blockIdDirtyMax, slots - 1);
+    }
     public long droppedBricks() { return dropped; }
 
     public boolean contains(int wx, int wy, int wz) {
@@ -95,6 +137,8 @@ public final class VoxelGrid {
             slot = allocSlot();
             if (slot < 0) { dropped++; return false; }
             brickIndex[c] = slot + 1;
+            markBrickIndexDirty(c);
+            brickIndexVersion++;
         }
         int S = SrLayout.OCC_UINTS_PER_SLOT;
         int ow = slot * S + (l >> 5), tw = ow + 16, pw = ow + 32, bit = 1 << (l & 31);
@@ -102,11 +146,15 @@ public final class VoxelGrid {
         int newT = kind == TRANSLUCENT ? (occupancy[tw] | bit) : (occupancy[tw] & ~bit);
         int newP = kind == PARTIAL ? (occupancy[pw] | bit) : (occupancy[pw] & ~bit);
         short newId = (short) (kind == AIR ? 0 : blockId);
-        if (newO == occupancy[ow] && newT == occupancy[tw] && newP == occupancy[pw] && blockIds[slot * BRICK_VOXELS + l] == newId) return true;
+        boolean occupancyChanged = newO != occupancy[ow] || newT != occupancy[tw] || newP != occupancy[pw];
+        boolean blockIdChanged = blockIds[slot * BRICK_VOXELS + l] != newId;
+        if (!occupancyChanged && !blockIdChanged) return true;
         occupancy[ow] = newO; occupancy[tw] = newT; occupancy[pw] = newP;
         blockIds[slot * BRICK_VOXELS + l] = newId;
+        if (occupancyChanged) { occupancyVersion++; markOccupancyDirty(slot); }
+        if (blockIdChanged) { blockIdVersion++; markBlockIdsDirty(slot); }
         version++;
-        if (kind == AIR && isBrickEmpty(slot)) { freeSlot(slot); brickIndex[c] = 0; }
+        if (kind == AIR && isBrickEmpty(slot)) { freeSlot(slot); brickIndex[c] = 0; markBrickIndexDirty(c); brickIndexVersion++; }
         return true;
     }
 
@@ -142,7 +190,9 @@ public final class VoxelGrid {
 
     public void clear() {
         Arrays.fill(brickIndex, 0); Arrays.fill(occupancy, 0, Math.max(slotCount, 1) * SrLayout.OCC_UINTS_PER_SLOT, 0);
-        slotCount = 0; freeCount = 0; version++;
+        Arrays.fill(blockIds, 0, Math.max(slotCount, 1) * BRICK_VOXELS, (short) 0);
+        markAllBrickIndexDirty(); markAllVoxelSlotsDirty(slotCount);
+        slotCount = 0; freeCount = 0; version++; brickIndexVersion++; occupancyVersion++; blockIdVersion++;
     }
 
     public int usedBricks() { return slotCount - freeCount; }
@@ -162,6 +212,8 @@ public final class VoxelGrid {
             int s = freeSlots[--freeCount];
             Arrays.fill(occupancy, s * SrLayout.OCC_UINTS_PER_SLOT, (s + 1) * SrLayout.OCC_UINTS_PER_SLOT, 0);
             Arrays.fill(blockIds, s * BRICK_VOXELS, (s + 1) * BRICK_VOXELS, (short) 0);
+            // Reused slots may still contain stale IDs in the GPU buffer, even when the new ID is zero.
+            blockIdVersion++; markBlockIdsDirty(s); markOccupancyDirty(s);
             return s;
         }
         if (slotCount >= maxSlots) return -1;

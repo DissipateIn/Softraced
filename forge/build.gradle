@@ -61,3 +61,14 @@ tasks.register('selfTest') {
     dependsOn 'selfCoreSelfTest', 'selfFeatureSelfTest', 'selfPackSelfTest', 'selfRestirReference', 'selfRestirGiReference', 'selfTemporalFilterReference', 'selfTemporalMomentReference', 'selfProposalSamplingReference', 'selfReceiverProposalReference', 'selfGpuPassProfilerReference', 'selfOculusGpuProfilerReference'
 }
 tasks.named('selfPackSelfTest') { args '../pack/shaders/softraced_lights.json' }
+
+
+// Repeatable CPU-side benchmark comparing full SSBO repacks/copies with dirty-range updates.
+// Copy timings are a direct-buffer simulation, not graphics-driver or GPU timings.
+tasks.register('benchmarkVoxelUploads', JavaExec) {
+    group = 'verification'
+    description = 'Compare full and partial voxel SSBO packing and host-side upload copies'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.softraced.core.VoxelUploadBenchmark'
+    workingDir = projectDir
+}
