@@ -46,7 +46,7 @@ public final class PackedTracerMirror {
         for (int i = 0; i < 64; i++) {
             if (shapeBit(shape, c[0], c[1], c[2])) return t;
             float nextT = Math.min(tm[0], Math.min(tm[1], tm[2]));
-            float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
+            float tieEpsilon = Math.ulp(Math.abs(nextT));
             boolean[] crossed = {tm[0] <= nextT + tieEpsilon, tm[1] <= nextT + tieEpsilon, tm[2] <= nextT + tieEpsilon};
             t = nextT;
             n[0] = n[1] = n[2] = 0;
@@ -84,9 +84,12 @@ public final class PackedTracerMirror {
             }
             int[] brk = {v[0] >> 3, v[1] >> 3, v[2] >> 3};
             do {
-                int ax = tMax[0] <= tMax[1] ? (tMax[0] <= tMax[2] ? 0 : 2) : (tMax[1] <= tMax[2] ? 1 : 2);
-                t = tMax[ax]; tMax[ax] += tDelta[ax]; v[ax] += stp[ax];
-                n[0] = n[1] = n[2] = 0; n[ax] = -stp[ax];
+                float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
+                float tieEpsilon = Math.ulp(Math.abs(nextT));
+                boolean[] crossed = {tMax[0] <= nextT + tieEpsilon, tMax[1] <= nextT + tieEpsilon, tMax[2] <= nextT + tieEpsilon};
+                t = nextT;
+                n[0] = n[1] = n[2] = 0;
+                for (int ax = 0; ax < 3; ax++) if (crossed[ax]) { v[ax] += stp[ax]; n[ax] = -stp[ax]; tMax[ax] = (d[ax] > 0 ? v[ax] + 1f - o[ax] : o[ax] - v[ax]) * tDelta[ax]; }
                 i++;
                 if (t > maxT) return null;
             } while (skip && (v[0] >> 3) == brk[0] && (v[1] >> 3) == brk[1] && (v[2] >> 3) == brk[2] && i < 768);
@@ -118,52 +121,35 @@ public final class PackedTracerMirror {
             boolean inside = inWindow(v[0], v[1], v[2]);
             if (!inside && wasInside) break;
             wasInside |= inside;
-            float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
-            float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
-            boolean[] crossed = {tMax[0] <= nextT + tieEpsilon, tMax[1] <= nextT + tieEpsilon, tMax[2] <= nextT + tieEpsilon};
             if (inside && !(v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
                     && !(v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2])) {
                 int slot = slotOf(v[0], v[1], v[2]);
-                if (slot < 0) {
-                    int brickX = v[0] >> 3, brickY = v[1] >> 3, brickZ = v[2] >> 3;
-                    do {
-                        t = nextT;
-                        n[0] = n[1] = n[2] = 0;
-                        for (int axis = 0; axis < 3; axis++) if (crossed[axis]) {
-                            tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; n[axis] = -stp[axis];
+                if (slot >= 0) {
+                    int k = kind(v[0], v[1], v[2], slot);
+                    if (k == 1) { out[0] = out[1] = out[2] = 0f; return; }
+                    if (k == 3) {
+                        int[] hn = n.clone();
+                        float th = partialHit(blockId(v[0], v[1], v[2]), o, d, v,
+                                t, Math.min(Math.min(tMax[0], tMax[1]), tMax[2]), hn);
+                        if (th >= 0f && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
+                    }
+                    if (k == 2) {
+                        int id = blockId(v[0], v[1], v[2]) & 0xFFF;
+                        int base = id * 32;
+                        for (int c = 0; c < 3; c++) {
+                            float color = palette.getFloat(base + c * 4);
+                            float opacity = palette.getFloat(base + 12);
+                            out[c] *= (1f - opacity) + color * opacity;
                         }
-                        i++;
-                        if (t > len) return;
-                        nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
-                        tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
-                        crossed[0] = tMax[0] <= nextT + tieEpsilon;
-                        crossed[1] = tMax[1] <= nextT + tieEpsilon;
-                        crossed[2] = tMax[2] <= nextT + tieEpsilon;
-                    } while ((v[0] >> 3) == brickX && (v[1] >> 3) == brickY && (v[2] >> 3) == brickZ && i < 768);
-                    continue;
-                }
-                int k = kind(v[0], v[1], v[2], slot);
-                if (k == 1) { out[0] = out[1] = out[2] = 0f; return; }
-                if (k == 3) {
-                    int[] hn = n.clone();
-                    float th = partialHit(blockId(v[0], v[1], v[2]), o, d, v, t, nextT, hn);
-                    if (th >= 0f && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
-                }
-                if (k == 2) {
-                    int id = blockId(v[0], v[1], v[2]) & 0xFFF;
-                    int base = id * 32;
-                    for (int c = 0; c < 3; c++) {
-                        float color = palette.getFloat(base + c * 4);
-                        float opacity = palette.getFloat(base + 12);
-                        out[c] *= (1f - opacity) + color * opacity;
                     }
                 }
             }
-            t = nextT;
-            n[0] = n[1] = n[2] = 0;
-            for (int axis = 0; axis < 3; axis++) if (crossed[axis]) {
-                tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; n[axis] = -stp[axis];
+            float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
+            float tieEpsilon = Math.ulp(Math.abs(nextT));
+            for (int axis = 0; axis < 3; axis++) {
+                if (tMax[axis] <= nextT + tieEpsilon) { tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; }
             }
+            t = nextT;
         }
     }
 }
