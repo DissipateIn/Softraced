@@ -124,7 +124,26 @@ vec3 srReconstructGi(ivec2 px, ivec2 size, vec4 receiverRawDir) {
 		sum += sampleGi.rgb * weight;
 		totalWeight += weight;
 	}
-	return totalWeight > 1e-6 ? sum / totalWeight : vec3(0.0);
+	if (totalWeight > 1e-6) return sum / totalWeight;
+	// At a silhouette the four bilinear taps may all belong to another surface.
+	// Search the immediately adjacent GI cells for the nearest compatible sample
+	// instead of allowing a single rejected footprint to create a dark pinhole.
+	vec3 fallback = vec3(0.0);
+	float bestDepthError = 1e30;
+	ivec2 nearestGrid = ivec2(floor(gridPos + 0.5));
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		ivec2 gridSample = clamp(nearestGrid + ivec2(x, y), ivec2(0), gridSize - 1);
+		ivec2 samplePx = srGiFullPixel(gridSample, screenSize);
+		vec4 sampleGi = imageLoad(sr_raw_gi_image, samplePx);
+		if (sampleGi.a <= 0.0 || !srSpatialMaterialMatches(receiverMaterial, samplePx)) continue;
+		vec3 sampleNormal = SrDecodeNormal(texelFetch(colortex3, samplePx, 0).xy);
+		if (dot(receiverNormal, sampleNormal) < 0.90) continue;
+		float depthError = abs(sampleGi.a - receiverRawDir.a);
+		if (depthError > max(0.1, 0.02 * receiverRawDir.a) || depthError >= bestDepthError) continue;
+		bestDepthError = depthError;
+		fallback = sampleGi.rgb;
+	}
+	return bestDepthError < 1e30 ? fallback : vec3(0.0);
 #else
 	return imageLoad(sr_raw_gi_image, px).rgb;
 #endif
