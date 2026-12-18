@@ -112,16 +112,21 @@ public final class VoxelTracer {
 
     /** Backwards-compatible default: tint every translucent block crossed. */
     /** Schlick dielectric transmission for an air/water interface (water IOR ~= 1.333). */
-    static float waterInterfaceReflectance(double cosTheta) {
-        double c = Math.max(0.0, Math.min(1.0, cosTheta));
-        double f0 = (1.333 - 1.0) / (1.333 + 1.0);
-        f0 *= f0;
-        double m = 1.0 - c;
-        return (float) (f0 + (1.0 - f0) * m * m * m * m * m);
+    static float waterInterfaceReflectance(double cosTheta, boolean enteringWater) {
+        double cosI = Math.max(0.0, Math.min(1.0, cosTheta));
+        double n1 = enteringWater ? 1.0 : 1.333;
+        double n2 = enteringWater ? 1.333 : 1.0;
+        double eta = n1 / n2;
+        double sinT2 = eta * eta * Math.max(0.0, 1.0 - cosI * cosI);
+        if (sinT2 >= 1.0) return 1f; // total internal reflection (water -> air)
+        double cosT = Math.sqrt(Math.max(0.0, 1.0 - sinT2));
+        double rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+        double rp = (n2 * cosI - n1 * cosT) / (n2 * cosI + n1 * cosT);
+        return (float) (0.5 * (rs * rs + rp * rp));
     }
 
-    private static float waterInterfaceTransmission(double cosTheta) {
-        return 1f - waterInterfaceReflectance(cosTheta);
+    private static float waterInterfaceTransmission(double cosTheta, boolean enteringWater) {
+        return 1f - waterInterfaceReflectance(cosTheta, enteringWater);
     }
 
     public static void transmittance(VoxelGrid g, float[] palette, double ax, double ay, double az,
@@ -168,7 +173,7 @@ public final class VoxelTracer {
                 insideWater = water; // A ray beginning underwater has no artificial entry interface.
                 waterStateKnown = true;
             } else if (water != insideWater) {
-                float interfaceTransmission = waterInterfaceTransmission(entryCosTheta);
+                float interfaceTransmission = waterInterfaceTransmission(entryCosTheta, !insideWater);
                 out[0] *= interfaceTransmission;
                 out[1] *= interfaceTransmission;
                 out[2] *= interfaceTransmission;
