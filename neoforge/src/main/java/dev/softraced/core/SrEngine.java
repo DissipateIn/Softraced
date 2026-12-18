@@ -3,6 +3,8 @@ package dev.softraced.core;
 import java.io.Reader;
 import java.io.StringReader;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Platform-independent brain of Softraced: world scanning into the voxel grid, block classification (opaque / translucent /
@@ -66,6 +68,14 @@ public final class SrEngine {
     private final int[] scanVisitedCounts = new int[SCAN_METRIC_WINDOW];
     private final long[] scanBlockCounts = new long[SCAN_METRIC_WINDOW];
     private final int[] scanCacheMissCounts = new int[SCAN_METRIC_WINDOW];
+    private final long[] snapshotCaptureSamples = new long[SCAN_METRIC_WINDOW];
+    private final long[] snapshotProcessingSamples = new long[SCAN_METRIC_WINDOW];
+    private final int[] snapshotProcessedCounts = new int[SCAN_METRIC_WINDOW];
+    private final int[] snapshotQueueHighWaterSamples = new int[SCAN_METRIC_WINDOW];
+    private final AtomicLong snapshotCaptureNanosThisTick = new AtomicLong();
+    private final AtomicLong snapshotProcessingNanosThisTick = new AtomicLong();
+    private final AtomicInteger snapshotProcessedThisTick = new AtomicInteger();
+    private final AtomicInteger snapshotQueueHighWater = new AtomicInteger();
     private int scanMetricSize;
     private long scanColumnNanosThisTick, scanBlocksThisTick;
     private int scanCacheMissesThisTick;
@@ -78,6 +88,11 @@ public final class SrEngine {
         scanVisitedCounts[i] = columnsVisited;
         scanBlockCounts[i] = scanBlocksThisTick;
         scanCacheMissCounts[i] = scanCacheMissesThisTick;
+        snapshotCaptureSamples[i] = snapshotCaptureNanosThisTick.getAndSet(0L);
+        snapshotProcessingSamples[i] = snapshotProcessingNanosThisTick.getAndSet(0L);
+        snapshotProcessedCounts[i] = snapshotProcessedThisTick.getAndSet(0);
+        snapshotQueueHighWater.accumulateAndGet(pendingSnapshots.size(), Math::max);
+        snapshotQueueHighWaterSamples[i] = snapshotQueueHighWater.getAndSet(0);
         scanColumnNanosThisTick = 0L;
         scanBlocksThisTick = 0L;
         scanCacheMissesThisTick = 0;
@@ -88,20 +103,30 @@ public final class SrEngine {
         int[] columns = scanColumnCounts.clone();
         int[] visited = scanVisitedCounts.clone();
         int[] misses = scanCacheMissCounts.clone();
+        long[] capture = snapshotCaptureSamples.clone();
+        long[] processing = snapshotProcessingSamples.clone();
+        int[] processed = snapshotProcessedCounts.clone();
+        int[] queueHighWater = snapshotQueueHighWaterSamples.clone();
         Arrays.sort(loop);
         Arrays.sort(column);
         Arrays.sort(blocks);
         Arrays.sort(columns);
         Arrays.sort(visited);
         Arrays.sort(misses);
+        Arrays.sort(capture);
+        Arrays.sort(processing);
+        Arrays.sort(processed);
+        Arrays.sort(queueHighWater);
         long loopAvg = 0L, columnAvg = 0L, blockAvg = 0L;
         long columnsAvg = 0L, visitedAvg = 0L, missesAvg = 0L;
+        long captureAvg = 0L, processingAvg = 0L, processedAvg = 0L;
         for (int n = 0; n < SCAN_METRIC_WINDOW; n++) {
             loopAvg += loop[n]; columnAvg += column[n]; blockAvg += blocks[n];
             columnsAvg += columns[n]; visitedAvg += visited[n]; missesAvg += misses[n];
+            captureAvg += capture[n]; processingAvg += processing[n]; processedAvg += processed[n];
         }
         PERF_LOG.log(System.Logger.Level.INFO,
-                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}, pendingSnapshots={13}, cpuQueueDepth={14}; capacity lights={15}/{16} candidates={17} dropped(chunk/global/invalid/range)={18}/{19}/{20}/{21}; palette={22}/{23} overflow={24}; shapes={25}/{26} overflow={27}; bricks={28}/{29} dropped={30}",
+                "World scan over {0} ticks: loop p50/p95/p99={1}/{2}/{3} us avg={4} us; column-work p50/p95/p99={5}/{6}/{7} us avg={8} us; avgScannedColumns={9}, avgVisitedColumns={10}, avgBlocks={11}, avgClassifyCacheMisses={12}, pendingSnapshots={13}, cpuQueueDepth={14}; capacity lights={15}/{16} candidates={17} dropped(chunk/global/invalid/range)={18}/{19}/{20}/{21}; palette={22}/{23} overflow={24}; shapes={25}/{26} overflow={27}; bricks={28}/{29} dropped={30}; capture-work/tick p50/p95/p99={31}/{32}/{33} us avg={34} us; snapshot-process-work/tick p50/p95/p99={35}/{36}/{37} us avg={38} us; avgProcessedSnapshots={39}, queueHighWaterMax={40}",
                 SCAN_METRIC_WINDOW,
                 loop[59] / 1000L, loop[113] / 1000L, loop[118] / 1000L, loopAvg / SCAN_METRIC_WINDOW / 1000L,
                 column[59] / 1000L, column[113] / 1000L, column[118] / 1000L, columnAvg / SCAN_METRIC_WINDOW / 1000L,
@@ -111,7 +136,10 @@ public final class SrEngine {
                 lastLightPerChunkDropped, lastLightGlobalDropped, lastInvalidLights, lastLightRangeCulled,
                 Math.min(paletteIds.size(), SrLayout.MAX_PALETTE - 1), SrLayout.MAX_PALETTE - 1, paletteOverflowCount,
                 Math.max(0, grid.shapes.count() - 1), ShapeTable.MAX_SHAPES - 1, grid.shapes.droppedRegistrations(),
-                grid.usedBricks(), SrLayout.MAX_SLOTS, grid.droppedBricks());
+                grid.usedBricks(), SrLayout.MAX_SLOTS, grid.droppedBricks(),
+                capture[59] / 1000L, capture[113] / 1000L, capture[118] / 1000L, captureAvg / SCAN_METRIC_WINDOW / 1000L,
+                processing[59] / 1000L, processing[113] / 1000L, processing[118] / 1000L, processingAvg / SCAN_METRIC_WINDOW / 1000L,
+                processedAvg / SCAN_METRIC_WINDOW, queueHighWater[SCAN_METRIC_WINDOW - 1]);
         scanMetricSize = 0;
     }
 
@@ -284,9 +312,12 @@ public final class SrEngine {
             visited++;
             scanCursor++;
             int top = Math.min(grid.originY() + SrLayout.WINDOW_Y, world.maxYExclusive());
+            long captureStarted = System.nanoTime();
             ColumnSnapshot snapshot = ColumnSnapshot.capture(world, cx, cz, grid.originY(), top,
                     snapshotDescriptions, snapshotGeneration, bigModels > 0);
+            snapshotCaptureNanosThisTick.addAndGet(System.nanoTime() - captureStarted);
             pendingSnapshots.addLast(snapshot);
+            snapshotQueueHighWater.accumulateAndGet(pendingSnapshots.size(), Math::max);
             colActive[col] = true;
             scanned++;
         }
@@ -410,13 +441,17 @@ public final class SrEngine {
             if (snapshot.generation() != snapshotGeneration
                     || snapshot.originY() != grid.originY()
                     || !grid.contains(snapshot.blockX(), grid.originY(), snapshot.blockZ())) continue;
+            long processStarted = System.nanoTime();
             try {
                 scanColumn(snapshot, snapshot.blockX(), snapshot.blockZ());
                 processed++;
+                snapshotProcessedThisTick.incrementAndGet();
             } catch (RuntimeException failure) {
                 clearColumn(snapshot.blockX(), snapshot.blockZ());
                 PERF_LOG.log(System.Logger.Level.WARNING,
                         "Failed to process voxel snapshot at {0},{1}; column will be retried", snapshot.blockX(), snapshot.blockZ());
+            } finally {
+                snapshotProcessingNanosThisTick.addAndGet(System.nanoTime() - processStarted);
             }
         }
         return processed;
