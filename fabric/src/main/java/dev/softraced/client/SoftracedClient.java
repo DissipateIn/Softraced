@@ -72,6 +72,11 @@ public final class SoftracedClient implements ClientModInitializer {
         public int maxYExclusive() { return Compat.maxY(level) + 1; }
         public Object stateAt(int x, int y, int z) { return level.getBlockState(pos.set(x, y, z)); }
         public BlockData describe(Object s) { return SoftracedClient.describe((BlockState) s); }
+        public float fluidHeight(Object s, BlockData data, int x, int y, int z) {
+            if (data == null || !data.fluid()) return 0f;
+            float nativeHeight = FluidGeometry.nativeHeight(s, level, pos.set(x, y, z));
+            return Float.isFinite(nativeHeight) ? nativeHeight : WorldView.super.fluidHeight(data, x, y, z);
+        }
     }
 
     /** Mirrors config textureColors (read by the static describe). */
@@ -126,8 +131,7 @@ public final class SoftracedClient implements ClientModInitializer {
         texturesOn = engine.config.textureColors();
         Vec3 look = player.getViewVector(1.0f);
         PlayerView view = new PlayerView(player.getX(), player.getEyeY(), player.getZ(), look.x(), look.y(), look.z(),
-                held(Compat.mainHand(player)), held(Compat.offHand(player)),
-                Compat.hasEnchantmentGlint(Compat.mainHand(player)), Compat.hasEnchantmentGlint(Compat.offHand(player)));
+                held(Compat.mainHand(player)), held(Compat.offHand(player)));
         if (!worker.tryLock()) {
             uploader.tick(engine); // keep render-thread uploads flowing; skip this scan tick instead of blocking the frame
             return;
