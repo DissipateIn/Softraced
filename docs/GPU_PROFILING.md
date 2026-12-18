@@ -21,7 +21,8 @@ Both variants use the same scene-wide PDF-corrected proposal for all remaining
 initial candidates. Variant B changes only the first candidate per receiver.
 Do not change candidate counts, spatial-neighbor counts, resolution, temporal
 settings, denoiser settings, or light-selection limits between captures. The CSV
-may also include `svgf_passes` and `restir_spatial_neighbors`; these are comparison metadata.
+may also include `svgf_passes`, `restir_spatial_neighbors`, and
+`restir_spatial_rounds`; these are comparison metadata.
 
 ## Capture procedure
 
@@ -72,6 +73,14 @@ candidate count, and all other metadata. Only the selected setting may differ.
 These reports compare supplied measurements; they do not synthesize GPU
 timings. Pair timing captures with image/energy comparisons before selecting
 a new default.
+
+For direct ReSTIR multi-round scaling, capture exactly one variant for each SR_RESTIR_SPATIAL_ROUNDS value 1, 2, and 3. Keep the candidate count, neighbors per round, radius, scene, camera path, and all other settings fixed. Include the restir_spatial_rounds column and run:
+
+```text
+python3 scripts/gpu_capture_report.py captures.csv --compare-spatial-rounds
+```
+
+The report uses one round (the mobile-friendly default) as its baseline. Three rounds match Photonics' sequential spatial-reuse schedule. Multi-round mode allocates one extra full-resolution RGBA32F image (31.6 MiB at 1080p), so compare GPU time and memory as well as image quality.
 
 ## Correctness and acceptance
 

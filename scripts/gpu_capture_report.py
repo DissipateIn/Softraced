@@ -28,7 +28,7 @@ METRIC_COLUMNS = (
     "gpu_frame_us", "cpu_frame_us", "voxel_trace_us", "restir_direct_us",
     "restir_spatial_us", "restir_gi_us", "svgf_atrous_us",
 )
-OPTIONAL_SETTING_COLUMNS = ("svgf_passes", "restir_spatial_neighbors")
+OPTIONAL_SETTING_COLUMNS = ("svgf_passes", "restir_spatial_neighbors", "restir_spatial_rounds")
 METADATA_COLUMNS = tuple(c for c in REQUIRED_COLUMNS if c not in {
     "variant", "frame_index", "gpu_frame_us", "cpu_frame_us"
 }) + OPTIONAL_SETTING_COLUMNS
@@ -245,6 +245,13 @@ def analyze_spatial_neighbors(groups, metadata):
     )
 
 
+def analyze_spatial_rounds(groups, metadata):
+    """Compare one, two, and three sequential direct ReSTIR spatial rounds, using one as baseline."""
+    return analyze_setting_variants(
+        groups, metadata, "restir_spatial_rounds", {"1", "2", "3"}, "1"
+    )
+
+
 def analyze_setting_variants(groups, metadata, setting, expected_values, baseline_value):
     variants_by_value = {}
     for variant, fields in metadata.items():
@@ -323,6 +330,8 @@ def main(argv=None):
                         help="require exactly one variant for each SVGF iteration count 1–5; use 3 as baseline")
     parser.add_argument("--compare-spatial-neighbors", action="store_true",
                         help="compare exactly 2 and 5 direct ReSTIR spatial neighbors; use 2 as baseline")
+    parser.add_argument("--compare-spatial-rounds", action="store_true",
+                        help="compare exactly 1, 2, and 3 sequential direct ReSTIR spatial rounds; use 1 as baseline")
     parser.add_argument("--min-frames", type=int, default=1200,
                         help="minimum frames expected per variant (default: 1200)")
     parser.add_argument("--allow-mismatch", nargs="*", default=[],
@@ -335,7 +344,7 @@ def main(argv=None):
         parser.error("--min-frames must be positive")
     try:
         groups, metadata = load_capture(args.csv)
-        specialized = [args.compare_gi_scales, args.compare_svgf_passes, args.compare_spatial_neighbors]
+        specialized = [args.compare_gi_scales, args.compare_svgf_passes, args.compare_spatial_neighbors, args.compare_spatial_rounds]
         if sum(specialized) > 1:
             raise CaptureError("choose only one specialized comparison mode")
         if any(specialized) and args.allow_mismatch:
@@ -346,6 +355,8 @@ def main(argv=None):
             results = analyze_svgf_passes(groups, metadata)
         elif args.compare_spatial_neighbors:
             results = analyze_spatial_neighbors(groups, metadata)
+        elif args.compare_spatial_rounds:
+            results = analyze_spatial_rounds(groups, metadata)
         else:
             results = analyze(groups, metadata, args.allow_mismatch)
     except (OSError, CaptureError) as exc:
