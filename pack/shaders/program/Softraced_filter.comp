@@ -97,7 +97,7 @@ vec3 srPreviousNormal(ivec2 p, bool even, out bool valid) {
 }
 
 vec3 srReconstructGi(ivec2 px, ivec2 size, vec4 receiverRawDir) {
-#if SR_GI_EFFECTIVE_SCALE < 1.0
+#if SR_GI_REDUCED_RESOLUTION
 	if (receiverRawDir.a <= 0.0) return vec3(0.0);
 	ivec2 gridSize = srGiGridSize(screenSize);
 	vec2 gridPos = (vec2(px) + 0.5) * SR_GI_EFFECTIVE_SCALE - 0.5;
