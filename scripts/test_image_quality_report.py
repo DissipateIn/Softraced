@@ -65,7 +65,8 @@ class ImageQualityReportTests(unittest.TestCase):
 
     def test_unsupported_interlace_is_rejected(self):
         payload = bytearray(png_bytes(1, 1, [(0, 0, 0)]))
-        payload[29] = 1
+        payload[28] = 1
+        payload[29:33] = struct.pack(">I", zlib.crc32(b"IHDR" + payload[16:29]) & 0xffffffff)
         path = self.write_png(bytes(payload))
         with self.assertRaisesRegex(ImageError, "non-interlaced"):
             read_png(path)
