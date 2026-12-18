@@ -46,11 +46,11 @@ public final class PackedTracerMirror {
         for (int i = 0; i < 64; i++) {
             if (shapeBit(shape, c[0], c[1], c[2])) return t;
             float nextT = Math.min(tm[0], Math.min(tm[1], tm[2]));
-            float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
+            float tieEpsilon = Math.ulp(Math.abs(nextT));
             boolean[] crossed = {tm[0] <= nextT + tieEpsilon, tm[1] <= nextT + tieEpsilon, tm[2] <= nextT + tieEpsilon};
             t = nextT;
             n[0] = n[1] = n[2] = 0;
-            for (int ax = 0; ax < 3; ax++) if (crossed[ax]) { tm[ax] += td[ax]; c[ax] += stp[ax]; n[ax] = -stp[ax]; }
+            for (int ax = 0; ax < 3; ax++) if (crossed[ax]) { c[ax] += stp[ax]; tm[ax] = (v[ax] + (d[ax] > 0 ? c[ax] + 1f : c[ax]) / 16f - o[ax]) / d[ax]; n[ax] = -stp[ax]; }
             if (t > tExit || c[0] < 0 || c[1] < 0 || c[2] < 0 || c[0] >= 16 || c[1] >= 16 || c[2] >= 16) return -1f;
         }
         return -1f;
@@ -84,9 +84,12 @@ public final class PackedTracerMirror {
             }
             int[] brk = {v[0] >> 3, v[1] >> 3, v[2] >> 3};
             do {
-                int ax = tMax[0] <= tMax[1] ? (tMax[0] <= tMax[2] ? 0 : 2) : (tMax[1] <= tMax[2] ? 1 : 2);
-                t = tMax[ax]; tMax[ax] += tDelta[ax]; v[ax] += stp[ax];
-                n[0] = n[1] = n[2] = 0; n[ax] = -stp[ax];
+                float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
+                float tieEpsilon = Math.ulp(Math.abs(nextT));
+                boolean[] crossed = {tMax[0] <= nextT + tieEpsilon, tMax[1] <= nextT + tieEpsilon, tMax[2] <= nextT + tieEpsilon};
+                t = nextT;
+                n[0] = n[1] = n[2] = 0;
+                for (int ax = 0; ax < 3; ax++) if (crossed[ax]) { v[ax] += stp[ax]; tMax[ax] = (d[ax] > 0 ? v[ax] + 1f - o[ax] : o[ax] - v[ax]) * tDelta[ax]; n[ax] = -stp[ax]; }
                 i++;
                 if (t > maxT) return null;
             } while (skip && (v[0] >> 3) == brk[0] && (v[1] >> 3) == brk[1] && (v[2] >> 3) == brk[2] && i < 768);
@@ -119,7 +122,7 @@ public final class PackedTracerMirror {
             if (!inside && wasInside) break;
             wasInside |= inside;
             float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
-            float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
+            float tieEpsilon = Math.ulp(Math.abs(nextT));
             boolean[] crossed = {tMax[0] <= nextT + tieEpsilon, tMax[1] <= nextT + tieEpsilon, tMax[2] <= nextT + tieEpsilon};
             if (inside && !(v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
                     && !(v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2])) {
@@ -130,12 +133,12 @@ public final class PackedTracerMirror {
                         t = nextT;
                         n[0] = n[1] = n[2] = 0;
                         for (int axis = 0; axis < 3; axis++) if (crossed[axis]) {
-                            tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; n[axis] = -stp[axis];
+                            v[axis] += stp[axis]; tMax[axis] = (d[axis] > 0 ? v[axis] + 1f - o[axis] : o[axis] - v[axis]) * tDelta[axis]; n[axis] = -stp[axis];
                         }
                         i++;
                         if (t > len) return;
                         nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
-                        tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
+                        tieEpsilon = Math.ulp(Math.abs(nextT));
                         crossed[0] = tMax[0] <= nextT + tieEpsilon;
                         crossed[1] = tMax[1] <= nextT + tieEpsilon;
                         crossed[2] = tMax[2] <= nextT + tieEpsilon;
@@ -162,7 +165,7 @@ public final class PackedTracerMirror {
             t = nextT;
             n[0] = n[1] = n[2] = 0;
             for (int axis = 0; axis < 3; axis++) if (crossed[axis]) {
-                tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; n[axis] = -stp[axis];
+                v[axis] += stp[axis]; tMax[axis] = (d[axis] > 0 ? v[axis] + 1f - o[axis] : o[axis] - v[axis]) * tDelta[axis]; n[axis] = -stp[axis];
             }
         }
     }

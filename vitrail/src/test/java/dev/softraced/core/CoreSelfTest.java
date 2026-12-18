@@ -193,6 +193,63 @@ public final class CoreSelfTest {
         var d = VoxelTracer.trace(g, 33.5, 33.5, 33.5, inv, inv, inv, 64);
         check(d.hit && d.x == 40 && d.y == 40 && d.z == 40, "diagonal hit");
 
+        // Opaque block DDA must cross simultaneous edge/corner boundaries without visiting side-only voxels.
+        VoxelGrid edgeTraceGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        edgeTraceGrid.setKind(6, 5, 5, 1, VoxelGrid.OPAQUE);
+        PackedTracerMirror edgeTraceMirror = new PackedTracerMirror(edgeTraceGrid);
+        float[] edgeTraceT = new float[1];
+        double invSqrt2 = 1.0 / Math.sqrt(2.0);
+        var edgeSideOnly = VoxelTracer.trace(edgeTraceGrid, 5.5, 5.5, 5.5, invSqrt2, invSqrt2, 0, 20);
+        int[] edgeSideOnlyMirror = edgeTraceMirror.trace(5.5f, 5.5f, 5.5f, (float) invSqrt2, (float) invSqrt2, 0f, 20f, edgeTraceT);
+        check(!edgeSideOnly.hit && edgeSideOnlyMirror == null,
+                "2D edge DDA ignores opaque side voxel touched only at the boundary");
+        edgeTraceGrid.setKind(6, 5, 5, 0, VoxelGrid.AIR);
+        edgeTraceGrid.setKind(6, 6, 5, 1, VoxelGrid.OPAQUE);
+        edgeTraceMirror = new PackedTracerMirror(edgeTraceGrid);
+        var edgeDiagonal = VoxelTracer.trace(edgeTraceGrid, 5.5, 5.5, 5.5, invSqrt2, invSqrt2, 0, 20);
+        int[] edgeDiagonalMirror = edgeTraceMirror.trace(5.5f, 5.5f, 5.5f, (float) invSqrt2, (float) invSqrt2, 0f, 20f, edgeTraceT);
+        check(edgeDiagonal.hit && edgeDiagonal.x == 6 && edgeDiagonal.y == 6
+                && edgeDiagonal.nx == -1 && edgeDiagonal.ny == -1
+                && edgeDiagonalMirror != null && edgeDiagonalMirror[0] == 6 && edgeDiagonalMirror[1] == 6
+                && edgeDiagonalMirror[3] == -1 && edgeDiagonalMirror[4] == -1,
+                "2D edge DDA enters diagonal voxel with two-axis normal");
+
+        VoxelGrid cornerTraceGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        cornerTraceGrid.setKind(6, 5, 5, 1, VoxelGrid.OPAQUE);
+        cornerTraceGrid.setKind(6, 6, 5, 1, VoxelGrid.OPAQUE);
+        PackedTracerMirror cornerTraceMirror = new PackedTracerMirror(cornerTraceGrid);
+        double invSqrt3 = 1.0 / Math.sqrt(3.0);
+        var cornerSideOnly = VoxelTracer.trace(cornerTraceGrid, 5.5, 5.5, 5.5, invSqrt3, invSqrt3, invSqrt3, 20);
+        int[] cornerSideOnlyMirror = cornerTraceMirror.trace(5.5f, 5.5f, 5.5f, (float) invSqrt3, (float) invSqrt3, (float) invSqrt3, 20f, edgeTraceT);
+        check(!cornerSideOnly.hit && cornerSideOnlyMirror == null,
+                "3D corner DDA ignores opaque side voxels touched only at the boundary");
+        cornerTraceGrid.setKind(6, 5, 5, 0, VoxelGrid.AIR);
+        cornerTraceGrid.setKind(6, 6, 5, 0, VoxelGrid.AIR);
+        cornerTraceGrid.setKind(6, 6, 6, 1, VoxelGrid.OPAQUE);
+        cornerTraceMirror = new PackedTracerMirror(cornerTraceGrid);
+        var cornerDiagonal = VoxelTracer.trace(cornerTraceGrid, 5.5, 5.5, 5.5, invSqrt3, invSqrt3, invSqrt3, 20);
+        int[] cornerDiagonalMirror = cornerTraceMirror.trace(5.5f, 5.5f, 5.5f, (float) invSqrt3, (float) invSqrt3, (float) invSqrt3, 20f, edgeTraceT);
+        check(cornerDiagonal.hit && cornerDiagonal.x == 6 && cornerDiagonal.y == 6 && cornerDiagonal.z == 6
+                && cornerDiagonal.nx == -1 && cornerDiagonal.ny == -1 && cornerDiagonal.nz == -1
+                && cornerDiagonalMirror != null && cornerDiagonalMirror[0] == 6 && cornerDiagonalMirror[1] == 6
+                && cornerDiagonalMirror[2] == 6 && cornerDiagonalMirror[3] == -1
+                && cornerDiagonalMirror[4] == -1 && cornerDiagonalMirror[5] == -1,
+                "3D corner DDA enters diagonal voxel with three-axis normal");
+
+        // A distinct Y crossing at long range must not be merged into the later X crossing.
+        // The old distance-scaled epsilon skipped voxel (105,106,5).
+        VoxelGrid nearTieGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        nearTieGrid.setKind(105, 106, 5, 1, VoxelGrid.OPAQUE);
+        PackedTracerMirror nearTieMirror = new PackedTracerMirror(nearTieGrid);
+        var nearTieHit = VoxelTracer.trace(nearTieGrid, 5.5, 5.5, 5.5, 1, 1.0000005, 0, 101);
+        int[] nearTieMirrorHit = nearTieMirror.trace(5.5f, 5.5f, 5.5f, 1f, 1.0000005f, 0f, 101f, edgeTraceT);
+        check(nearTieHit.hit && nearTieHit.x == 105 && nearTieHit.y == 106 && nearTieHit.z == 5
+                && nearTieHit.nx == 0 && nearTieHit.ny == -1,
+                "CPU long-distance near-tie preserves distinct Y crossing");
+        check(nearTieMirrorHit != null && nearTieMirrorHit[0] == 105 && nearTieMirrorHit[1] == 106
+                && nearTieMirrorHit[3] == 0 && nearTieMirrorHit[4] == -1,
+                "packed long-distance near-tie preserves distinct Y crossing");
+
         // brute-force cross-check against dense sampling
         java.util.Random r = new java.util.Random(1);
         for (int i = 0; i < 300; i++) g.set(r.nextInt(64), r.nextInt(64), r.nextInt(64), 1, true);
