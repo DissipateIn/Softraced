@@ -259,6 +259,8 @@ def main() -> None:
             text = re.sub(r'(#\s*include\s+")/', r"\1", text)
             destination.write_text(text, encoding="utf-8")
 
+        settings_copy = include_root / "Settings.glsl"
+        settings_original = settings_copy.read_text(encoding="utf-8")
         for shader in PASSES:
             variants = [("", "")]
             if shader == "Softraced_atrous.comp":
@@ -267,29 +269,45 @@ def main() -> None:
                     ("_final_second", "#define SR_ATROUS_FINAL_SECOND\n#define SR_ATROUS_RADIUS 2\n"),
                     ("_final", "#define SR_ATROUS_FINAL\n#define SR_ATROUS_RADIUS 4\n"),
                 ]
+            resolution_variants = (
+                [(100, ""), (75, "_scale75"), (50, "_scale50")]
+                if shader in ("Softraced_trace.comp", "Softraced_restir_gi.comp", "Softraced_filter.comp")
+                else [(100, "")]
+            )
             for suffix, defines in variants:
-                wrapper = include_root / "program" / f"__ci_{shader}{suffix}"
-                wrapper.write_text(
-                    "#version 430 core\n"
-                    "#extension GL_GOOGLE_include_directive : require\n"
-                    "#define SOFTRACED_ENABLED\n"
-                    "#define IS_OVERWORLD\n"
-                    "#define TAA_ENABLED\n"
-                    + defines
-                    + f'#include "program/{shader}"\n',
-                    encoding="utf-8",
-                )
-                output = wrapper.with_suffix(".spv")
-                print(f"Compiling {shader}{suffix}", flush=True)
-                subprocess.run(
-                    [
-                        compiler, "-G", "-S", "comp", f"-I{include_root}",
-                        "--auto-map-bindings", "--auto-map-locations",
-                        "-o", str(output), str(wrapper),
-                    ],
-                    check=True,
-                    cwd=ROOT,
-                )
+                for gi_scale, scale_suffix in resolution_variants:
+                    scaled_settings, replacements = re.subn(
+                        r"(?m)^#define SR_GI_RENDER_SCALE \\d+",
+                        f"#define SR_GI_RENDER_SCALE {gi_scale}",
+                        settings_original,
+                        count=1,
+                    )
+                    if replacements != 1:
+                        raise SystemExit("Shader validation requires the SR_GI_RENDER_SCALE setting")
+                    settings_copy.write_text(scaled_settings, encoding="utf-8")
+                    wrapper = include_root / "program" / f"__ci_{shader}{suffix}{scale_suffix}"
+                    wrapper.write_text(
+                        "#version 430 core\\n"
+                        "#extension GL_GOOGLE_include_directive : require\\n"
+                        "#define SOFTRACED_ENABLED\\n"
+                        "#define IS_OVERWORLD\\n"
+                        "#define TAA_ENABLED\\n"
+                        + defines
+                        + f'#include "program/{shader}"\\n',
+                        encoding="utf-8",
+                    )
+                    output = wrapper.with_suffix(".spv")
+                    print(f"Compiling {shader}{suffix}{scale_suffix}", flush=True)
+                    subprocess.run(
+                        [
+                            compiler, "-G", "-S", "comp", f"-I{include_root}",
+                            "--auto-map-bindings", "--auto-map-locations",
+                            "-o", str(output), str(wrapper),
+                        ],
+                        check=True,
+                        cwd=ROOT,
+                    )
+        settings_copy.write_text(settings_original, encoding="utf-8")
         # Compile the armor-glint shaders too: they share the voxel tracer and SSBO lighting path.
         for stage, source in (("vert", "ArmorGlint.vert"), ("frag", "ArmorGlint.frag")):
             wrapper = include_root / ("__ci_armor_glint." + stage)
