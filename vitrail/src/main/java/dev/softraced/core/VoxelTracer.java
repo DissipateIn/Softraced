@@ -186,28 +186,43 @@ public final class VoxelTracer {
             boolean ends = (x == sx0 && y == sy0 && z == sz0) || (x == tx && y == ty && z == tz);
             int k = g.kindAt(x, y, z);
             int id = g.blockId(x, y, z) & 0xFFF;
-            boolean water = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
+            boolean waterVoxel = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
+            double segmentEnd = Math.min(len, nextT);
+            double fluidHeight = waterVoxel ? g.fluidHeightAt(x, y, z) : 0.0;
+            double surfaceT = Math.abs(dy) > 1e-12 ? (y + fluidHeight - ay) / dy : Double.POSITIVE_INFINITY;
+            double eps = 1e-8;
+            boolean waterStart = waterVoxel && ay + dy * (t + eps) < y + fluidHeight;
+            boolean waterEnd = waterVoxel && ay + dy * (segmentEnd - eps) < y + fluidHeight;
             if (!waterStateKnown) {
-                insideWater = water; // A ray beginning underwater has no artificial entry interface.
+                insideWater = waterStart; // A ray beginning underwater has no artificial entry interface.
                 waterStateKnown = true;
-            } else if (water != insideWater) {
+            } else if (waterStart != insideWater) {
                 float interfaceTransmission = waterInterfaceTransmission(entryCosTheta, !insideWater);
                 out[0] *= interfaceTransmission;
                 out[1] *= interfaceTransmission;
                 out[2] *= interfaceTransmission;
-                insideWater = water;
+                insideWater = waterStart;
             }
-            if (water) {
-                // Water is a continuous participating medium: include partial source/destination
-                // cells and integrate absorption over the actual in-voxel ray segment.
+            if (waterStart || waterEnd) {
                 if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
-                double segmentLength = Math.max(0.0, Math.min(len, nextT) - t);
+                double segmentStart = t;
+                double absorptionEnd = segmentEnd;
+                if (!waterStart && waterEnd) segmentStart = Math.max(segmentStart, surfaceT);
+                if (waterStart && !waterEnd) absorptionEnd = Math.min(absorptionEnd, surfaceT);
+                double segmentLength = Math.max(0.0, absorptionEnd - segmentStart);
                 if (segmentLength > 0.0) for (int c = 0; c < 3; c++) {
                     float sigma = palette[id * 4 + c];
                     if (Float.isFinite(sigma) && sigma > 0f)
                         out[c] *= (float) Math.exp(-sigma * segmentLength);
                 }
-            } else if (!ends) {
+            }
+            if (waterStart != waterEnd) {
+                float interfaceTransmission = waterInterfaceTransmission((float)Math.abs(dy), !waterStart);
+                out[0] *= interfaceTransmission;
+                out[1] *= interfaceTransmission;
+                out[2] *= interfaceTransmission;
+                insideWater = waterEnd;
+            } else if (!waterVoxel && !ends) {
                 if (k == VoxelGrid.OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                 if (k == VoxelGrid.PARTIAL) {
                     double th = partialHit(g.shapes, g.blockId(x, y, z), ax, ay, az, dx, dy, dz, x, y, z, t, nextT, n);
