@@ -24,6 +24,7 @@ uniform sampler2D colortex3;
 uniform mat4 gbufferProjectionInverse;
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 cameraPosition;
+uniform vec2 taaOffset;
 uniform int frameCounter;
 #include "/softraced/sr_restir.glsl"
 #include "/program/Softraced_pixel.inc"
