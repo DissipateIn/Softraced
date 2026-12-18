@@ -407,7 +407,7 @@ public final class CoreSelfTest {
         check((surfaceGrid.blockId(10, 5, 5) & 0xFFF) == 9
                 && Math.abs(surfaceHeight - 8f / 15f) < 1e-6,
                 "fluid height is packed per voxel without changing the palette ID");
-        VoxelGrid slopeGrid = new VoxelGrid(8, 8, 8, 32);
+        VoxelGrid slopeGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z, 32);
         slopeGrid.setOrigin(0, 0, 0);
         for (int sx = 2; sx <= 4; sx++) for (int sz = 2; sz <= 4; sz++) {
             float levelHeight = sx == 2 ? 0.25f : (sx == 3 ? 0.5f : 0.75f);
