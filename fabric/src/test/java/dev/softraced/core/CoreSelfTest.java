@@ -60,6 +60,11 @@ public final class CoreSelfTest {
                 && snapshot.capturedCellCount() == 9 * 9 * 8 && descriptions.size() == 1,
                 "column snapshot stores deduplicated opaque tokens and a bounded halo");
         check(snapshot.describe(snapshot.stateAt(0, -1, 0)).air(), "snapshot reads outside world height as air");
+        ColumnSnapshot compactSnapshot = ColumnSnapshot.capture(liveWorld, 0, 0, 0, 8,
+                new java.util.IdentityHashMap<>(), 9L, false);
+        check(compactSnapshot.capturedCellCount() == 8 * 8 * 8
+                && compactSnapshot.describe(compactSnapshot.stateAt(-1, 0, 0)).air(),
+                "compact snapshot omits unused neighbour halo when multi-block models are absent");
         check(frozen.boxes().get(0)[0] == 0.0 && frozen.faceColors()[0] == 1
                 && Math.abs(frozen.material()[0] - 0.4f) < 1e-6,
                 "column snapshot deep-copies mutable geometry and material metadata");
