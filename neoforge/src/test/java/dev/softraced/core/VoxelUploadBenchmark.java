@@ -80,7 +80,7 @@ public final class VoxelUploadBenchmark {
             double fullMiB = r.fullSubmitP50 <= 0 ? 0 : r.fullBytes / (1024.0 * 1024.0) / (r.fullSubmitP50 / 1_000_000_000.0);
             double partialMiB = r.partialSubmitP50 <= 0 ? 0 : r.partialBytes / (1024.0 * 1024.0) / (r.partialSubmitP50 / 1_000_000_000.0);
             System.out.printf(Locale.ROOT, "| %s | %d%% (%d) | %,d | %,d | %.1f%% | %d | %d | %.3f / %.3f | %.3f / %.3f | %.3f / %.3f |%n",
-                    r.pattern, r.percent, r.changedSlots, r.fullBytes, r.partialBytes,
+                    r.pattern, r.percent, r.changedSlots, r.fullBytes, r.partialBytes, saved,
                     r.fullOperations, r.partialOperations,
                     ms(r.fullPackP50), ms(r.partialPackP50),
                     ms(r.fullSubmitP50), ms(r.partialSubmitP50),
