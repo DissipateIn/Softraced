@@ -5,7 +5,6 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -77,8 +76,8 @@ public final class VoxelUploadBenchmark {
         System.out.println("|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         for (Result r : results) {
             double saved = r.fullBytes == 0 ? 0 : 100.0 * (r.fullBytes - r.partialBytes) / r.fullBytes;
-            double fullMiB = r.fullTotalP50 <= 0 ? 0 : r.fullBytes / (1024.0 * 1024.0) / (r.fullTotalP50 / 1_000_000_000.0);
-            double partialMiB = r.partialTotalP50 <= 0 ? 0 : r.partialBytes / (1024.0 * 1024.0) / (r.partialTotalP50 / 1_000_000_000.0);
+            double fullMiB = r.fullSubmitP50 <= 0 ? 0 : r.fullBytes / (1024.0 * 1024.0) / (r.fullSubmitP50 / 1_000_000_000.0);
+            double partialMiB = r.partialSubmitP50 <= 0 ? 0 : r.partialBytes / (1024.0 * 1024.0) / (r.partialSubmitP50 / 1_000_000_000.0);
             System.out.printf(Locale.ROOT, "| %d%% (%d) | %,d | %,d | %.1f%% | %d | %d | %.3f / %.3f | %.3f / %.3f | %.3f / %.3f |%n",
                     r.percent, r.changedSlots, r.fullBytes, r.partialBytes, saved,
                     r.fullOperations, r.partialOperations,
