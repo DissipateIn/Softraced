@@ -102,6 +102,7 @@ Improve the existing voxel representation with:
 - Water transmission and reflection.
   - [x] Add map-colour-derived Beer-Lambert absorption coefficients for water-like fluids and integrate them over the actual in-water ray segment, including partial source/destination voxels. Keep the existing palette/SSBO ABI unchanged; CPU, packed-buffer mirror, and all shader-pack copies use the same negative-alpha water marker.
   - [x] Apply angle-dependent Schlick Fresnel transmission at water entry/exit boundaries (water IOR 1.333), preserving energy removed from the transmitted path; test normal and oblique incidence plus packed-mirror parity.
+  - [x] Keep continuous water absorption independent of the Per Block glass-tint budget, so a later glass boundary still receives its first-boundary tint; cover water-then-glass ordering in all loader tests.
   - [ ] Trace and accumulate the reflected-radiance portion at water interfaces, including a robust water-surface normal and a bounded reflected ray.
 - Foliage and cutout handling.
 - [x] State-aware vine face masks and lower/upper tall-seagrass masks.
