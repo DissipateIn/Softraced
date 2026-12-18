@@ -5,8 +5,7 @@ import java.nio.ByteBuffer;
 /** Java transcription of sr_trace.glsl running on the PACKED buffers (validates layout + algorithm). Float math like the GPU. */
 public final class PackedTracerMirror {
     final ByteBuffer brick, occ, ids, shapes;
-    private final VoxelGrid grid;
-    public PackedTracerMirror(VoxelGrid g) { grid = g; brick = GpuPacker.brickIndex(g); occ = GpuPacker.occupancy(g); ids = GpuPacker.blockIds(g); shapes = GpuPacker.shapes(g.shapes); }
+    public PackedTracerMirror(VoxelGrid g) { brick = GpuPacker.brickIndex(g); occ = GpuPacker.occupancy(g); ids = GpuPacker.blockIds(g); shapes = GpuPacker.shapes(g.shapes); }
 
     final int WX = SrLayout.WINDOW_X, WY = SrLayout.WINDOW_Y, WZ = SrLayout.WINDOW_Z;
     boolean inWindow(int x, int y, int z) { return x >= 0 && y >= 0 && z >= 0 && x < WX && y < WY && z < WZ; }
@@ -28,6 +27,38 @@ public final class PackedTracerMirror {
         return (ids.getInt((slot * 256 + (idx >> 1)) * 4) >>> ((idx & 1) * 16)) & 0xFFFF;
     }
 
+
+
+    private boolean sameFluid(int x, int y, int z, int fluidId) {
+        if (!inWindow(x, y, z)) return false;
+        int slot = slotOf(x, y, z);
+        return slot >= 0 && kind(x, y, z, slot) == 2 && (blockId(x, y, z) & 0xFFF) == fluidId;
+    }
+    private float fluidHeight(int x, int y, int z) {
+        int q = (blockId(x, y, z) >>> 12) & 15;
+        return q == 0 ? 1f : q / 15f;
+    }
+    private long fluidCorner(int x, int y, int z, int fluidId, int cornerX, int cornerZ) {
+        float sum = 0f;
+        int count = 0;
+        for (int dz = cornerZ - 1; dz <= cornerZ; dz++) for (int dx = cornerX - 1; dx <= cornerX; dx++) {
+            int nx = x + dx, nz = z + dz;
+            if (!sameFluid(nx, y, nz, fluidId)) continue;
+            if (sameFluid(nx, y + 1, nz, fluidId)) return 65535L;
+            float height = fluidHeight(nx, y, nz);
+            if (height >= 0.8f) return 65535L;
+            sum += height;
+            count++;
+        }
+        float height = count == 0 ? fluidHeight(x, y, z) : sum / count;
+        return Math.max(0L, Math.min(65535L, Math.round(height * 65535f)));
+    }
+    private long fluidCorners(int x, int y, int z, int fluidId) {
+        return fluidCorner(x, y, z, fluidId, 0, 0)
+                | (fluidCorner(x, y, z, fluidId, 1, 0) << 16)
+                | (fluidCorner(x, y, z, fluidId, 0, 1) << 32)
+                | (fluidCorner(x, y, z, fluidId, 1, 1) << 48);
+    }
 
     boolean shapeBit(int shape, int cx, int cy, int cz) {
         if (cx < 0 || cy < 0 || cz < 0 || cx >= 16 || cy >= 16 || cz >= 16) return false;
@@ -197,7 +228,7 @@ public final class PackedTracerMirror {
                 }
             }
             float segmentEnd = Math.min(len, nextT);
-            long fluidCorners = waterVoxel ? FluidSurface.corners(grid, v[0], v[1], v[2], paletteId) : 0L;
+            long fluidCorners = waterVoxel ? fluidCorners(v[0], v[1], v[2], paletteId) : 0L;
             float startX = o[0] + d[0] * t - v[0], startZ = o[2] + d[2] * t - v[2];
             float endX = o[0] + d[0] * segmentEnd - v[0], endZ = o[2] + d[2] * segmentEnd - v[2];
             double exactSurfaceT = waterVoxel
