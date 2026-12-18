@@ -197,7 +197,7 @@ public final class VoxelTracer {
             boolean waterVoxel = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
             double segmentEnd = Math.min(len, nextT);
             long fluidCorners = waterVoxel ? FluidSurface.corners(g, x, y, z, id) : 0L;
-            double eps = 1e-8;
+            double eps = 1e-5; // Match packed mirror and GLSL surface classification tolerance.
             double startX = ax + dx * t - x, startZ = az + dz * t - z;
             double endX = ax + dx * segmentEnd - x, endZ = az + dz * segmentEnd - z;
             double surfaceT = waterVoxel
