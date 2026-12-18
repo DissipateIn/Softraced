@@ -210,14 +210,17 @@ public final class PackedTracerMirror {
                     + (float)FluidSurface.height(fluidCorners, endX - d[0] * 1e-5f, endZ - d[2] * 1e-5f);
             boolean firstWaterState = !waterStateKnown;
             if (firstWaterState) {
-                insideWater = waterVoxel && o[1] + d[1] * t < v[1]
-                        + (float)FluidSurface.height(fluidCorners, startX, startZ) - 1e-5f;
+                float initialSurfaceY = v[1] + (float)FluidSurface.height(fluidCorners, startX, startZ);
+                float initialY = o[1] + d[1] * t;
+                insideWater = waterVoxel && (initialY < initialSurfaceY - 1e-5f
+                        || (Math.abs(initialY - initialSurfaceY) <= 1e-5f && d[1] > 0f));
                 waterStateKnown = true;
             }
             if (waterStart != insideWater) {
-                float interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
-                        ? (float)FluidSurface.incidenceCosine(fluidCorners, startX, startZ, d[0], d[1], d[2])
-                        : entryCosTheta;
+                float interfaceCosTheta = firstWaterState && waterVoxel && Float.isFinite(surfaceT)
+                        ? (float)FluidSurface.incidenceCosine(fluidCorners,
+                                o[0] + d[0] * surfaceT - v[0], o[2] + d[2] * surfaceT - v[2],
+                                d[0], d[1], d[2]) : entryCosTheta;
                 float interfaceTransmission = waterInterfaceTransmission(interfaceCosTheta, !insideWater);
                 out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
                 insideWater = waterStart;
