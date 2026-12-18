@@ -13,6 +13,26 @@ public final class CoreSelfTest {
         g.set(10, 5, 10, 0, false);
         check(!g.isSolid(10, 5, 10), "clear voxel");
 
+        VoxelGrid versionedGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        long brickVersion0 = versionedGrid.brickIndexVersion(), voxelVersion0 = versionedGrid.voxelVersion();
+        versionedGrid.setKind(1, 1, 1, 3, VoxelGrid.OPAQUE);
+        long brickVersion1 = versionedGrid.brickIndexVersion(), voxelVersion1 = versionedGrid.voxelVersion();
+        versionedGrid.setKind(2, 1, 1, 4, VoxelGrid.OPAQUE);
+        check(brickVersion1 == brickVersion0 + 1 && voxelVersion1 == voxelVersion0 + 1
+                && versionedGrid.brickIndexVersion() == brickVersion1
+                && versionedGrid.voxelVersion() == voxelVersion1 + 1,
+                "voxel payload and sparse-brick map expose independent dirty versions");
+        BlockPalette versionedPalette = new BlockPalette();
+        long paletteVersion0 = versionedPalette.paletteVersion(), faceVersion0 = versionedPalette.faceVersion();
+        versionedPalette.set(1, 0.2f, 0.3f, 0.4f, 0.5f, 0f, 0f, 0f);
+        long paletteVersion1 = versionedPalette.paletteVersion(), faceVersion1 = versionedPalette.faceVersion();
+        versionedPalette.setFace(1, 2, 0.8f, 0.7f, 0.6f);
+        versionedPalette.setMaterial(1, 0.4f, 0.2f);
+        check(paletteVersion1 > paletteVersion0 && faceVersion1 > faceVersion0
+                && versionedPalette.faceVersion() == faceVersion1 + 1
+                && versionedPalette.paletteVersion() == paletteVersion1 + 1,
+                "palette material and face-color changes expose independent dirty versions");
+
         VoxelGrid shifted = new VoxelGrid(16, 8, 16, 8);
         shifted.setOrigin(0, 0, 0);
         shifted.set(2, 2, 2, 17, true);
