@@ -347,6 +347,9 @@ public final class SrEngine {
                 if (bigModels > 0 && info.kind() == VoxelGrid.AIR) spill = spillInto(world, x, y, z);   // part of a multi-block model whose origin is a neighbour
                 if (prevOver != 0 && info.kind() == VoxelGrid.AIR) grid.setKind(x, y, z, prevOver, VoxelGrid.PARTIAL);
                 else if (spill != 0) grid.setKind(x, y, z, spill, VoxelGrid.PARTIAL);
+                else if (info.kind() == VoxelGrid.TRANSLUCENT && info.id() > 0
+                        && palette.colorOpacity[info.id() * 4 + 3] < 0f)
+                    grid.setFluid(x, y, z, info.id(), world.fluidHeightAt(x, y, z));
                 else grid.setKind(x, y, z, info.id(), info.kind());
                 prevOver = info.overflow();
                 long key = (((long) x & 0x3FFFFFF) << 38) | (((long) z & 0x3FFFFFF) << 12) | ((long) (y - grid.originY()) & 0xFFF);
@@ -432,6 +435,23 @@ public final class SrEngine {
      * collapse to the vanilla name table. The table is only a fallback for adapters
      * that cannot provide a map colour.
      */
+    /** Beer-Lambert absorption coefficients (inverse blocks), tinted by the fluid's linear map colour. */
+    static float[] waterAbsorptionCoefficients(BlockData data) {
+        float[] tint = data.mapColor() >= 0 ? linRgb(data.mapColor()) : new float[]{0.06f, 0.18f, 0.75f};
+        float peak = Math.max(tint[0], Math.max(tint[1], tint[2]));
+        if (!(peak > 1e-5f)) return new float[]{0.24f, 0.20f, 0.025f};
+        return new float[]{
+                0.025f + 0.22f * (1f - tint[0] / peak),
+                0.025f + 0.22f * (1f - tint[1] / peak),
+                0.025f + 0.22f * (1f - tint[2] / peak)
+        };
+    }
+
+    /** Waterlogged solids keep their collision geometry; their embedded fluid is not a full fluid voxel. */
+    private static boolean isWaterlogged(String stateKey) {
+        return stateKey != null && (stateKey.contains("waterlogged=true") || stateKey.contains("fluidlogged=true"));
+    }
+
     static float[] glassTransmissionColor(BlockData data, String path) {
         if (path.equals("tinted_glass")) return new float[]{.15f, .15f, .15f};
         if (data.mapColor() >= 0) return linRgb(data.mapColor());
@@ -481,8 +501,8 @@ public final class SrEngine {
         String path = d.key().substring(d.key().indexOf(':') + 1);
         int id = paletteIdFor(d.key());
 
-        boolean lava = path.equals("lava");
-        boolean water = !lava && d.fluid();
+        boolean lava = path.equals("lava") || path.endsWith("_lava") || path.contains("molten");
+        boolean water = !lava && d.fluid() && !isWaterlogged(d.stateKey());
         boolean glass = path.contains("glass") || path.equals("ice") || path.equals("frosted_ice");
         int kind = (glass || water) ? VoxelGrid.TRANSLUCENT : (lava || d.opaqueCube()) ? VoxelGrid.OPAQUE : VoxelGrid.AIR;
 
@@ -502,8 +522,11 @@ public final class SrEngine {
         // colour
         float r = .5f, g = .5f, b = .5f, opacity = 1f;
         if (d.mapColor() >= 0) { r = lin(((d.mapColor() >> 16) & 255) / 255f); g = lin(((d.mapColor() >> 8) & 255) / 255f); b = lin((d.mapColor() & 255) / 255f); }
-        if (water) { r = .1f; g = .3f; b = .45f; opacity = .55f; }
-        else if (kind == VoxelGrid.TRANSLUCENT) {
+        if (water) {
+            float[] absorption = waterAbsorptionCoefficients(d);
+            r = absorption[0]; g = absorption[1]; b = absorption[2];
+            opacity = -1f; // Negative alpha marks Beer-Lambert fluid absorption in the existing palette ABI.
+        } else if (kind == VoxelGrid.TRANSLUCENT) {
             opacity = path.equals("glass") || path.equals("glass_pane") ? 0f : .7f;
             float[] glassTint = glassTransmissionColor(d, path);
             if (glassTint != null) { r = glassTint[0]; g = glassTint[1]; b = glassTint[2]; }
