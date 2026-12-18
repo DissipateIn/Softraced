@@ -261,6 +261,12 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                 // while preserving simultaneous edge/corner crossings.
                 ivec3 emptyBrick = v >> 3;
                 do {
+                    float emptyCrossingCount = float(crossed.x) + float(crossed.y) + float(crossed.z);
+                    if (emptyCrossingCount > 0.0) {
+                        float emptyCosineNumerator = (crossed.x ? abs(d.x) : 0.0)
+                                + (crossed.y ? abs(d.y) : 0.0) + (crossed.z ? abs(d.z) : 0.0);
+                        entryCosTheta = min(1.0, emptyCosineNumerator * inversesqrt(emptyCrossingCount));
+                    }
                     t = nextT;
                     nn = ivec3(0);
                     for (int ax = 0; ax < 3; ax++) {
@@ -271,12 +277,6 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                     nextT = min(min(tMax.x, tMax.y), tMax.z);
                     tieEpsilon = srDdaTieEpsilon(nextT);
                     crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
-                    float emptyCrossingCount = float(crossed.x) + float(crossed.y) + float(crossed.z);
-                    if (emptyCrossingCount > 0.0) {
-                        float emptyCosineNumerator = (crossed.x ? abs(d.x) : 0.0)
-                                + (crossed.y ? abs(d.y) : 0.0) + (crossed.z ? abs(d.z) : 0.0);
-                        entryCosTheta = min(1.0, emptyCosineNumerator * inversesqrt(emptyCrossingCount));
-                    }
                 } while (all(equal(v >> 3, emptyBrick)) && i < SR_MAX_STEPS);
                 continue;
             }
