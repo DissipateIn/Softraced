@@ -40,9 +40,9 @@ public final class VoxelTracer {
             boolean crossZ = tz <= nextT + tieEpsilon;
             t = nextT;
             n[0] = n[1] = n[2] = 0;
-            if (crossX) { tx += tdx; cx += sx; n[0] = -sx; }
-            if (crossY) { ty += tdy; cy += sy; n[1] = -sy; }
-            if (crossZ) { tz += tdz; cz += sz; n[2] = -sz; }
+            if (crossX) { cx += sx; tx = (vx + (dx > 0 ? cx + 1 : cx) / 16.0 - ox) / dx; n[0] = -sx; }
+            if (crossY) { cy += sy; ty = (vy + (dy > 0 ? cy + 1 : cy) / 16.0 - oy) / dy; n[1] = -sy; }
+            if (crossZ) { cz += sz; tz = (vz + (dz > 0 ? cz + 1 : cz) / 16.0 - oz) / dz; n[2] = -sz; }
             if (t > tExit || cx < 0 || cy < 0 || cz < 0 || cx >= 16 || cy >= 16 || cz >= 16) return -1;
         }
         return -1;
@@ -174,9 +174,9 @@ public final class VoxelTracer {
             boolean crossY = tmy <= nextT + tieEpsilon;
             boolean crossZ = tmz <= nextT + tieEpsilon;
             t = nextT;
-            if (crossX) { tmx += tdx; x += sx; }
-            if (crossY) { tmy += tdy; y += sy; }
-            if (crossZ) { tmz += tdz; z += sz; }
+            if (crossX) { x += sx; tmx = ((dx > 0 ? x + 1 - ax : ax - x)) * tdx; }
+            if (crossY) { y += sy; tmy = ((dy > 0 ? y + 1 - ay : ay - y)) * tdy; }
+            if (crossZ) { z += sz; tmz = ((dz > 0 ? z + 1 - az : az - z)) * tdz; }
         }
     }
 }
