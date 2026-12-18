@@ -15,6 +15,7 @@ The project is an independent implementation. It is not affiliated with, or deri
 - State-aware sparse cutout masks for vines and tall aquatic plants
 - Stable world-light selection and two handheld-light slots
 - Direct-light ReSTIR and ReSTIR GI shader passes
+- Opt-in half- or three-quarter-resolution ReSTIR GI receiver evaluation with full-resolution mapping and depth/normal/material-aware reconstruction; full resolution remains the default
 - World-space GI hit history with receiver-depth/normal validation and material/albedo-aware temporal, spatial, and disocclusion reuse; it reuses direct-reservoir metadata when available to avoid an extra image binding
 - Direct-light history validates light identity
 - Depth/normal/material/albedo-validated temporal accumulation with motion-weighted history and neighborhood color clipping
