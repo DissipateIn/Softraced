@@ -230,7 +230,7 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_RESTIR_ADAPTIVE_CANDIDATES // Reduce fresh candidates only when validated temporal history is mature; disable for fixed-budget A/B tests.
 #define SR_RESTIR_SPATIAL_ROUNDS 1 // Sequential direct-reservoir spatial reuse rounds. Three matches Photonics' multi-round quality path; each round adds a dispatch. [1 2 3]
 #define SR_RESTIR_SPATIAL 2 // Neighbour reservoirs reused per pixel per round for ReSTIR. Photonics high-quality setting: 5. [0 1 2 3 4 5 6]
-#define SR_RESTIR_SPATIAL_RADIUS 12 // Pixel radius for direct reservoir reuse. [4 8 12 16 20 24]
+#define SR_RESTIR_SPATIAL_RADIUS 12 // Pixel radius for direct reservoir reuse. Photonics high-quality radius: 10. [4 8 10 12 16 20 24]
 #define SR_RESTIR_MAX_AGE 32 // Maximum consecutive frames a direct-light reservoir may be reused. [8 16 24 32 48 63]
 #define SR_RESTIR_GI_MCAP 20.0 // Maximum represented temporal GI history samples. [8.0 12.0 16.0 20.0 24.0 28.0 31.0]
 #define SR_RESTIR_GI_MAX_AGE 32 // Maximum consecutive frames a GI reservoir may be reused. [8 16 24 32 48 63]

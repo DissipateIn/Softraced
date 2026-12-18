@@ -59,7 +59,7 @@ These changes address identified estimator errors, but they do not make Softrace
 - [x] Add CPU reference tests for direct-reservoir age boundaries (31 reusable → 32, 32 expired), selected-sample age propagation, spatial expiry, camera cuts, invalid reprojection, depth/normal/material disocclusion, and spatial/disocclusion radius boundaries; shader validation asserts that the GLSL passes retain the corresponding guards. Live GPU/runtime behavior remains unverified.
 - [ ] Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
 
-- [ ] Validate sequential ReSTIR Direct spatial reuse: `SR_RESTIR_SPATIAL_ROUNDS` exposes 1–3 ordered rounds (mobile default 1); each round consumes the preceding round's reservoir through a separate intermediate `rgba32f` image, preserves selected reservoir age, and performs wide disocclusion repair only once. The Photonics-level quality configuration is 3 rounds with 5 neighbors per round; it remains opt-in pending shader CI and device profiling.
+- [ ] Validate sequential ReSTIR Direct spatial reuse: `SR_RESTIR_SPATIAL_ROUNDS` exposes 1–3 ordered rounds (mobile default 1); each round consumes the preceding round's reservoir through a separate intermediate `rgba32f` image, preserves selected reservoir age, and performs wide disocclusion repair only once. The Photonics-level quality configuration is 32 candidates, 3 rounds, 5 neighbors per round, a 10-pixel radius, 32-frame history, and 5 SVGF iterations; it remains opt-in pending shader CI and device profiling.
 
 ### 3D model discovery
 - [x] Discover MagicaVoxel assets in the active shader pack at `shaders/softraced_models/<namespace>/<block>.vox` for both folder and ZIP packs.

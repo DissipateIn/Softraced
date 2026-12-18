@@ -257,6 +257,8 @@ def main() -> None:
         raise SystemExit("Direct ReSTIR spatial reuse must preserve the selected reservoir's temporal age")
     if "#define SR_RESTIR_SPATIAL_ROUNDS 1" not in settings_source or "[1 2 3]" not in settings_source:
         raise SystemExit("Direct ReSTIR must expose one to three sequential spatial rounds")
+    if "[4 8 10 12 16 20 24]" not in settings_source:
+        raise SystemExit("Direct ReSTIR spatial radius options must include the Photonics 10-pixel radius")
     if "image.sr_spatial_res_image" not in shader_properties or "deferred4_d.enabled" not in shader_properties or "deferred4_e.enabled" not in shader_properties:
         raise SystemExit("Direct ReSTIR intermediate image and optional spatial dispatches must be declared")
 
