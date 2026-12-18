@@ -196,7 +196,7 @@ public final class VoxelTracer {
             int id = g.blockId(x, y, z) & 0xFFF;
             boolean waterVoxel = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
             double segmentEnd = Math.min(len, nextT);
-            long fluidCorners = waterVoxel ? FluidSurface.corners(g, palette, x, y, z, id) : 0L;
+            long fluidCorners = waterVoxel ? FluidSurface.corners(g, x, y, z, id) : 0L;
             double eps = 1e-8;
             double startX = ax + dx * t - x, startZ = az + dz * t - z;
             double endX = ax + dx * segmentEnd - x, endZ = az + dz * segmentEnd - z;
