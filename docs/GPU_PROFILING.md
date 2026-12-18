@@ -342,3 +342,19 @@ non-camera content changes; a stale identifier can invalidate the interpretation
 The thresholds are in world units and degrees and must match the coordinate
 scale and capture precision. The report returns null summaries when no
 stationary transitions are available.
+
+
+
+## Offline block-motion-compensated temporal diagnostic
+
+Use `scripts/motion_compensated_temporal_report.py` to estimate coarse image motion between consecutive PNG frames and compare residual temporal change after block translation:
+
+```sh
+python3 scripts/motion_compensated_temporal_report.py captures/motion-A captures/motion-B \
+  --block-size 8 --search-radius 8 --min-coverage 0.25 \
+  --json-out captures/motion-temporal.json
+```
+
+The tool performs deterministic block matching in linear-light luminance, then applies forward/backward displacement consistency and a maximum mean luminance-SAD gate. Accepted block translations are used to compute linear-RGB RMSE/MAE over matched pixels. It reports per-transition motion vectors, rejected-block reasons, valid-pixel coverage, and distributions for each variant. Candidate-minus-baseline deltas are included only when both variants meet the minimum coverage threshold.
+
+This is deliberately a coarse offline diagnostic, not renderer motion-vector validation. It uses integer-pixel block translations; it does not perform subpixel optical flow, depth-aware reprojection, camera calibration, or robust object/geometry segmentation. Repetitive textures, large motion beyond the search radius, disocclusions, transparency, particles, and deforming/animated geometry can cause incorrect matches or low coverage. Inspect motion vectors and coverage, compare with camera metadata, and treat low-coverage transitions as inconclusive. Do not use this metric alone to certify temporal stability or unbiased lighting. The script is CPU-intensive at large resolutions and is intended for offline captures, not an in-game/mobile workload.
