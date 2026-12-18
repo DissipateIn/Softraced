@@ -270,7 +270,7 @@ vec3 srWaterReflectionAlongRay(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float max
     SrWaterInterfaceHit waterHit = srTraceWaterInterface(o, dir, maxDist);
     if (!waterHit.hit) return vec3(0.0);
     float cosTheta = clamp(abs(dot(normalize(dir), waterHit.normal)), 0.0, 1.0);
-    float F = srWaterInterfaceReflectance(cosTheta);
+    float F = srWaterInterfaceReflectance(cosTheta, waterHit.enteringWater);
     if (F <= 0.0) return vec3(0.0);
 
     // Stop just on the incident side so the interface's reflected fraction is
