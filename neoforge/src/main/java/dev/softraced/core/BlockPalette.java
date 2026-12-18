@@ -43,6 +43,31 @@ public final class BlockPalette {
         if (id < 0 || id >= SrLayout.MAX_PALETTE) return;
         roughness[id] = Math.max(0f, Math.min(0.999f, rough)); metallic[id] = Math.max(0f, Math.min(1f, metal)); paletteVersion++;
     }
+    /** Applies biome tint while keeping incremental palette and face-colour upload versions coherent. */
+    public void applyTint(int id, float[] tint, boolean topOnly, boolean multiplyFaces) {
+        if (id < 0 || id >= SrLayout.MAX_PALETTE || tint == null || tint.length < 3) return;
+        if (!topOnly) {
+            colorOpacity[id * 4] = tint[0];
+            colorOpacity[id * 4 + 1] = tint[1];
+            colorOpacity[id * 4 + 2] = tint[2];
+            paletteVersion++;
+        }
+        for (int face = 0; face < SrLayout.FACE_COUNT; face++) {
+            if (topOnly && face != 2) continue;
+            int offset = (id * SrLayout.FACE_COUNT + face) * 4;
+            if (multiplyFaces) {
+                faceColor[offset] *= tint[0] * 1.6f;
+                faceColor[offset + 1] *= tint[1] * 1.6f;
+                faceColor[offset + 2] *= tint[2] * 1.6f;
+            } else {
+                faceColor[offset] = tint[0];
+                faceColor[offset + 1] = tint[1];
+                faceColor[offset + 2] = tint[2];
+            }
+        }
+        faceVersion++;
+    }
+
     /** emission.w as seen by the shaders. */
     public float materialWord(int id) { return Math.round(metallic[id] * 255f) + Math.min(0.999f, roughness[id]); }
 }
