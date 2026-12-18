@@ -141,10 +141,11 @@ def validate_shader_integration_contract() -> None:
         for macro in required_macros:
             if "#define " + macro not in module_buffers:
                 raise SystemExit(f"{module} packkit buffer contract is missing {macro}")
-    for suffix, shader in zip("abcdefghi", (
-        "Softraced_trace.comp", "Softraced_restir_a.comp", "Softraced_restir_b.comp",
-        "Softraced_restir_gi.comp", "Softraced_filter.comp", "Softraced_atrous.comp",
-        "Softraced_atrous.comp", "Softraced_atrous.comp", "Softraced_atrous.comp",
+    for suffix, shader in zip("abcdefghijk", (
+        "Softraced_trace.comp", "Softraced_restir_a.comp",
+        "Softraced_restir_b.comp", "Softraced_restir_b.comp", "Softraced_restir_b.comp",
+        "Softraced_restir_gi.comp", "Softraced_filter.comp",
+        "Softraced_atrous.comp", "Softraced_atrous.comp", "Softraced_atrous.comp", "Softraced_atrous.comp",
     )):
         wrapper = (SHADERS / "world0" / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
         if f"/program/{shader}" not in wrapper:
