@@ -259,6 +259,40 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 	return rad;
 }
 
+// One-bounce water reflection estimator for a cosine-sampled receiver direction.
+// Kept separate from ReSTIR reservoir payloads: the reflected direction is receiver-dependent.
+#ifndef SR_WATER_REFLECTION_GI
+    #define SR_WATER_REFLECTION_GI 1
+#endif
+vec3 srWaterReflectionAlongRay(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float maxDist, float lightScale) {
+#if SR_WATER_REFLECTION_GI
+    vec3 o = pos + Ng * 0.02;
+    SrWaterInterfaceHit waterHit = srTraceWaterInterface(o, dir, maxDist);
+    if (!waterHit.hit) return vec3(0.0);
+    float cosTheta = clamp(abs(dot(normalize(dir), waterHit.normal)), 0.0, 1.0);
+    float F = srWaterInterfaceReflectance(cosTheta);
+    if (F <= 0.0) return vec3(0.0);
+
+    // Stop just on the incident side so the interface's reflected fraction is
+    // not incorrectly attenuated as though it had entered the water.
+    vec3 incidentEnd = waterHit.position + waterHit.normal * 0.01;
+    vec3 incidentThroughput = srTransmittance(o, incidentEnd);
+    vec3 reflectedDir = normalize(reflect(normalize(dir), waterHit.normal));
+    vec3 reflectedOrigin = waterHit.position + waterHit.normal * 0.02;
+    SrHit reflectedHit = srTrace(reflectedOrigin, reflectedDir, maxDist);
+    vec3 reflectedEnd = reflectedHit.hit
+        ? reflectedOrigin + reflectedDir * reflectedHit.t
+        : reflectedOrigin + reflectedDir * maxDist;
+    vec3 reflectedThroughput = srTransmittance(reflectedOrigin, reflectedEnd);
+    vec3 reflectedRadiance = reflectedHit.hit
+        ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale)
+        : srSkyAt(reflectedDir, sky);
+    return F * incidentThroughput * reflectedThroughput * reflectedRadiance;
+#else
+    return vec3(0.0);
+#endif
+}
+
 // Sample the geometric hemisphere with a known cosine PDF. Mirroring directions
 // from a shading-normal hemisphere folds probability mass across the horizon and
 // invalidates the assumed pi / cos proposal weight.
@@ -295,8 +329,10 @@ vec3 srGIN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
-	if (!h.hit) return srSkyAt(dir, sky);
-	return srShadeHit(h, o + dir * h.t, sky, lightScale);
+	vec3 baseRadiance = h.hit ? srShadeHit(h, o + dir * h.t, sky, lightScale) : srSkyAt(dir, sky);
+	// The same cosine sample estimates both the straight-through and reflected
+	// water-interface terms; the Fresnel factor is the integrand weight.
+	return baseRadiance + srWaterReflectionAlongRay(pos, dir, Ng, sky, maxDist, lightScale);
 }
 vec3 srGI(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale) { return srGIN(pos, N, N, sky, maxDist, lightScale); }
 #endif
