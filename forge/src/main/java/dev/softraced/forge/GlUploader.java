@@ -13,6 +13,25 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class GlUploader {
     private static final QueueTiming QUEUE_TIMING = new QueueTiming();
+    private static final PipelineTiming PIPELINE_TIMING = new PipelineTiming();
+
+    /** CPU latency from oldest snapshot capture in a completed batch to render-thread upload submission. */
+    private static final class PipelineTiming {
+        private static final int WINDOW = 120;
+        private final long[] samples = new long[WINDOW];
+        private int size;
+        synchronized void record(long nanos) {
+            samples[size++] = Math.max(0L, nanos);
+            if (size < WINDOW) return;
+            long[] sorted = java.util.Arrays.copyOf(samples, size);
+            java.util.Arrays.sort(sorted);
+            long sum = 0L;
+            for (long sample : sorted) sum += sample;
+            SoftracedForge.LOGGER.info("Snapshot capture-to-render-upload latency over {} uploads: p50={} ms, p95={} ms, p99={} ms, avg={} ms", WINDOW, sorted[59] / 1_000_000L, sorted[113] / 1_000_000L, sorted[118] / 1_000_000L, sum / WINDOW / 1_000_000L);
+            size = 0;
+        }
+    }
+
 
     /** Measures publication-to-upload queue delay, not GPU execution time. */
     private static final class QueueTiming {
@@ -35,7 +54,7 @@ final class GlUploader {
     /** Packed buffers by SSBO index; null entries are unchanged. */
     static final class Packed { final ByteBuffer[] data = new ByteBuffer[9];
         final java.util.List<GpuPacker.BufferUpdate> updates = new java.util.ArrayList<>();
-        int epoch; long publishedNanos; }
+        int epoch; long publishedNanos; long snapshotStartedNanos; }
 
     private Object lastHolder;
     private final int[] ids = new int[9];                          // GL ids by SSBO index (3..8 used)
@@ -136,7 +155,13 @@ if (palette.paletteVersion() != uploadedVersions[5]) { p.data[SrLayout.BUF_PALET
                 scene.originX = originX; scene.originY = originY; scene.originZ = originZ; scene.frame = frame++;
                 p.data[SrLayout.BUF_SCENE] = GpuPacker.scene(scene);
             }
-            if (p != null) p.epoch = packingEpoch;
+            if (p != null) {
+
+                p.epoch = packingEpoch;
+
+                p.snapshotStartedNanos = engine.consumeProcessedSnapshotBatchStartedNanos();
+
+            }
             return p;
         } catch (Throwable t) {
             SoftracedForge.LOGGER.error("Softraced packing failed - disabled until the pack is reloaded", t);
@@ -152,6 +177,7 @@ if (palette.paletteVersion() != uploadedVersions[5]) { p.data[SrLayout.BUF_PALET
             if (p.epoch != epoch) return old;
             if (old == null || old.epoch != p.epoch) { p.publishedNanos = System.nanoTime(); return p; }
             p.publishedNanos = old.publishedNanos == 0L ? System.nanoTime() : old.publishedNanos;
+            if (old.snapshotStartedNanos != 0L) p.snapshotStartedNanos = p.snapshotStartedNanos == 0L ? old.snapshotStartedNanos : Math.min(p.snapshotStartedNanos, old.snapshotStartedNanos);
             for (int i = 0; i < p.data.length; i++)
                 if (p.data[i] == null) p.data[i] = old.data[i];
             java.util.List<GpuPacker.BufferUpdate> merged = new java.util.ArrayList<>();
@@ -171,6 +197,7 @@ if (palette.paletteVersion() != uploadedVersions[5]) { p.data[SrLayout.BUF_PALET
     }
 
     private void upload(Packed p) {
+        if (p.snapshotStartedNanos != 0L) PIPELINE_TIMING.record(System.nanoTime() - p.snapshotStartedNanos);
         if (p.publishedNanos != 0L) QUEUE_TIMING.record(System.nanoTime() - p.publishedNanos);
         try {
             for (int i = 0; i < p.data.length; i++) {
