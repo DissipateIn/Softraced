@@ -188,6 +188,14 @@ public final class CoreSelfTest {
         check(Math.abs(angledWaterTr[0] - (float)Math.exp(-waterSigma[0] * angledWaterLength)
                         * (float)(angledInterfaceT * angledInterfaceT)) < 2e-5,
                 "oblique water transmission increases Fresnel loss and preserves physical path length");
+        float normalReflectance = VoxelTracer.waterInterfaceReflectance(1.0);
+        float grazingReflectance = VoxelTracer.waterInterfaceReflectance(0.1);
+        float packedNormalReflectance = PackedTracerMirror.waterInterfaceReflectance(1f);
+        check(Math.abs(normalReflectance - (float)waterF0) < 1e-6
+                && Math.abs(normalReflectance + normalInterfaceT - 1f) < 1e-6
+                && grazingReflectance > normalReflectance
+                && Math.abs(packedNormalReflectance - normalReflectance) < 1e-6,
+                "water Fresnel reflection and transmission conserve interface energy and match the packed reference");
         float[] waterBlockMode = new float[3];
         VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
                 VoxelTracer.TRANSPARENCY_PER_BLOCK, waterBlockMode);
