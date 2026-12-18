@@ -117,6 +117,94 @@ public final class CoreSelfTest {
         check(Math.abs(tr[0] - 1f) < 1e-5 && Math.abs(tr[1] - 0.2f) < 1e-5, "red glass tints light (r=1, g=0.2)");
         check(!tg.isSolid(10, 5, 5) && tg.kindAt(10, 5, 5) == VoxelGrid.TRANSLUCENT, "translucent is not opaque");
 
+        // Water uses distance-based Beer-Lambert absorption rather than one fixed tint per crossed block.
+        float[] waterSigma = WaterOptics.absorptionFromMapColor(0x3f76e4);
+        BlockPalette waterPalette = new BlockPalette();
+        waterPalette.set(7, waterSigma[0], waterSigma[1], waterSigma[2], WaterOptics.paletteAlpha(1f), 0, 0, 0);
+        VoxelGrid waterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        waterGrid.setKind(10, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        waterGrid.setKind(11, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity,
+                9.5, 5.5, 5.5, 12.5, 5.5, 5.5, VoxelTracer.TRANSPARENCY_PER_BLOCK, tr);
+        check(Math.abs(tr[0] - WaterOptics.transmittance(waterSigma[0], 2f)) < 1e-5
+                && Math.abs(tr[1] - WaterOptics.transmittance(waterSigma[1], 2f)) < 1e-5
+                && Math.abs(tr[2] - WaterOptics.transmittance(waterSigma[2], 2f)) < 1e-5,
+                "water attenuation accumulates by traversed distance even in first-boundary glass mode");
+        PackedTracerMirror waterMirror = new PackedTracerMirror(waterGrid);
+        float[] packedWaterTr = new float[3];
+        waterMirror.transmittance(GpuPacker.palette(waterPalette),
+                9.5f, 5.5f, 5.5f, 12.5f, 5.5f, 5.5f, packedWaterTr);
+        check(Math.abs(tr[0] - packedWaterTr[0]) < 1e-5 && Math.abs(tr[1] - packedWaterTr[1]) < 1e-5
+                && Math.abs(tr[2] - packedWaterTr[2]) < 1e-5,
+                "packed-buffer mirror matches water Beer-Lambert transmission");
+        VoxelGrid partialWaterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        partialWaterGrid.setKind(10, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        VoxelTracer.transmittance(partialWaterGrid, waterPalette.colorOpacity,
+                9.5, 5.5, 5.5, 11.5, 6.5, 5.5, tr);
+        float partialWaterDistance = (float) Math.sqrt(0.5 * 0.5 + 0.25 * 0.25);
+        check(Math.abs(tr[0] - WaterOptics.transmittance(waterSigma[0], partialWaterDistance)) < 1e-5,
+                "water attenuation scales with partial diagonal voxel traversal distance");
+        PackedTracerMirror partialWaterMirror = new PackedTracerMirror(partialWaterGrid);
+        partialWaterMirror.transmittance(GpuPacker.palette(waterPalette),
+                9.5f, 5.5f, 5.5f, 11.5f, 6.5f, 5.5f, packedWaterTr);
+        check(Math.abs(tr[0] - packedWaterTr[0]) < 1e-5
+                && Math.abs(tr[1] - packedWaterTr[1]) < 1e-5
+                && Math.abs(tr[2] - packedWaterTr[2]) < 1e-5,
+                "packed water transmission matches CPU for partial diagonal traversal");
+        float normalIncidenceFresnel = WaterOptics.fresnelReflectance(1f);
+        float grazingFresnel = WaterOptics.fresnelReflectance(0f);
+        check(Math.abs(normalIncidenceFresnel - 0.02037319f) < 1e-6
+                && grazingFresnel > 0.999f
+                && grazingFresnel > normalIncidenceFresnel,
+                "water Fresnel reflectance starts near 2% and approaches 100% at grazing angles");
+        check(WaterOptics.isWaterBlock("minecraft:water", true)
+                && WaterOptics.isWaterBlock("example:crystal_water", true)
+                && !WaterOptics.isWaterBlock("minecraft:oak_stairs", true)
+                && !WaterOptics.isWaterBlock("minecraft:water", false),
+                "water block detection excludes waterlogged solid block states");
+        float sourceFluidHeight = WaterOptics.fluidHeightFromStateKey("minecraft:water[level=0]");
+        float flowingFluidHeight = WaterOptics.fluidHeightFromStateKey("minecraft:water[level=4]");
+        float fallingFluidHeight = WaterOptics.fluidHeightFromStateKey("minecraft:water[level=8]");
+        check(Math.abs(sourceFluidHeight - 1f) < 1e-6
+                && Math.abs(flowingFluidHeight - 0.5f) < 1e-6
+                && Math.abs(fallingFluidHeight - 1f) < 1e-6
+                && Math.abs(WaterOptics.fluidHeightFromPaletteAlpha(WaterOptics.paletteAlpha(0.5f)) - 0.5f) < 1e-6,
+                "fluid state levels encode source, flowing, and falling surface heights");
+        float aboveFluidDistance = WaterOptics.fluidDistance(9.5, 5.75, 5.5, 1, 0, 0,
+                10, 5, 5, 0, 1, 0.5f);
+        float belowFluidDistance = WaterOptics.fluidDistance(9.5, 5.25, 5.5, 1, 0, 0,
+                10, 5, 5, 0, 1, 0.5f);
+        float verticalFluidDistance = WaterOptics.fluidDistance(10.5, 6.5, 5.5, 0, -1, 0,
+                10, 5, 5, 0, 2, 0.5f);
+        check(aboveFluidDistance == 0f && Math.abs(belowFluidDistance - 1f) < 1e-6
+                && Math.abs(verticalFluidDistance - 0.5f) < 1e-6,
+                "fluid geometry excludes air above the surface and clips vertical ray segments");
+        BlockPalette shallowWaterPalette = new BlockPalette();
+        shallowWaterPalette.set(8, waterSigma[0], waterSigma[1], waterSigma[2], WaterOptics.paletteAlpha(0.5f), 0, 0, 0);
+        VoxelGrid shallowWaterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        shallowWaterGrid.setKind(10, 5, 5, 8, VoxelGrid.TRANSLUCENT);
+        VoxelTracer.transmittance(shallowWaterGrid, shallowWaterPalette.colorOpacity,
+                9.5, 5.75, 5.5, 11.5, 5.75, 5.5, tr);
+        check(Math.abs(tr[0] - 1f) < 1e-6 && Math.abs(tr[1] - 1f) < 1e-6 && Math.abs(tr[2] - 1f) < 1e-6,
+                "rays above a flowing-water surface do not receive fluid absorption");
+        VoxelTracer.transmittance(shallowWaterGrid, shallowWaterPalette.colorOpacity,
+                9.5, 5.25, 5.5, 11.5, 5.25, 5.5, tr);
+        check(Math.abs(tr[0] - WaterOptics.transmittance(waterSigma[0], 1f)) < 1e-5
+                && Math.abs(tr[1] - WaterOptics.transmittance(waterSigma[1], 1f)) < 1e-5,
+                "rays below a flowing-water surface receive full in-fluid absorption");
+        PackedTracerMirror shallowMirror = new PackedTracerMirror(shallowWaterGrid);
+        shallowMirror.transmittance(GpuPacker.palette(shallowWaterPalette),
+                9.5f, 5.25f, 5.5f, 11.5f, 5.25f, 5.5f, packedWaterTr);
+        check(Math.abs(tr[0] - packedWaterTr[0]) < 1e-5
+                && Math.abs(tr[1] - packedWaterTr[1]) < 1e-5
+                && Math.abs(tr[2] - packedWaterTr[2]) < 1e-5,
+                "packed-buffer reference matches state-height fluid attenuation");
+
+        float[] fallbackWater = WaterOptics.absorptionFromMapColor(-1);
+        check(Float.isFinite(fallbackWater[0]) && Float.isFinite(fallbackWater[1])
+                && Float.isFinite(fallbackWater[2]) && fallbackWater[0] > fallbackWater[2],
+                "unknown fluid map colours use a finite blue-water absorption fallback");
+
         // Glass tint comes from the block state's map colour, including unknown modded glass IDs.
         float[] moddedGlass = SrEngine.glassTransmissionColor(
                 new BlockData("example:amber_glass", null, 0, false, false, false, 0xFF8000, null), "amber_glass");

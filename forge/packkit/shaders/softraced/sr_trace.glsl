@@ -71,11 +71,49 @@ uint srBlockId(ivec3 v) {
     return (srBlockIds[slot * 256 + (idx >> 1)] >> uint((idx & 1) * 16)) & 0xFFFFu;
 }
 
-struct SrHit { bool hit; ivec3 voxel; ivec3 normal; float t; };
+// Exact ray length inside the block-local fluid prism [0,1] x [0,height] x [0,1].
+float srFluidDistance(vec3 o, vec3 d, ivec3 v, float tEnter, float tExit, float height) {
+    if (tExit <= tEnter) return 0.0;
+    if (abs(d.y) < 1e-7)
+        return o.y + d.y * tEnter - float(v.y) < height - 1e-6 ? tExit - tEnter : 0.0;
+    float a = (float(v.y) - o.y) / d.y;
+    float b = (float(v.y) + height - o.y) / d.y;
+    return max(0.0, min(tExit, max(a, b)) - max(tEnter, min(a, b)));
+}
 
-// Opaque-only closest hit. Starting inside an opaque voxel is a hit at t = 0 (same as the CPU reference).
+// Finds the first interface of a flat, state-height fluid prism inside the current voxel.
+bool srFluidSurfaceHit(uint id, vec3 o, vec3 d, ivec3 v, float tEnter, float tExit,
+                       ivec3 entryNormal, out float hitT, out ivec3 hitNormal) {
+    float height = clamp(srPalette[id].colorOpacity.a - 2.0, 0.0, 1.0);
+    vec3 local = o + d * tEnter - vec3(v);
+    float epsilon = 1e-5 * max(1.0, abs(tEnter));
+    if (all(equal(entryNormal, ivec3(0))) && local.y >= 0.0 && local.y < height) {
+        vec3 ad = abs(d);
+        int axis = ad.x >= ad.y && ad.x >= ad.z ? 0 : (ad.y >= ad.z ? 1 : 2);
+        hitT = tEnter; hitNormal = ivec3(0);
+        hitNormal[axis] = d[axis] > 0.0 ? -1 : 1;
+        return true;
+    }
+    if ((entryNormal.x != 0 || entryNormal.z != 0) && local.y >= 0.0 && local.y < height) {
+        hitT = tEnter; hitNormal = entryNormal; return true;
+    }
+    if (entryNormal.y < 0 && height > 0.0) {
+        hitT = tEnter; hitNormal = entryNormal; return true;
+    }
+    if (d.y < -1e-7 && height > 0.0) {
+        float surfaceT = (float(v.y) + height - o.y) / d.y;
+        if (surfaceT >= tEnter - epsilon && surfaceT <= tExit + epsilon) {
+            hitT = max(tEnter, surfaceT); hitNormal = ivec3(0, 1, 0); return true;
+        }
+    }
+    return false;
+}
+
+struct SrHit { bool hit; bool fluid; ivec3 voxel; ivec3 normal; float t; };
+
+// Closest opaque, partial, or water-interface hit. Starting inside a solid voxel is a hit at t = 0.
 SrHit srTrace(vec3 o, vec3 dir, float maxT) {
-    SrHit h; h.hit = false; h.voxel = ivec3(0); h.normal = ivec3(0); h.t = maxT;
+    SrHit h; h.hit = false; h.fluid = false; h.voxel = ivec3(0); h.normal = ivec3(0); h.t = maxT;
     vec3 d = mix(dir, vec3(1e-7), lessThan(abs(dir), vec3(1e-7)));
     ivec3 v = ivec3(floor(o));
     ivec3 stp = ivec3(sign(d));
@@ -95,6 +133,19 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
                 skipEmptyBrick = false;
                 uint k = srKind(v, slot);
                 if (k == SR_KIND_OPAQUE) { h.hit = true; h.voxel = v; h.normal = n; h.t = t; return h; }
+                if (k == SR_KIND_TRANSLUCENT) {
+                    uint id = srBlockId(v) & 0xFFFu;
+                    if (srPalette[id].colorOpacity.a > 1.5) {
+                        float fluidHitT;
+                        ivec3 fluidHitNormal;
+                        float voxelExit = min(min(tMax.x, tMax.y), tMax.z);
+                        if (srFluidSurfaceHit(id, o, d, v, t, voxelExit, n, fluidHitT, fluidHitNormal)) {
+                            h.hit = true; h.fluid = true; h.voxel = v;
+                            h.normal = fluidHitNormal; h.t = fluidHitT;
+                            return h;
+                        }
+                    }
+                }
                 if (k == SR_KIND_PARTIAL) {
                     ivec3 hn = n;
                     float th = srPartialHit(srBlockId(v), o, d, v, t, min(min(tMax.x, tMax.y), tMax.z), hn);
@@ -114,8 +165,8 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
     return h;
 }
 
-// 0 = opaque; 1 = first translucent boundary only; 2 = tint every translucent voxel.
-// Mode 1 is a low-cost approximation: the current grid stores one material entry per block.
+// 0 = opaque; 1 = first glass boundary only; 2 = tint every glass voxel.
+// Fluid absorption is integrated by in-volume distance in both non-opaque modes.
 #ifndef SR_TRANSPARENCY_MODE
     #define SR_TRANSPARENCY_MODE 2
 #endif
@@ -141,6 +192,7 @@ vec3 srTransmittance(vec3 a, vec3 b) {
         bool inside = srInWindow(v);
         if (!inside && wasInside) break;
         wasInside = wasInside || inside;
+        float nextT = min(min(tMax.x, tMax.y), tMax.z);
         if (inside && v != v0 && v != vEnd) {
             int slot = srSlotOf(v);
             if (slot >= 0) {
@@ -153,20 +205,27 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                 if (k == SR_KIND_TRANSLUCENT) {
                     #if SR_TRANSPARENCY_MODE == 0
                         return vec3(0.0);
-                    #elif SR_TRANSPARENCY_MODE == 1
-                        if (!translucentSeen) {
-                            SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                            tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
-                            translucentSeen = true;
-                        }
                     #else
                         SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                        tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                        if (p.colorOpacity.a > 1.5) {
+                            float fluidHeight = clamp(p.colorOpacity.a - 2.0, 0.0, 1.0);
+                            float fluidDistance = srFluidDistance(a, d, v, t, min(len, nextT), fluidHeight);
+                            tint *= exp(-max(p.colorOpacity.rgb, vec3(0.0)) * fluidDistance);
+                            translucentSeen = true;
+                        } else {
+                            #if SR_TRANSPARENCY_MODE == 1
+                                if (!translucentSeen) {
+                                    tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                                    translucentSeen = true;
+                                }
+                            #else
+                                tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                            #endif
+                        }
                     #endif
                 }
             }
         }
-        float nextT = min(min(tMax.x, tMax.y), tMax.z);
         float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
         t = nextT;

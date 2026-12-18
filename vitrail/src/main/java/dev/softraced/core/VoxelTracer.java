@@ -103,8 +103,9 @@ public final class VoxelTracer {
 
     /**
      * Light transmittance between a and b: product of tints of translucent blocks crossed, 0 if an opaque block (or a
-     * partial block's solid part) is crossed. palette = 4 floats (r,g,b,opacity) per block id. The blocks containing a and b are
-     * ignored. out[0..2] receives rgb.
+     * partial block's solid part) is crossed. Palette = 4 floats per block id; alpha is blend opacity for glass,
+     * or WaterOptics.PALETTE_MARKER with RGB storing per-channel Beer-Lambert absorption for fluids. The blocks containing
+     * a and b are ignored. out[0..2] receives RGB transmittance.
      */
     public static final int TRANSPARENCY_OPAQUE = 0;
     public static final int TRANSPARENCY_PER_BLOCK = 1;
@@ -117,9 +118,8 @@ public final class VoxelTracer {
     }
 
     /**
-     * Mode 0 treats translucent blocks as opaque; mode 1 applies only the first translucent-block tint
-     * along the ray; mode 2 applies every tint. The per-block mode is a low-cost first-boundary
-     * approximation because the current grid stores one material entry per Minecraft block.
+     * Mode 0 treats translucent blocks as opaque; mode 1 applies only the first glass tint; mode 2 applies every glass tint.
+     * Fluid absorption is distance-integrated inside the state-height fluid volume in both non-opaque modes.
      */
     public static void transmittance(VoxelGrid g, float[] palette, double ax, double ay, double az,
                                      double bx, double by, double bz, int mode, float[] out) {
@@ -144,24 +144,31 @@ public final class VoxelTracer {
         boolean translucentSeen = false;
         while (t <= len) {
             boolean ends = (x == sx0 && y == sy0 && z == sz0) || (x == tx && y == ty && z == tz);
+            double nextT = Math.min(tmx, Math.min(tmy, tmz));
             if (!ends) {
                 int k = g.kindAt(x, y, z);
                 if (k == VoxelGrid.OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                 if (k == VoxelGrid.PARTIAL) {
-                    double th = partialHit(g.shapes, g.blockId(x, y, z), ax, ay, az, dx, dy, dz, x, y, z, t, Math.min(Math.min(tmx, tmy), tmz), n);
+                    double th = partialHit(g.shapes, g.blockId(x, y, z), ax, ay, az, dx, dy, dz, x, y, z, t, nextT, n);
                     if (th >= 0 && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
                 }
                 if (k == VoxelGrid.TRANSLUCENT) {
                     if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
-                    if (mode != TRANSPARENCY_PER_BLOCK || !translucentSeen) {
-                        int id = g.blockId(x, y, z) & 0xFFF;
-                        float a = palette[id * 4 + 3];
-                        for (int c = 0; c < 3; c++) out[c] *= (1f - a) + palette[id * 4 + c] * a;
+                    int id = g.blockId(x, y, z) & 0xFFF;
+                    float alpha = palette[id * 4 + 3];
+                    if (WaterOptics.isWaterMarker(alpha)) {
+                        float height = WaterOptics.fluidHeightFromPaletteAlpha(alpha);
+                        float distance = WaterOptics.fluidDistance(ax, ay, az, dx, dy, dz,
+                                x, y, z, t, Math.min(len, nextT), height);
+                        for (int c = 0; c < 3; c++)
+                            out[c] *= WaterOptics.transmittance(palette[id * 4 + c], distance);
+                        translucentSeen = true;
+                    } else if (mode != TRANSPARENCY_PER_BLOCK || !translucentSeen) {
+                        for (int c = 0; c < 3; c++) out[c] *= (1f - alpha) + palette[id * 4 + c] * alpha;
                         translucentSeen = true;
                     }
                 }
             }
-            double nextT = Math.min(tmx, Math.min(tmy, tmz));
             double tieEpsilon = 1e-6 * Math.max(1.0, Math.abs(nextT));
             boolean crossX = tmx <= nextT + tieEpsilon;
             boolean crossY = tmy <= nextT + tieEpsilon;

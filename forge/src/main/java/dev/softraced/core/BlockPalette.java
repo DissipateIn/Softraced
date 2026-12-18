@@ -2,7 +2,7 @@ package dev.softraced.core;
 
 /** Per block-id data used for GI hit shading and tinted shadows. 2 vec4 per id (see SrLayout.PALETTE_VEC4). */
 public final class BlockPalette {
-    /** [r,g,b,opacity] per id - opacity is only meaningful for translucent blocks. */
+    /** [r,g,b,alpha] per id - alpha is opacity, or WaterOptics.PALETTE_MARKER + fluid height for RGB absorption coefficients. */
     public final float[] colorOpacity = new float[SrLayout.MAX_PALETTE * 4];
     /** [r,g,b,0] emitted radiance per id. */
     public final float[] emission = new float[SrLayout.MAX_PALETTE * 4];

@@ -10,6 +10,8 @@ The project is an independent implementation. It is not affiliated with, or deri
 
 - 256 x 128 x 256 and optional 512 x 128 x 512 voxel windows
 - Opaque, translucent, and partial-block voxel representations
+- State-height fluid volumes with flowing-water levels while preserving waterlogged solid-block geometry
+- Distance-integrated, per-channel Beer-Lambert fluid transmission and one-bounce Fresnel water reflection against the sky/sun environment
 - Collision-outline voxelization for non-cube blocks
 - Sparse crossed-plane voxelization for common non-collidable grasses and flowers
 - State-aware sparse cutout masks for vines and tall aquatic plants

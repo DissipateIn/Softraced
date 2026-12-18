@@ -468,11 +468,12 @@ public final class SrEngine {
     private Info classify(BlockData d) {
         if (d.air()) return new Info(0, VoxelGrid.AIR, null);
         String path = d.key().substring(d.key().indexOf(':') + 1);
-        int id = paletteIdFor(d.key());
-
         boolean lava = path.equals("lava");
-        boolean water = !lava && d.fluid();
+        boolean water = !lava && WaterOptics.isWaterBlock(d.key(), d.fluid());
         boolean glass = path.contains("glass") || path.equals("ice") || path.equals("frosted_ice");
+        // Fluid height is state-specific; allocate a distinct palette entry for each fluid state.
+        String paletteKey = water ? d.key() + "|" + (d.stateKey() == null ? "" : d.stateKey()) : d.key();
+        int id = paletteIdFor(paletteKey);
         int kind = (glass || water) ? VoxelGrid.TRANSLUCENT : (lava || d.opaqueCube()) ? VoxelGrid.OPAQUE : VoxelGrid.AIR;
 
         // light
@@ -491,7 +492,11 @@ public final class SrEngine {
         // colour
         float r = .5f, g = .5f, b = .5f, opacity = 1f;
         if (d.mapColor() >= 0) { r = lin(((d.mapColor() >> 16) & 255) / 255f); g = lin(((d.mapColor() >> 8) & 255) / 255f); b = lin((d.mapColor() & 255) / 255f); }
-        if (water) { r = .1f; g = .3f; b = .45f; opacity = .55f; }
+        if (water) {
+            float[] absorption = WaterOptics.absorptionFromMapColor(d.mapColor());
+            r = absorption[0]; g = absorption[1]; b = absorption[2];
+            opacity = WaterOptics.paletteAlpha(WaterOptics.fluidHeightFromStateKey(d.stateKey()));
+        }
         else if (kind == VoxelGrid.TRANSLUCENT) {
             opacity = path.equals("glass") || path.equals("glass_pane") ? 0f : .7f;
             float[] glassTint = glassTransmissionColor(d, path);

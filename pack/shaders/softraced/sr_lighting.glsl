@@ -209,7 +209,18 @@ struct SrSky { vec3 sunDir; vec3 sunRadiance; vec3 skyRadiance; };
 vec3 srSkyAt(vec3 dir, SrSky sky) { return sky.skyRadiance * (0.35 + 0.65 * clamp(dir.y * 0.5 + 0.5, 0.0, 1.0)); }
 
 // Outgoing radiance of a diffuse voxel face hit by a GI ray.
-vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
+vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale, vec3 rayDir) {
+	if (h.fluid) {
+		vec3 N = normalize(vec3(h.normal));
+		float cosTheta = clamp(dot(-rayDir, N), 0.0, 1.0);
+		const float waterF0 = 0.02037319;
+		float fresnel = waterF0 + (1.0 - waterF0) * pow(1.0 - cosTheta, 5.0);
+		vec3 reflectedDir = normalize(reflect(rayDir, N));
+		vec3 reflectedRadiance = srSkyAt(reflectedDir, sky);
+		float sunSpecular = pow(max(dot(reflectedDir, sky.sunDir), 0.0), 256.0);
+		reflectedRadiance += sky.sunRadiance * sunSpecular;
+		return reflectedRadiance * fresnel;
+	}
 	uint id = srBlockId(h.voxel) & 0xFFFu;
 	if (srKindAt(h.voxel) == SR_KIND_PARTIAL) id = srShapes[id * uint(SR_SHAPE_STRIDE)] & 0xFFFu;   // PARTIAL voxels store a shape id; its palette id is in the shape table
 	SrPalEntry p = srPalette[id];
@@ -275,6 +286,7 @@ void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float ligh
 	SrHit h = srTrace(o, dir, maxDist);
 	if (!h.hit) {
 		hitPos = pos + dir * 1.0e4;
+		Lo = srSkyAt(dir, sky);
 		// Visibility and translucent throughput are evaluated at the destination
 		// after reservoir selection, not baked into a source-receiver reservoir.
 		hitNormal = vec3(0.0);
@@ -282,8 +294,9 @@ void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float ligh
 	}
 	hitPos = pos + dir * h.t;
 	hitNormal = vec3(h.normal);
-	// Keep outgoing hit radiance independent of the source receiver. The selected
-	// path's visibility/transmittance is evaluated once at the destination receiver.
+	// Store outgoing radiance at the selected surface; destination visibility and
+	// translucent throughput are still evaluated exactly once after reservoir selection.
+	Lo = srShadeHit(h, o + dir * h.t, sky, lightScale, dir);
 }
 void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
 	vec3 hitNormal;
@@ -296,7 +309,7 @@ vec3 srGIN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale
 	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
 	if (!h.hit) return srSkyAt(dir, sky);
-	return srShadeHit(h, o + dir * h.t, sky, lightScale);
+	return srShadeHit(h, o + dir * h.t, sky, lightScale, dir);
 }
 vec3 srGI(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale) { return srGIN(pos, N, N, sky, maxDist, lightScale); }
 #endif

@@ -115,6 +115,7 @@ public final class PackedTracerMirror {
         int[] n = {0, 0, 0};
         boolean wasInside = false;
         for (int i = 0; i < 768 && t <= len; i++) {
+            float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
             boolean inside = inWindow(v[0], v[1], v[2]);
             if (!inside && wasInside) break;
             wasInside |= inside;
@@ -133,15 +134,22 @@ public final class PackedTracerMirror {
                     if (k == 2) {
                         int id = blockId(v[0], v[1], v[2]) & 0xFFF;
                         int base = id * 32;
-                        for (int c = 0; c < 3; c++) {
-                            float color = palette.getFloat(base + c * 4);
-                            float opacity = palette.getFloat(base + 12);
-                            out[c] *= (1f - opacity) + color * opacity;
+                        float alpha = palette.getFloat(base + 12);
+                        if (WaterOptics.isWaterMarker(alpha)) {
+                            float height = WaterOptics.fluidHeightFromPaletteAlpha(alpha);
+                            float distance = WaterOptics.fluidDistance(o[0], o[1], o[2], d[0], d[1], d[2],
+                                    v[0], v[1], v[2], t, Math.min(len, nextT), height);
+                            for (int c = 0; c < 3; c++)
+                                out[c] *= WaterOptics.transmittance(palette.getFloat(base + c * 4), distance);
+                        } else {
+                            for (int c = 0; c < 3; c++) {
+                                float color = palette.getFloat(base + c * 4);
+                                out[c] *= (1f - alpha) + color * alpha;
+                            }
                         }
                     }
                 }
             }
-            float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
             float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
             for (int axis = 0; axis < 3; axis++) {
                 if (tMax[axis] <= nextT + tieEpsilon) { tMax[axis] += tDelta[axis]; v[axis] += stp[axis]; }
