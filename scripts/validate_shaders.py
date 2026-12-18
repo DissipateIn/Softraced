@@ -215,8 +215,8 @@ def main() -> None:
     if "#define SR_SVGF_PASSES 3" not in settings_source or "[1 2 3 4 5]" not in settings_source:
         raise SystemExit("SVGF must preserve the three-pass default and expose 1-5 iterations")
     schedule = (SHADERS / "shaders.properties").read_text(encoding="utf-8")
-    if "elif SR_SVGF_PASSES < 3" in schedule and "deferred4_g.enabled = false" in schedule.split("elif SR_SVGF_PASSES < 3", 1)[1].split("elif", 1)[0]:
-        raise SystemExit("Two-iteration SVGF requires deferred4_g as its copy/finalize dispatch")
+    if "#elif SR_SVGF_PASSES < 3" in schedule or schedule.count("program.world0/deferred4_g.enabled = false") != 1:
+        raise SystemExit("Two-iteration SVGF must keep deferred4_g enabled for its copy/finalize dispatch")
     trace_source = (SHADERS / "program" / "Softraced_trace.comp").read_text(encoding="utf-8")
     if "return srCosineHemisphere(Ng);" not in lighting_source or "float gcos = dot(Ng, gRayDir);" not in trace_source:
         raise SystemExit("ReSTIR GI initial reservoir weight must match its geometric-normal cosine proposal PDF")
