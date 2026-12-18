@@ -452,7 +452,7 @@ public final class SrEngine {
             }
         }
         if (pendingSnapshots.isEmpty()) {
-            if (processed > 0 && batchStartedNanos > 0L) processedSnapshotBatchStartedNanos = batchStartedNanos;
+            if (processed > 0 && batchStartedNanos > 0L) processedSnapshotBatchStartedNanos = processedSnapshotBatchStartedNanos == 0L ? batchStartedNanos : Math.min(processedSnapshotBatchStartedNanos, batchStartedNanos);
             pendingSnapshotBatchStartedNanos = 0L;
         }
         return processed;
