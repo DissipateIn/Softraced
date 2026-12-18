@@ -277,7 +277,9 @@ def render_text(results, min_frames):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path, help="combined one-row-per-frame capture CSV")
-    parser.add_argument("--compare-gi-scales", action="store_true",\n                        help="require matched 100/75/50 GI-scale variants and use 100 as the baseline")\n    parser.add_argument("--min-frames", type=int, default=1200,
+    parser.add_argument("--compare-gi-scales", action="store_true",
+                        help="require matched 100/75/50 GI-scale variants and use 100 as the baseline")
+    parser.add_argument("--min-frames", type=int, default=1200,
                         help="minimum frames expected per variant (default: 1200)")
     parser.add_argument("--allow-mismatch", nargs="*", default=[],
                         choices=METADATA_COLUMNS,
@@ -289,7 +291,8 @@ def main(argv=None):
         parser.error("--min-frames must be positive")
     try:
         groups, metadata = load_capture(args.csv)
-        if args.compare_gi_scales and args.allow_mismatch:\n            raise CaptureError("--compare-gi-scales automatically allows only gi_render_scale to differ")\n        results = analyze_gi_scales(groups, metadata) if args.compare_gi_scales else analyze(groups, metadata, args.allow_mismatch)
+        if args.compare_gi_scales and args.allow_mismatch:\n            raise CaptureError("--compare-gi-scales automatically allows only gi_render_scale to differ")
+        results = analyze_gi_scales(groups, metadata) if args.compare_gi_scales else analyze(groups, metadata, args.allow_mismatch)
     except (OSError, CaptureError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
