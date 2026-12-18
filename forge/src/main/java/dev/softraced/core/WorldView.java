@@ -15,7 +15,12 @@ public interface WorldView {
      * loader adapters may override this for native fluid-state geometry.
      */
     default float fluidHeight(Object state, int x, int y, int z) {
-        return fluidHeight(describe(state), x, y, z);
+        return fluidHeight(state, describe(state), x, y, z);
+    }
+
+    /** State handle plus its cached description lets loader adapters query native fluid geometry without re-describing it. */
+    default float fluidHeight(Object state, BlockData data, int x, int y, int z) {
+        return fluidHeight(data, x, y, z);
     }
 
     default float fluidHeight(BlockData data, int x, int y, int z) {
