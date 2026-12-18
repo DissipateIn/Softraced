@@ -9,7 +9,7 @@ from gpu_capture_report import CaptureError, analyze, load_capture, summarize
 FIELDS = [
     "variant", "frame_index", "gpu_frame_us", "cpu_frame_us",
     "scene_id", "camera_mode", "minecraft", "loader", "softraced_build",
-    "shader_pack_build", "backend", "gpu", "driver", "resolution",
+    "shader_pack_build", "graphics_api", "renderer_backend", "gpu_vendor", "gpu_model", "driver", "resolution",
     "gi_render_scale", "active_light_count", "direct_candidate_count",
     "capture_tool", "restir_gi_us",
 ]
@@ -22,7 +22,8 @@ def row(variant, frame, gpu, scale="100"):
         "scene_id": "test-scene", "camera_mode": "static",
         "minecraft": "1.21.11", "loader": "Fabric",
         "softraced_build": "test-commit", "shader_pack_build": "test-pack",
-        "backend": "OpenGL", "gpu": "test-gpu", "driver": "test-driver",
+        "graphics_api": "OpenGL", "renderer_backend": "Desktop OpenGL",
+        "gpu_vendor": "Test Vendor", "gpu_model": "Test GPU", "driver": "test-driver",
         "resolution": "1920x1080", "gi_render_scale": scale,
         "active_light_count": "64", "direct_candidate_count": "4",
         "capture_tool": "synthetic-test", "restir_gi_us": "1200",
@@ -54,6 +55,9 @@ class CaptureReportTests(unittest.TestCase):
         result = analyze(groups, metadata)
         self.assertEqual(result["A"]["metrics"]["gpu_frame_us"]["p95"], 20.0)
         self.assertEqual(result["B"]["metrics"]["restir_gi_us"]["samples"], 2)
+        self.assertEqual(result["A"]["metadata"]["gpu_vendor"], "Test Vendor")
+        self.assertEqual(result["A"]["metadata"]["gpu_model"], "Test GPU")
+        self.assertEqual(result["A"]["metadata"]["graphics_api"], "OpenGL")
         paired = result["B"]["paired_vs_baseline"]["gpu_frame_us"]
         self.assertEqual(paired["delta_us"]["mean"], -3.0)
         self.assertEqual(paired["percent_delta"]["mean"], -20.0)
