@@ -10,6 +10,12 @@
 #define SR_KIND_PARTIAL 3u
 #define SR_MAX_STEPS 768
 
+float srDdaTieEpsilon(float t) {
+    float a = abs(t);
+    return 4.0 * (uintBitsToFloat(floatBitsToUint(a) + 1u) - a);
+}
+
+
 bool srInWindow(ivec3 v) { return all(greaterThanEqual(v, ivec3(0))) && all(lessThan(v, SR_WINDOW)); }
 
 int srSlotOf(ivec3 v) {                      // pool slot of the brick containing v, or -1
@@ -121,11 +127,6 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
 #endif
 
 // Light transmittance from a to b. The voxels holding a and b are ignored.
-float srDdaTieEpsilon(float t) {
-    float a = abs(t);
-    return 4.0 * (uintBitsToFloat(floatBitsToUint(a) + 1u) - a);
-}
-
 struct SrWaterInterfaceHit { bool hit; bool enteringWater; vec3 position; vec3 normal; float t; };
 
 bool srWaterVoxel(ivec3 v) {
