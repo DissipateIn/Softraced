@@ -112,6 +112,26 @@ public final class VoxelTracer {
 
     /** Backwards-compatible default: tint every translucent block crossed. */
     /** Schlick dielectric transmission for an air/water interface (water IOR ~= 1.333). */
+    /** Snell refraction; interface normal points back into the incident medium. Null means total internal reflection. */
+    static float[] waterRefractDirection(double dx, double dy, double dz,
+                                         double nx, double ny, double nz, boolean enteringWater) {
+        double dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (!(dl > 1e-12) || !(nl > 1e-12)) return null;
+        dx /= dl; dy /= dl; dz /= dl;
+        nx /= nl; ny /= nl; nz /= nl;
+        double cosI = Math.max(0.0, Math.min(1.0, -(dx * nx + dy * ny + dz * nz)));
+        double eta = enteringWater ? 1.0 / 1.333 : 1.333;
+        double k = 1.0 - eta * eta * (1.0 - cosI * cosI);
+        if (k < 0.0) return null;
+        double scale = eta * cosI - Math.sqrt(Math.max(0.0, k));
+        double rx = eta * dx + scale * nx;
+        double ry = eta * dy + scale * ny;
+        double rz = eta * dz + scale * nz;
+        double rl = Math.sqrt(rx * rx + ry * ry + rz * rz);
+        return rl > 1e-12 ? new float[]{(float)(rx / rl), (float)(ry / rl), (float)(rz / rl)} : null;
+    }
+
     static float waterInterfaceReflectance(double cosTheta, boolean enteringWater) {
         double cosI = Math.max(0.0, Math.min(1.0, cosTheta));
         double n1 = enteringWater ? 1.0 : 1.333;
