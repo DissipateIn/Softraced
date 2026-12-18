@@ -5,7 +5,8 @@ import java.nio.ByteBuffer;
 /** Java transcription of sr_trace.glsl running on the PACKED buffers (validates layout + algorithm). Float math like the GPU. */
 public final class PackedTracerMirror {
     final ByteBuffer brick, occ, ids, shapes;
-    public PackedTracerMirror(VoxelGrid g) { brick = GpuPacker.brickIndex(g); occ = GpuPacker.occupancy(g); ids = GpuPacker.blockIds(g); shapes = GpuPacker.shapes(g.shapes); }
+    private final VoxelGrid grid;
+    public PackedTracerMirror(VoxelGrid g) { grid = g; brick = GpuPacker.brickIndex(g); occ = GpuPacker.occupancy(g); ids = GpuPacker.blockIds(g); shapes = GpuPacker.shapes(g.shapes); }
 
     final int WX = SrLayout.WINDOW_X, WY = SrLayout.WINDOW_Y, WZ = SrLayout.WINDOW_Z;
     boolean inWindow(int x, int y, int z) { return x >= 0 && y >= 0 && z >= 0 && x < WX && y < WY && z < WZ; }
