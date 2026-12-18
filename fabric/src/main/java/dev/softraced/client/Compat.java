@@ -85,6 +85,13 @@ final class Compat {
     static Object offHand(Object player) { return call(player, find(player.getClass(), 0, "getOffhandItem")); }
     static boolean isEmptyStack(Object stack) { return stack == null || Boolean.TRUE.equals(call(stack, find(stack.getClass(), 0, "isEmpty"))); }
 
+    /** Enchantment glint flag across Minecraft mapping/version naming differences. */
+    static boolean hasEnchantmentGlint(Object stack) {
+        if (isEmptyStack(stack)) return false;
+        Object result = call(stack, find(stack.getClass(), 0, "hasFoil", "hasGlint", "hasEnchantmentGlint"));
+        return Boolean.TRUE.equals(result);
+    }
+
     /** Collision outline of a non-cube block as block-local boxes (x0,y0,z0,x1,y1,z1), or null if it has none. */
     static List<double[]> collisionBoxes(Object state, boolean outlineFallback) {
         try {

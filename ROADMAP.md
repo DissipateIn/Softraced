@@ -143,6 +143,7 @@ Implementation requirements:
   Never use the proxy score itself as the PDF or as an uncorrected multiplier.
 - Preserve stable light-slot identity, temporal reservoir reuse, handheld
   scaling, and existing visibility/transmittance handling.
+- [x] Add separate main/offhand enchantment-glint light contributions for held light-emitting block items; preserve native light color, use independent stable slots, and snapshot glint flags on the client thread.
 - Bound work for the 512-slot maximum. Evaluate a tile/cluster proposal or
   another shared-work design before adopting a full per-pixel scan; avoid
   multiplying a 512-light scan by every candidate at every full-resolution pixel.
