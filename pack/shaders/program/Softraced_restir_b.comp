@@ -15,7 +15,9 @@ ivec2 srPB(ivec2 p) { return p + ivec2(int(screenSize.x), 0); }
 
 #if defined SR_IN_USE && defined SR_RESTIR
 layout (rgba32f) uniform image2D sr_res_image;
+#if SR_RESTIR_SPATIAL_ROUNDS > 1
 layout (rgba32f) uniform image2D sr_spatial_res_image;
+#endif
 layout (rgba16f) uniform image2D sr_raw_dir_image;
 uniform sampler2D depthtex1;
 uniform sampler2D colortex3;
@@ -35,11 +37,13 @@ SrReservoir srLoadSpatial(ivec2 p, bool even) {
 #endif
 }
 void srStoreSpatial(ivec2 p, bool even, SrReservoir r, vec3 N) {
-#if SR_RESTIR_SPATIAL_ROUND == 1 || SR_RESTIR_SPATIAL_ROUND == 3
-    imageStore(sr_spatial_res_image, p, srResStore(r, N));
-#else
-    if (even) imageStore(sr_res_image, srPA(p), srResStore(r, N));
-    else imageStore(sr_res_image, srPB(p), srResStore(r, N));
+#if SR_RESTIR_SPATIAL_ROUND != SR_RESTIR_SPATIAL_ROUNDS
+    #if SR_RESTIR_SPATIAL_ROUND == 1
+        imageStore(sr_spatial_res_image, p, srResStore(r, N));
+    #else
+        if (even) imageStore(sr_res_image, srPA(p), srResStore(r, N));
+        else imageStore(sr_res_image, srPB(p), srResStore(r, N));
+    #endif
 #endif
 }
 void srWriteInactive(ivec2 p, bool even, vec3 N, float marker) {
