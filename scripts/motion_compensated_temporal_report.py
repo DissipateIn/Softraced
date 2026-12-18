@@ -159,7 +159,7 @@ def sequence_paths(directory: Path):
 
 
 def analyze_sequence(directory, background, block, radius, consistency, max_error,
-                     min_uniqueness):
+                     min_uniqueness, min_coverage=0.25):
     paths = sequence_paths(directory)
     previous_name = None
     previous_pixels = None
@@ -180,13 +180,21 @@ def analyze_sequence(directory, background, block, radius, consistency, max_erro
             )
             transitions.append({"from": previous_name, "to": path.name, **score})
         previous_name, previous_pixels, previous_size = path.name, pixels, (width, height)
-    scored = [t["linear_rgb_rmse"] for t in transitions if t["linear_rgb_rmse"] is not None]
+    measured = [t["linear_rgb_rmse"] for t in transitions if t["linear_rgb_rmse"] is not None]
+    scored = [
+        t["linear_rgb_rmse"] for t in transitions
+        if t["linear_rgb_rmse"] is not None and t["coverage"] >= min_coverage
+    ]
     coverage = [t["coverage"] for t in transitions]
+    low_coverage = sum(t["coverage"] < min_coverage for t in transitions)
     return {
         "frames": len(paths),
         "transitions": len(transitions),
         "resolution": {"width": previous_size[0], "height": previous_size[1]},
+        "measured_transitions": len(measured),
         "scored_transitions": len(scored),
+        "low_coverage_transitions": low_coverage,
+        "inconclusive_transitions": len(transitions) - len(scored),
         "motion_compensated_linear_rgb_rmse": summarize_frame_metric(scored) if scored else None,
         "valid_pixel_coverage": summarize_frame_metric(coverage) if coverage else None,
         "transitions_detail": transitions,
@@ -223,12 +231,12 @@ def main(argv=None):
         baseline = analyze_sequence(
             args.baseline, tuple(args.background), args.block_size,
             args.search_radius, args.consistency_tolerance, args.max_match_error,
-            args.min_match_uniqueness
+            args.min_match_uniqueness, args.min_coverage
         )
         candidate = analyze_sequence(
             args.candidate, tuple(args.background), args.block_size,
             args.search_radius, args.consistency_tolerance, args.max_match_error,
-            args.min_match_uniqueness
+            args.min_match_uniqueness, args.min_coverage
         )
         left_names = [t["to"] for t in baseline["transitions_detail"]]
         right_names = [t["to"] for t in candidate["transitions_detail"]]
@@ -252,7 +260,7 @@ def main(argv=None):
                 "forward_backward_consistency_pixels": args.consistency_tolerance,
                 "max_mean_linear_luminance_sad": args.max_match_error,
                 "minimum_best_vs_second_best_sad_gap": args.min_match_uniqueness,
-                "minimum_coverage_for_variant_delta": args.min_coverage,
+                "minimum_coverage_for_aggregate_and_variant_delta": args.min_coverage,
             },
             "interpretation": (
                 "Lower residual indicates greater frame-to-frame agreement after coarse block translation. "
