@@ -1,0 +1,86 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+
+from gpu_capture_report import CaptureError, analyze, load_capture, summarize
+
+
+FIELDS = [
+    "variant", "frame_index", "gpu_frame_us", "cpu_frame_us",
+    "scene_id", "camera_mode", "minecraft", "loader", "softraced_build",
+    "shader_pack_build", "backend", "gpu", "driver", "resolution",
+    "gi_render_scale", "active_light_count", "direct_candidate_count",
+    "capture_tool", "restir_gi_us",
+]
+
+
+def row(variant, frame, gpu, scale="100"):
+    return {
+        "variant": variant, "frame_index": str(frame),
+        "gpu_frame_us": str(gpu), "cpu_frame_us": "5000",
+        "scene_id": "test-scene", "camera_mode": "static",
+        "minecraft": "1.21.11", "loader": "Fabric",
+        "softraced_build": "test-commit", "shader_pack_build": "test-pack",
+        "backend": "OpenGL", "gpu": "test-gpu", "driver": "test-driver",
+        "resolution": "1920x1080", "gi_render_scale": scale,
+        "active_light_count": "64", "direct_candidate_count": "4",
+        "capture_tool": "synthetic-test", "restir_gi_us": "1200",
+    }
+
+
+class CaptureReportTests(unittest.TestCase):
+    def write_csv(self, rows):
+        temp = tempfile.NamedTemporaryFile("w", newline="", encoding="utf-8", delete=False)
+        with temp:
+            writer = csv.DictWriter(temp, fieldnames=FIELDS)
+            writer.writeheader()
+            writer.writerows(rows)
+        self.addCleanup(Path(temp.name).unlink, missing_ok=True)
+        return Path(temp.name)
+
+    def test_summarize_uses_nearest_rank(self):
+        result = summarize([1.0, 2.0, 3.0, 4.0])
+        self.assertEqual(result["p50"], 2.0)
+        self.assertEqual(result["p95"], 4.0)
+        self.assertEqual(result["p99"], 4.0)
+
+    def test_matched_variants_compare_and_summarize(self):
+        path = self.write_csv([
+            row("A", 1, 10), row("A", 2, 20),
+            row("B", 1, 8), row("B", 2, 16),
+        ])
+        groups, metadata = load_capture(path)
+        result = analyze(groups, metadata)
+        self.assertEqual(result["A"]["metrics"]["gpu_frame_us"]["p95"], 20.0)
+        self.assertEqual(result["B"]["metrics"]["restir_gi_us"]["samples"], 2)
+
+    def test_metadata_mismatch_is_rejected_by_default(self):
+        path = self.write_csv([
+            row("A", 1, 10, "100"), row("B", 1, 9, "75"),
+        ])
+        groups, metadata = load_capture(path)
+        with self.assertRaises(CaptureError):
+            analyze(groups, metadata)
+
+    def test_intentional_scale_mismatch_can_be_allowed(self):
+        path = self.write_csv([
+            row("A", 1, 10, "100"), row("B", 1, 9, "75"),
+        ])
+        groups, metadata = load_capture(path)
+        result = analyze(groups, metadata, ["gi_render_scale"])
+        self.assertEqual(set(result), {"A", "B"})
+
+    def test_duplicate_frame_rejected(self):
+        path = self.write_csv([row("A", 1, 10), row("A", 1, 11), row("B", 1, 9)])
+        with self.assertRaisesRegex(CaptureError, "duplicate frame_index"):
+            load_capture(path)
+
+    def test_non_finite_duration_rejected(self):
+        path = self.write_csv([row("A", 1, "nan"), row("B", 1, 9)])
+        with self.assertRaisesRegex(CaptureError, "finite and non-negative"):
+            load_capture(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

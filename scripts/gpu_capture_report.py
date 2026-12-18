@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Summarize and compare matched Softraced GPU-capture CSV runs.
+
+Input is one row per captured frame. See docs/GPU_PROFILING.md for the
+required metadata and metric columns. This tool analyzes supplied measurements;
+it does not generate GPU timings or infer missing pass durations.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import statistics
+import sys
+from collections import defaultdict
+from pathlib import Path
+from typing import Iterable
+
+REQUIRED_COLUMNS = (
+    "variant", "frame_index", "gpu_frame_us", "cpu_frame_us",
+    "scene_id", "camera_mode", "minecraft", "loader", "softraced_build",
+    "shader_pack_build", "backend", "gpu", "driver", "resolution",
+    "gi_render_scale", "active_light_count", "direct_candidate_count",
+    "capture_tool",
+)
+METRIC_COLUMNS = (
+    "gpu_frame_us", "cpu_frame_us", "voxel_trace_us", "restir_direct_us",
+    "restir_spatial_us", "restir_gi_us", "svgf_atrous_us",
+)
+METADATA_COLUMNS = tuple(c for c in REQUIRED_COLUMNS if c not in {
+    "variant", "frame_index", "gpu_frame_us", "cpu_frame_us"
+})
+
+
+class CaptureError(ValueError):
+    pass
+
+
+def _number(value: str, column: str, row_number: int, *, optional: bool = False):
+    if value is None or value.strip() == "":
+        if optional:
+            return None
+        raise CaptureError(f"row {row_number}: {column} is required")
+    try:
+        result = float(value)
+    except ValueError as exc:
+        raise CaptureError(f"row {row_number}: {column} must be numeric, got {value!r}") from exc
+    if not math.isfinite(result) or result < 0:
+        raise CaptureError(f"row {row_number}: {column} must be finite and non-negative")
+    return result
+
+
+def load_capture(path: Path):
+    groups = defaultdict(list)
+    metadata_by_variant = {}
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if reader.fieldnames is None:
+            raise CaptureError(f"{path}: missing CSV header")
+        missing = [name for name in REQUIRED_COLUMNS if name not in reader.fieldnames]
+        if missing:
+            raise CaptureError(f"{path}: missing required columns: {', '.join(missing)}")
+        seen_frames = defaultdict(set)
+        for row_number, row in enumerate(reader, start=2):
+            variant = (row.get("variant") or "").strip()
+            if not variant:
+                raise CaptureError(f"row {row_number}: variant is required")
+            metadata = {key: (row.get(key) or "").strip() for key in METADATA_COLUMNS}
+            empty = [key for key, value in metadata.items() if not value]
+            if empty:
+                raise CaptureError(f"row {row_number}: metadata fields required: {', '.join(empty)}")
+            prior = metadata_by_variant.setdefault(variant, metadata)
+            if prior != metadata:
+                changed = [key for key in METADATA_COLUMNS if prior[key] != metadata[key]]
+                raise CaptureError(
+                    f"row {row_number}: metadata changed within variant {variant!r}: {', '.join(changed)}"
+                )
+            raw_frame = (row.get("frame_index") or "").strip()
+            try:
+                frame_index = int(raw_frame)
+            except ValueError as exc:
+                raise CaptureError(f"row {row_number}: frame_index must be an integer") from exc
+            if frame_index in seen_frames[variant]:
+                raise CaptureError(f"row {row_number}: duplicate frame_index {frame_index} in {variant!r}")
+            seen_frames[variant].add(frame_index)
+            metrics = {
+                name: _number(row.get(name, ""), name, row_number, optional=name not in {
+                    "gpu_frame_us", "cpu_frame_us"
+                })
+                for name in METRIC_COLUMNS
+            }
+            groups[variant].append({"frame_index": frame_index, **metrics})
+    if len(groups) < 2:
+        raise CaptureError("at least two variants are required for a comparison")
+    return groups, metadata_by_variant
+
+
+def percentile(values: list[float], p: float) -> float:
+    ordered = sorted(values)
+    index = max(0, math.ceil(p * len(ordered)) - 1)
+    return ordered[min(index, len(ordered) - 1)]
+
+
+def summarize(values: Iterable[float]):
+    samples = list(values)
+    if not samples:
+        return None
+    return {
+        "samples": len(samples),
+        "p50": percentile(samples, 0.50),
+        "p95": percentile(samples, 0.95),
+        "p99": percentile(samples, 0.99),
+        "mean": statistics.fmean(samples),
+        "min": min(samples),
+        "max": max(samples),
+    }
+
+
+def analyze(groups, metadata, allow_mismatch=()):
+    variants = sorted(groups)
+    baseline = variants[0]
+    ignored = set(allow_mismatch)
+    mismatches = {}
+    for variant in variants[1:]:
+        differences = {
+            key: {baseline: metadata[baseline][key], variant: metadata[variant][key]}
+            for key in METADATA_COLUMNS
+            if key not in ignored and metadata[baseline][key] != metadata[variant][key]
+        }
+        if differences:
+            mismatches[variant] = differences
+    if mismatches:
+        details = "; ".join(
+            f"{variant}: " + ", ".join(
+                f"{key} ({pair[baseline]!r} != {pair[variant]!r})"
+                for key, pair in differences.items()
+            )
+            for variant, differences in mismatches.items()
+        )
+        raise CaptureError(
+            "A/B captures do not share identical test conditions. "
+            "Use --allow-mismatch only for intentionally varied dimensions. " + details
+        )
+
+    results = {}
+    for variant in variants:
+        rows = groups[variant]
+        metrics = {}
+        for metric in METRIC_COLUMNS:
+            stats = summarize(row[metric] for row in rows if row[metric] is not None)
+            if stats is not None:
+                metrics[metric] = stats
+        results[variant] = {
+            "frames": len(rows),
+            "frame_index_min": min(row["frame_index"] for row in rows),
+            "frame_index_max": max(row["frame_index"] for row in rows),
+            "metrics": metrics,
+            "metadata": metadata[variant],
+        }
+    return results
+
+
+def render_text(results, min_frames):
+    lines = [
+        "Softraced GPU capture comparison",
+        "All durations are microseconds; percentiles use nearest-rank selection.",
+        "",
+        f"{'Variant':<18} {'Frames':>8} {'GPU p50':>12} {'GPU p95':>12} {'GPU p99':>12} {'CPU p95':>12}",
+        "-" * 78,
+    ]
+    for variant, result in results.items():
+        gpu = result["metrics"]["gpu_frame_us"]
+        cpu = result["metrics"]["cpu_frame_us"]
+        lines.append(
+            f"{variant:<18} {result['frames']:>8} {gpu['p50']:>12.2f} "
+            f"{gpu['p95']:>12.2f} {gpu['p99']:>12.2f} {cpu['p95']:>12.2f}"
+        )
+        if result["frames"] < min_frames:
+            lines.append(
+                f"  WARNING: {variant} has {result['frames']} frames; "
+                f"protocol target is at least {min_frames}."
+            )
+        for metric, stats in result["metrics"].items():
+            if metric in ("gpu_frame_us", "cpu_frame_us"):
+                continue
+            lines.append(
+                f"  {metric}: n={stats['samples']} p50={stats['p50']:.2f} "
+                f"p95={stats['p95']:.2f} p99={stats['p99']:.2f}"
+            )
+    lines.extend(("", "Metadata (first variant):"))
+    for key, value in next(iter(results.values()))["metadata"].items():
+        lines.append(f"  {key}: {value}")
+    lines.append("")
+    lines.append("No result is a performance win unless image/energy correctness is also checked.")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv", type=Path, help="combined one-row-per-frame capture CSV")
+    parser.add_argument("--min-frames", type=int, default=1200,
+                        help="minimum frames expected per variant (default: 1200)")
+    parser.add_argument("--allow-mismatch", nargs="*", default=[],
+                        choices=METADATA_COLUMNS,
+                        help="metadata fields intentionally different between variants")
+    parser.add_argument("--json-out", type=Path,
+                        help="optional path for machine-readable JSON results")
+    args = parser.parse_args(argv)
+    if args.min_frames < 1:
+        parser.error("--min-frames must be positive")
+    try:
+        groups, metadata = load_capture(args.csv)
+        results = analyze(groups, metadata, args.allow_mismatch)
+    except (OSError, CaptureError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(render_text(results, args.min_frames))
+    if args.json_out:
+        args.json_out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
