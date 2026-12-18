@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest.mock import patch
 
 from motion_compensated_temporal_report import score_transition
 
@@ -60,6 +61,22 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         self.assertEqual(result["valid_blocks"], 0)
         self.assertIsNone(result["linear_rgb_rmse"])
         self.assertGreater(sum(result["rejected_blocks"].values()), 0)
+
+    def test_reverse_match_error_rejects_geometrically_consistent_false_match(self):
+        pixels = [(0.2, 0.3, 0.4)] * 4
+        # Forward displacement and reverse displacement cancel exactly, but
+        # the reverse SAD is too high to trust this as a valid correspondence.
+        with patch(
+            "motion_compensated_temporal_report._best_match",
+            side_effect=[(0.0, 0, 0), (0.5, 0, 0)],
+        ):
+            result = score_transition(
+                pixels, pixels, 2, 2, block=2, radius=0,
+                consistency_tolerance=0.0, max_match_error=0.1,
+            )
+        self.assertEqual(result["valid_blocks"], 0)
+        self.assertEqual(result["rejected_blocks"]["reverse_match_error"], 1)
+        self.assertIsNone(result["linear_rgb_rmse"])
 
 
 if __name__ == "__main__":
