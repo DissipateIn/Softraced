@@ -95,13 +95,16 @@ public final class PackedTracerMirror {
     }
 
     /** Float transcription of srTransmittance over the packed SSBO buffers. */
-    private static float waterInterfaceTransmission(float cosTheta) {
+    static float waterInterfaceReflectance(float cosTheta) {
         float c = Math.max(0f, Math.min(1f, cosTheta));
         float f0 = (1.333f - 1f) / (1.333f + 1f);
         f0 *= f0;
         float m = 1f - c;
-        float reflectance = f0 + (1f - f0) * m * m * m * m * m;
-        return 1f - reflectance;
+        return f0 + (1f - f0) * m * m * m * m * m;
+    }
+
+    private static float waterInterfaceTransmission(float cosTheta) {
+        return 1f - waterInterfaceReflectance(cosTheta);
     }
 
     public void transmittance(ByteBuffer palette, float ax, float ay, float az, float bx, float by, float bz, float[] out) {
