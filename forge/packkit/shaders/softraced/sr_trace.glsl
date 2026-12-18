@@ -316,12 +316,15 @@ vec3 srTransmittance(vec3 a, vec3 b) {
         float surfaceT = abs(d.y) > 1e-8 ? (float(v.y) + fluidHeight - a.y) / d.y : 1e30;
         bool waterStart = waterVoxel && a.y + d.y * (t + 1e-5) < float(v.y) + fluidHeight;
         bool waterEnd = waterVoxel && a.y + d.y * (segmentEnd - 1e-5) < float(v.y) + fluidHeight;
-        if (!waterStateKnown) {
+        bool firstWaterState = !waterStateKnown;
+        if (firstWaterState) {
             insideWater = waterVoxel && a.y < float(v.y) + fluidHeight;
             waterStateKnown = true;
         }
         if (waterStart != insideWater) {
-            tint *= srWaterInterfaceTransmission(entryCosTheta, !insideWater);
+            float interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
+                    ? abs(d.y) : entryCosTheta;
+            tint *= srWaterInterfaceTransmission(interfaceCosTheta, !insideWater);
             insideWater = waterStart;
         }
         if (waterStart || waterEnd) {
