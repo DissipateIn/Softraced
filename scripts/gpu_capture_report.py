@@ -28,9 +28,10 @@ METRIC_COLUMNS = (
     "gpu_frame_us", "cpu_frame_us", "voxel_trace_us", "restir_direct_us",
     "restir_spatial_us", "restir_gi_us", "svgf_atrous_us",
 )
+OPTIONAL_SETTING_COLUMNS = ("svgf_passes", "restir_spatial_neighbors")
 METADATA_COLUMNS = tuple(c for c in REQUIRED_COLUMNS if c not in {
     "variant", "frame_index", "gpu_frame_us", "cpu_frame_us"
-})
+}) + OPTIONAL_SETTING_COLUMNS
 
 
 class CaptureError(ValueError):
@@ -61,12 +62,13 @@ def load_capture(path: Path):
         missing = [name for name in REQUIRED_COLUMNS if name not in reader.fieldnames]
         if missing:
             raise CaptureError(f"{path}: missing required columns: {', '.join(missing)}")
+        metadata_columns = tuple(key for key in METADATA_COLUMNS if key in reader.fieldnames)
         seen_frames = defaultdict(set)
         for row_number, row in enumerate(reader, start=2):
             variant = (row.get("variant") or "").strip()
             if not variant:
                 raise CaptureError(f"row {row_number}: variant is required")
-            metadata = {key: (row.get(key) or "").strip() for key in METADATA_COLUMNS}
+            metadata = {key: (row.get(key) or "").strip() for key in metadata_columns}
             empty = [key for key, value in metadata.items() if not value]
             if empty:
                 raise CaptureError(f"row {row_number}: metadata fields required: {', '.join(empty)}")
@@ -129,7 +131,7 @@ def analyze(groups, metadata, allow_mismatch=(), baseline_variant=None):
     for variant in variants[1:]:
         differences = {
             key: {baseline: metadata[baseline][key], variant: metadata[variant][key]}
-            for key in METADATA_COLUMNS
+            for key in metadata[baseline]
             if key not in ignored and metadata[baseline][key] != metadata[variant][key]
         }
         if differences:
@@ -229,6 +231,44 @@ def analyze_gi_scales(groups, metadata):
     )
 
 
+def analyze_svgf_passes(groups, metadata):
+    """Compare exactly one capture at each SVGF iteration count 1–5, using 3 as baseline."""
+    return analyze_setting_variants(
+        groups, metadata, "svgf_passes", {"1", "2", "3", "4", "5"}, "3"
+    )
+
+
+def analyze_spatial_neighbors(groups, metadata):
+    """Compare two and five direct ReSTIR spatial neighbors, using two as baseline."""
+    return analyze_setting_variants(
+        groups, metadata, "restir_spatial_neighbors", {"2", "5"}, "2"
+    )
+
+
+def analyze_setting_variants(groups, metadata, setting, expected_values, baseline_value):
+    variants_by_value = {}
+    for variant, fields in metadata.items():
+        value = fields.get(setting)
+        if value is None:
+            raise CaptureError(f"variant {variant!r}: CSV must include {setting} for this comparison")
+        if value not in expected_values:
+            raise CaptureError(f"variant {variant!r}: {setting} must be one of {sorted(expected_values)}")
+        if value in variants_by_value:
+            raise CaptureError(f"multiple variants use {setting}={value}")
+        variants_by_value[value] = variant
+    if set(variants_by_value) != expected_values:
+        missing = sorted(expected_values - set(variants_by_value))
+        extra = sorted(set(variants_by_value) - expected_values)
+        raise CaptureError(
+            f"{setting} comparison requires exactly one variant per setting value; "
+            f"missing={missing}, extra={extra}"
+        )
+    return analyze(
+        groups, metadata, allow_mismatch=(setting,),
+        baseline_variant=variants_by_value[baseline_value],
+    )
+
+
 def variants_baseline(results):
     return next(iter(results))
 
@@ -279,6 +319,10 @@ def main(argv=None):
     parser.add_argument("csv", type=Path, help="combined one-row-per-frame capture CSV")
     parser.add_argument("--compare-gi-scales", action="store_true",
                         help="require matched 100/75/50 GI-scale variants and use 100 as the baseline")
+    parser.add_argument("--compare-svgf-passes", action="store_true",
+                        help="require exactly one variant for each SVGF iteration count 1–5; use 3 as baseline")
+    parser.add_argument("--compare-spatial-neighbors", action="store_true",
+                        help="compare exactly 2 and 5 direct ReSTIR spatial neighbors; use 2 as baseline")
     parser.add_argument("--min-frames", type=int, default=1200,
                         help="minimum frames expected per variant (default: 1200)")
     parser.add_argument("--allow-mismatch", nargs="*", default=[],
@@ -291,9 +335,19 @@ def main(argv=None):
         parser.error("--min-frames must be positive")
     try:
         groups, metadata = load_capture(args.csv)
-        if args.compare_gi_scales and args.allow_mismatch:
-            raise CaptureError("--compare-gi-scales automatically allows only gi_render_scale to differ")
-        results = analyze_gi_scales(groups, metadata) if args.compare_gi_scales else analyze(groups, metadata, args.allow_mismatch)
+        specialized = [args.compare_gi_scales, args.compare_svgf_passes, args.compare_spatial_neighbors]
+        if sum(specialized) > 1:
+            raise CaptureError("choose only one specialized comparison mode")
+        if any(specialized) and args.allow_mismatch:
+            raise CaptureError("specialized comparison modes automatically allow only their selected setting to differ")
+        if args.compare_gi_scales:
+            results = analyze_gi_scales(groups, metadata)
+        elif args.compare_svgf_passes:
+            results = analyze_svgf_passes(groups, metadata)
+        elif args.compare_spatial_neighbors:
+            results = analyze_spatial_neighbors(groups, metadata)
+        else:
+            results = analyze(groups, metadata, args.allow_mismatch)
     except (OSError, CaptureError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

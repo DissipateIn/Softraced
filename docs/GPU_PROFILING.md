@@ -19,8 +19,9 @@ measurements. Never report CPU submission duration as GPU execution time.
 
 Both variants use the same scene-wide PDF-corrected proposal for all remaining
 initial candidates. Variant B changes only the first candidate per receiver.
-Do not change candidate counts, resolution, temporal settings, denoiser
-settings, or light-selection limits between captures.
+Do not change candidate counts, spatial-neighbor counts, resolution, temporal
+settings, denoiser settings, or light-selection limits between captures. The CSV
+may also include `svgf_passes` and `restir_spatial_neighbors`; these are comparison metadata.
 
 ## Capture procedure
 
@@ -47,6 +48,30 @@ settings, or light-selection limits between captures.
 7. Repeat the test at low, medium, and high active-light counts and at the
    target resolutions. Do not extrapolate a 64-light result to the 512-slot
    limit.
+
+## SVGF and spatial-neighbor quality comparisons
+
+For a denoiser sweep, capture one variant for each SR_SVGF_PASSES value
+1, 2, 3, 4, and 5, with all other settings and the camera path held fixed.
+Include the svgf_passes CSV column and run:
+
+```text
+python3 scripts/gpu_capture_report.py captures.csv --compare-svgf-passes
+```
+
+The report uses three iterations (the unchanged default) as its baseline.
+For direct ReSTIR spatial quality, capture exactly two and five neighbors,
+include restir_spatial_neighbors, and run:
+
+```text
+python3 scripts/gpu_capture_report.py captures.csv --compare-spatial-neighbors
+```
+
+Both modes require matched frame-index sets, GPU identity, scene, resolution,
+candidate count, and all other metadata. Only the selected setting may differ.
+These reports compare supplied measurements; they do not synthesize GPU
+timings. Pair timing captures with image/energy comparisons before selecting
+a new default.
 
 ## Correctness and acceptance
 
