@@ -87,6 +87,38 @@ public final class CoreSelfTest {
         check(packedIdRange.remaining() == 2 * VoxelGrid.BRICK_VOXELS * Short.BYTES
                 && packedIdRange.asShortBuffer().get(0) == rangeGrid.blockIdData()[0],
                 "block-ID range packer preserves complete u16 slot records");
+
+        VoxelGrid fragmentedGrid = new VoxelGrid(32, 8, 8, 4);
+        fragmentedGrid.setKind(1, 1, 1, 51, VoxelGrid.OPAQUE);
+        fragmentedGrid.setKind(9, 1, 1, 52, VoxelGrid.OPAQUE);
+        fragmentedGrid.setKind(17, 1, 1, 53, VoxelGrid.OPAQUE);
+        fragmentedGrid.setKind(25, 1, 1, 54, VoxelGrid.OPAQUE);
+        fragmentedGrid.consumeBrickIndexDirtyRanges();
+        fragmentedGrid.consumeOccupancyDirtyRanges();
+        fragmentedGrid.consumeBlockIdDirtyRanges();
+        fragmentedGrid.setKind(1, 1, 1, 0, VoxelGrid.AIR);
+        fragmentedGrid.setKind(25, 1, 1, 0, VoxelGrid.AIR);
+        int[][] fragmentedBricks = fragmentedGrid.consumeBrickIndexDirtyRanges();
+        int[][] fragmentedOccupancy = fragmentedGrid.consumeOccupancyDirtyRanges();
+        int[][] fragmentedIds = fragmentedGrid.consumeBlockIdDirtyRanges();
+        check(fragmentedBricks.length == 2
+                        && fragmentedBricks[0][0] == 0 && fragmentedBricks[0][1] == 1
+                        && fragmentedBricks[1][0] == 3 && fragmentedBricks[1][1] == 4,
+                "fragmented brick-index changes remain two disjoint intervals");
+        check(fragmentedOccupancy.length == 2 && fragmentedIds.length == 2
+                        && fragmentedOccupancy[0][0] == 0 && fragmentedOccupancy[1][0] == 3
+                        && fragmentedIds[0][0] == 0 && fragmentedIds[1][0] == 3,
+                "fragmented pooled-slot changes retain exact independent intervals");
+        check(!GpuPacker.shouldUseFullUpload(fragmentedBricks, Integer.BYTES, SrLayout.SIZE_BRICK_INDEX)
+                        && GpuPacker.shouldUseFullUpload(new int[][]{{0, 10}}, 4, 40),
+                "dirty upload selection keeps sparse intervals and falls back for dense byte spans");
+        int[][] tooManyRanges = new int[33][2];
+        for (int i = 0; i < tooManyRanges.length; i++) {
+            tooManyRanges[i][0] = i * 2;
+            tooManyRanges[i][1] = i * 2 + 1;
+        }
+        check(GpuPacker.shouldUseFullUpload(tooManyRanges, 1, 4096),
+                "dirty upload selection bounds render-thread operations for highly fragmented changes");
         rangeGrid.clear();
         int[] clearBrickRange = rangeGrid.consumeBrickIndexDirtyRange();
         int[] clearOccupancyRange = rangeGrid.consumeOccupancyDirtyRange();
@@ -123,6 +155,30 @@ public final class CoreSelfTest {
         dirtyPalette.setMaterial(3, 0.4f, 0.2f);
         check(dirtyPalette.faceVersion() == faceVersion && dirtyPalette.paletteVersion() > paletteVersion,
                 "material changes only dirty the material-palette SSBO");
+
+        java.nio.ByteBuffer[] olderFull = new java.nio.ByteBuffer[9];
+        java.nio.ByteBuffer[] newerFull = new java.nio.ByteBuffer[9];
+        olderFull[SrLayout.BUF_FACES] = java.nio.ByteBuffer.allocateDirect(8);
+        newerFull[SrLayout.BUF_BLOCK_IDS] = java.nio.ByteBuffer.allocateDirect(16);
+        java.util.List<GpuPacker.BufferUpdate> olderRanges = new java.util.ArrayList<>();
+        olderRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_OCCUPANCY, 0L, java.nio.ByteBuffer.allocateDirect(4)));
+        olderRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BLOCK_IDS, 4L, java.nio.ByteBuffer.allocateDirect(4)));
+        olderRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_SHAPES, 8L, java.nio.ByteBuffer.allocateDirect(4)));
+        java.util.List<GpuPacker.BufferUpdate> newerRanges = new java.util.ArrayList<>();
+        newerRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_OCCUPANCY, 4L, java.nio.ByteBuffer.allocateDirect(4)));
+        newerRanges.add(new GpuPacker.BufferUpdate(SrLayout.BUF_FACES, 8L, java.nio.ByteBuffer.allocateDirect(4)));
+        GpuPacker.mergePendingUploads(newerFull, newerRanges, olderFull, olderRanges);
+        check(newerFull[SrLayout.BUF_FACES] == olderFull[SrLayout.BUF_FACES]
+                        && newerFull[SrLayout.BUF_BLOCK_IDS] != null,
+                "pending asynchronous upload keeps an older full snapshot and accepts a newer full snapshot");
+        check(newerRanges.size() == 4
+                        && newerRanges.get(0).bufferIndex() == SrLayout.BUF_OCCUPANCY
+                        && newerRanges.get(1).bufferIndex() == SrLayout.BUF_SHAPES
+                        && newerRanges.get(2).bufferIndex() == SrLayout.BUF_OCCUPANCY
+                        && newerRanges.get(3).bufferIndex() == SrLayout.BUF_FACES,
+                "pending asynchronous upload preserves old dirty ranges before newer overlapping ranges");
+        check(newerRanges.stream().noneMatch(update -> update.bufferIndex() == SrLayout.BUF_BLOCK_IDS),
+                "newer full-buffer upload supersedes obsolete pending dirty ranges for that SSBO");
 
         ShapeTable dirtyShapes = new ShapeTable();
         long shapeVersion = dirtyShapes.version();

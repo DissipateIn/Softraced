@@ -1,6 +1,7 @@
 package dev.softraced.core;
 
 import java.util.Arrays;
+import java.util.BitSet;
 
 /**
  * Two-level sparse voxel grid over a window that follows the player.
@@ -25,9 +26,9 @@ public final class VoxelGrid {
     private int freeCount;
     private long version;                           // aggregate compatibility version
     private long brickIndexVersion, occupancyVersion, blockIdVersion;
-    private int brickDirtyMin = Integer.MAX_VALUE, brickDirtyMax = -1;
-    private int occupancyDirtyMin = Integer.MAX_VALUE, occupancyDirtyMax = -1;
-    private int blockIdDirtyMin = Integer.MAX_VALUE, blockIdDirtyMax = -1;
+    private final BitSet brickDirty = new BitSet();
+    private final BitSet occupancyDirty = new BitSet();
+    private final BitSet blockIdDirty = new BitSet();
     private long dropped;                           // bricks refused because the pool was full
 
     public VoxelGrid(int sizeX, int sizeY, int sizeZ) { this(sizeX, sizeY, sizeZ, SrLayout.MAX_SLOTS); }
@@ -77,38 +78,40 @@ public final class VoxelGrid {
     public long occupancyVersion() { return occupancyVersion; }
     public long blockIdVersion() { return blockIdVersion; }
 
-    /** Returns [first, last-exclusive] for pending dirty cells/slots and clears that range. */
-    public int[] consumeBrickIndexDirtyRange() {
-        int[] range = {brickDirtyMin, brickDirtyMax + 1};
-        brickDirtyMin = Integer.MAX_VALUE; brickDirtyMax = -1;
-        return range;
+    /** Returns sorted [start,end-exclusive] intervals and clears the corresponding dirty bits. */
+    public int[][] consumeBrickIndexDirtyRanges() { return consumeDirtyRanges(brickDirty); }
+    public int[][] consumeOccupancyDirtyRanges() { return consumeDirtyRanges(occupancyDirty); }
+    public int[][] consumeBlockIdDirtyRanges() { return consumeDirtyRanges(blockIdDirty); }
+
+    /** Compatibility helper for callers that still need one bounding interval. */
+    public int[] consumeBrickIndexDirtyRange() { return boundingRange(consumeBrickIndexDirtyRanges()); }
+    public int[] consumeOccupancyDirtyRange() { return boundingRange(consumeOccupancyDirtyRanges()); }
+    public int[] consumeBlockIdDirtyRange() { return boundingRange(consumeBlockIdDirtyRanges()); }
+
+    private static int[][] consumeDirtyRanges(BitSet dirty) {
+        java.util.ArrayList<int[]> ranges = new java.util.ArrayList<>();
+        for (int start = dirty.nextSetBit(0); start >= 0;) {
+            int end = dirty.nextClearBit(start);
+            ranges.add(new int[]{start, end});
+            start = dirty.nextSetBit(end);
+        }
+        dirty.clear();
+        return ranges.toArray(new int[0][]);
     }
-    public int[] consumeOccupancyDirtyRange() {
-        int[] range = {occupancyDirtyMin, occupancyDirtyMax + 1};
-        occupancyDirtyMin = Integer.MAX_VALUE; occupancyDirtyMax = -1;
-        return range;
+
+    private static int[] boundingRange(int[][] ranges) {
+        if (ranges.length == 0) return new int[]{Integer.MAX_VALUE, 0};
+        return new int[]{ranges[0][0], ranges[ranges.length - 1][1]};
     }
-    public int[] consumeBlockIdDirtyRange() {
-        int[] range = {blockIdDirtyMin, blockIdDirtyMax + 1};
-        blockIdDirtyMin = Integer.MAX_VALUE; blockIdDirtyMax = -1;
-        return range;
-    }
-    private void markBrickIndexDirty(int cell) {
-        brickDirtyMin = Math.min(brickDirtyMin, cell); brickDirtyMax = Math.max(brickDirtyMax, cell);
-    }
-    private void markOccupancyDirty(int slot) {
-        occupancyDirtyMin = Math.min(occupancyDirtyMin, slot); occupancyDirtyMax = Math.max(occupancyDirtyMax, slot);
-    }
-    private void markBlockIdsDirty(int slot) {
-        blockIdDirtyMin = Math.min(blockIdDirtyMin, slot); blockIdDirtyMax = Math.max(blockIdDirtyMax, slot);
-    }
-    private void markAllBrickIndexDirty() {
-        if (brickIndex.length > 0) { brickDirtyMin = 0; brickDirtyMax = brickIndex.length - 1; }
-    }
+
+    private void markBrickIndexDirty(int cell) { brickDirty.set(cell); }
+    private void markOccupancyDirty(int slot) { occupancyDirty.set(slot); }
+    private void markBlockIdsDirty(int slot) { blockIdDirty.set(slot); }
+    private void markAllBrickIndexDirty() { if (brickIndex.length > 0) brickDirty.set(0, brickIndex.length); }
     private void markAllVoxelSlotsDirty(int slots) {
         if (slots <= 0) return;
-        occupancyDirtyMin = 0; occupancyDirtyMax = Math.max(occupancyDirtyMax, slots - 1);
-        blockIdDirtyMin = 0; blockIdDirtyMax = Math.max(blockIdDirtyMax, slots - 1);
+        occupancyDirty.set(0, slots);
+        blockIdDirty.set(0, slots);
     }
     public long droppedBricks() { return dropped; }
 

@@ -27,6 +27,52 @@ public final class GpuPacker {
         return packed.toArray(new ByteBuffer[0]);
     }
 
+
+    /**
+     * Merges a newer worker snapshot into an upload still waiting for render-thread submission.
+     * Full-buffer payloads from the newer snapshot supersede all older payloads for that buffer.
+     * Otherwise older full payloads and dirty ranges must be retained, followed by newer ranges
+     * so overlapping bytes are overwritten by the newest snapshot when submitted.
+     */
+    public static void mergePendingUploads(ByteBuffer[] newerFull, java.util.List<BufferUpdate> newerRanges,
+                                           ByteBuffer[] olderFull, java.util.List<BufferUpdate> olderRanges) {
+        if (newerFull == null || olderFull == null || newerRanges == null || olderRanges == null
+                || newerFull.length != olderFull.length) {
+            throw new IllegalArgumentException("incompatible pending upload snapshots");
+        }
+        for (int i = 0; i < newerFull.length; i++) {
+            if (newerFull[i] == null) newerFull[i] = olderFull[i];
+        }
+        java.util.List<BufferUpdate> merged = new java.util.ArrayList<>(olderRanges.size() + newerRanges.size());
+        for (BufferUpdate update : olderRanges) {
+            if (update.bufferIndex() < 0 || update.bufferIndex() >= newerFull.length)
+                throw new IllegalArgumentException("pending update buffer index out of range");
+            if (newerFull[update.bufferIndex()] == null) merged.add(update);
+        }
+        for (BufferUpdate update : newerRanges) {
+            if (update.bufferIndex() < 0 || update.bufferIndex() >= newerFull.length)
+                throw new IllegalArgumentException("pending update buffer index out of range");
+            merged.add(update);
+        }
+        newerRanges.clear();
+        newerRanges.addAll(merged);
+    }
+
+
+    /** Full uploads win when dirty spans are dense or too fragmented for bounded render-thread calls. */
+    public static boolean shouldUseFullUpload(int[][] ranges, int bytesPerElement, int fullBytes) {
+        if (ranges == null || ranges.length == 0 || ranges.length > 32 || bytesPerElement <= 0 || fullBytes <= 0)
+            return true;
+        long dirtyBytes = 0L;
+        for (int[] range : ranges) {
+            if (range == null || range.length < 2 || range[0] < 0 || range[1] <= range[0])
+                throw new IllegalArgumentException("invalid dirty interval");
+            dirtyBytes += (long) (range[1] - range[0]) * bytesPerElement;
+            if (dirtyBytes * 2L >= fullBytes) return true;
+        }
+        return false;
+    }
+
     public static ByteBuffer alloc(int bytes) { return ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN); }
 
     public static ByteBuffer brickIndex(VoxelGrid g) {

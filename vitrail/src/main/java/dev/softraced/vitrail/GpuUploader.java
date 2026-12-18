@@ -110,43 +110,41 @@ public final class GpuUploader {
                 if (palette.faceVersion() != uploadedVersions[0]) { p.data[SrLayout.BUF_FACES] = GpuPacker.faces(palette); uploadedVersions[0] = palette.faceVersion(); }
                 if (grid.shapes.version() != uploadedVersions[1]) { p.data[SrLayout.BUF_SHAPES] = GpuPacker.shapes(grid.shapes); uploadedVersions[1] = grid.shapes.version(); }
                 if (grid.brickIndexVersion() != uploadedVersions[2]) {
-        int[] range = grid.consumeBrickIndexDirtyRange();
-        int count = range[1] - range[0];
-        if (uploadedVersions[2] < 0L || count <= 0 || (long) count * Integer.BYTES >= SrLayout.SIZE_BRICK_INDEX / 2L) {
+        int[][] ranges = grid.consumeBrickIndexDirtyRanges();
+        if (uploadedVersions[2] < 0L || GpuPacker.shouldUseFullUpload(ranges, Integer.BYTES, SrLayout.SIZE_BRICK_INDEX)) {
             p.data[SrLayout.BUF_BRICK_INDEX] = GpuPacker.brickIndex(grid);
-        } else {
+        } else for (int[] range : ranges) {
+            int count = range[1] - range[0];
             p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BRICK_INDEX,
                     (long) range[0] * Integer.BYTES, GpuPacker.brickIndexRange(grid, range[0], count)));
         }
         uploadedVersions[2] = grid.brickIndexVersion();
     }
     if (grid.occupancyVersion() != uploadedVersions[3]) {
-        int[] range = grid.consumeOccupancyDirtyRange();
-        int count = range[1] - range[0];
-        long bytes = (long) count * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES;
-        if (uploadedVersions[3] < 0L || count <= 0 || bytes >= SrLayout.SIZE_OCCUPANCY / 2L) {
+        int[][] ranges = grid.consumeOccupancyDirtyRanges();
+        int bytesPerSlot = SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES;
+        if (uploadedVersions[3] < 0L || GpuPacker.shouldUseFullUpload(ranges, bytesPerSlot, SrLayout.SIZE_OCCUPANCY)) {
             p.data[SrLayout.BUF_OCCUPANCY] = GpuPacker.occupancy(grid);
-        } else {
+        } else for (int[] range : ranges) {
+            int count = range[1] - range[0];
             p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_OCCUPANCY,
-                    (long) range[0] * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES,
-                    GpuPacker.occupancyRange(grid, range[0], count)));
+                    (long) range[0] * bytesPerSlot, GpuPacker.occupancyRange(grid, range[0], count)));
         }
         uploadedVersions[3] = grid.occupancyVersion();
     }
     if (grid.blockIdVersion() != uploadedVersions[4]) {
-        int[] range = grid.consumeBlockIdDirtyRange();
-        int count = range[1] - range[0];
-        long bytes = (long) count * VoxelGrid.BRICK_VOXELS * Short.BYTES;
-        if (uploadedVersions[4] < 0L || count <= 0 || bytes >= SrLayout.SIZE_BLOCK_IDS / 2L) {
+        int[][] ranges = grid.consumeBlockIdDirtyRanges();
+        int bytesPerSlot = VoxelGrid.BRICK_VOXELS * Short.BYTES;
+        if (uploadedVersions[4] < 0L || GpuPacker.shouldUseFullUpload(ranges, bytesPerSlot, SrLayout.SIZE_BLOCK_IDS)) {
             p.data[SrLayout.BUF_BLOCK_IDS] = GpuPacker.blockIds(grid);
-        } else {
+        } else for (int[] range : ranges) {
+            int count = range[1] - range[0];
             p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BLOCK_IDS,
-                    (long) range[0] * VoxelGrid.BRICK_VOXELS * Short.BYTES,
-                    GpuPacker.blockIdsRange(grid, range[0], count)));
+                    (long) range[0] * bytesPerSlot, GpuPacker.blockIdsRange(grid, range[0], count)));
         }
         uploadedVersions[4] = grid.blockIdVersion();
     }
-if (palette.paletteVersion() != uploadedVersions[5]) { p.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette); uploadedVersions[5] = palette.paletteVersion(); }
+    if (palette.paletteVersion() != uploadedVersions[5]) { p.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette); uploadedVersions[5] = palette.paletteVersion(); }
                 originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
                 ticksSinceFull = 0; sentFull = true;
             }
@@ -180,14 +178,7 @@ if (palette.paletteVersion() != uploadedVersions[5]) { p.data[SrLayout.BUF_PALET
         pending.updateAndGet(old -> {
             if (p.epoch != epoch) return old;
             if (old == null || old.epoch != p.epoch) return p;
-            for (int i = 0; i < p.data.length; i++)
-                if (p.data[i] == null) p.data[i] = old.data[i];
-            java.util.List<GpuPacker.BufferUpdate> merged = new java.util.ArrayList<>();
-            for (GpuPacker.BufferUpdate update : old.updates)
-                if (p.data[update.bufferIndex()] == null) merged.add(update);
-            merged.addAll(p.updates);
-            p.updates.clear();
-            p.updates.addAll(merged);
+            GpuPacker.mergePendingUploads(p.data, p.updates, old.data, old.updates);
             return p;
         });
     }

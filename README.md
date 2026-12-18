@@ -29,6 +29,14 @@ The project is an independent implementation. It is not affiliated with, or deri
 
 The implementation also includes an included shader pack integration under `pack/shaders/` and may be adapted to other packs that provide the required buffer contract.
 
+## Scene upload threading
+
+World and resource access remains on the Minecraft client thread. Immutable column snapshots are processed by the bounded CPU worker, and SSBO payload packing is prepared off-thread while the engine lock protects the voxel state. The worker publishes epoch-tagged updates through a bounded/coalescing handoff; OpenGL and Vulkan buffer writes remain on the renderer thread where the graphics context/command buffer is valid.
+
+When multiple worker results accumulate before submission, pending full-buffer payloads supersede older data for that SSBO, while dirty-range payloads are retained in order so later overlapping writes win. Regression tests cover this handoff in each loader source set.
+
+The measured full-versus-dirty-range CPU benchmark is documented in [VOXEL_UPLOAD_BENCHMARK.md](docs/VOXEL_UPLOAD_BENCHMARK.md). It measures Java packing and direct-memory copy simulation, not GPU transfer latency.
+
 ## Project status
 
 This project is experimental.
@@ -184,7 +192,7 @@ Run the deterministic CPU-side benchmark from the Fabric project:
 cd fabric && ./gradlew benchmarkVoxelUploads
 ```
 
-It compares full repacking/copying with dirty-range repacking/copying at 0%, 1%, 5%, 10%, 25%, 50%, 75%, and 100% changed slots, mixing brick removals with in-place voxel edits so the brick-index, occupancy, and block-ID paths are all exercised. The report includes bytes transferred, upload-operation counts, p50 packing/copy/total times, p95 total time, and effective host-copy throughput. The CSV is written to `fabric/build/reports/voxel-upload-benchmark.csv`; CI runs it and uploads the CSV artifact.
+It compares full repacking/copying with dirty-range repacking/copying at 0%, 1%, 5%, 10%, 25%, 50%, 75%, and 100% changed slots under both contiguous and deterministic fragmented layouts. The fragmented layout exercises disjoint brick-index, occupancy, and block-ID intervals. Production uploads coalesce adjacent dirty entries, submit at most 32 ranges per SSBO, and fall back to a full-buffer update when dirty bytes reach 50% or the range count exceeds that cap. The report includes bytes transferred, upload-operation counts, p50 packing/copy/total times, p95 total time, and effective host-copy throughput. The CSV is written to `fabric/build/reports/voxel-upload-benchmark.csv`; CI runs it and uploads the CSV artifact.
 
 The destination is a simulated direct-memory buffer. These timings measure Java packing and host-side copy cost only; they are **not** OpenGL/Vulkan driver timings or GPU transfer timings. Use the external GPU-capture protocol below for device-level measurements.
 
