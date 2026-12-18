@@ -396,7 +396,10 @@ vec3 srTransmittance(vec3 a, vec3 b) {
         bool waterEnd = waterVoxel && srWaterAt(v, endPosition);
         bool firstWaterState = !waterStateKnown;
         if (firstWaterState) {
-            insideWater = waterVoxel && srWaterAt(v, a + d * t);
+            vec3 initialPosition = a + d * t;
+            float initialSurfaceY = float(v.y) + srFluidSurfaceHeight(v, initialPosition);
+            insideWater = waterVoxel && (initialPosition.y < initialSurfaceY - 1e-5
+                    || (abs(initialPosition.y - initialSurfaceY) <= 1e-5 && d.y > 0.0));
             waterStateKnown = true;
         }
         vec3 fluidInterfaceNormal = vec3(0.0, 1.0, 0.0);
