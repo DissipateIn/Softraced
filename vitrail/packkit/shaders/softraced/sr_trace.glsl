@@ -107,8 +107,7 @@ SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
     ivec3 v = ivec3(floor(o));
     if (!srInWindow(v)) return h;
     uint startKind = srKindAt(v);
-    if (startKind == SR_KIND_OPAQUE || startKind == SR_KIND_PARTIAL
-            || (startKind == SR_KIND_TRANSLUCENT && !srWaterVoxel(v))) return h;
+    if (startKind == SR_KIND_OPAQUE || startKind == SR_KIND_PARTIAL) return h;
     bool wasWater = srWaterAt(v, o);
     ivec3 stp = ivec3(sign(d));
     vec3 tDelta = abs(1.0 / d);
@@ -141,8 +140,7 @@ SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
         }
         if (!srInWindow(v)) return h;
         uint kind = srKindAt(v);
-        if (kind == SR_KIND_OPAQUE || kind == SR_KIND_PARTIAL
-                || (kind == SR_KIND_TRANSLUCENT && !srWaterVoxel(v))) return h;
+        if (kind == SR_KIND_OPAQUE || kind == SR_KIND_PARTIAL) return h;
         bool isWater = srWaterAt(v, o + d * (t + 1e-5));
         if (isWater != wasWater) {
             h.hit = true;
