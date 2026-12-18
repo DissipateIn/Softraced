@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gpu_capture_report import CaptureError, analyze, analyze_gi_scales, load_capture, summarize
+from gpu_capture_report import (CaptureError, analyze, analyze_gi_scales, analyze_spatial_neighbors,
+                                 analyze_svgf_passes, load_capture, summarize)
 
 
 FIELDS = [
@@ -11,11 +12,11 @@ FIELDS = [
     "scene_id", "camera_mode", "minecraft", "loader", "softraced_build",
     "shader_pack_build", "graphics_api", "renderer_backend", "gpu_vendor", "gpu_model", "driver", "resolution",
     "gi_render_scale", "active_light_count", "direct_candidate_count",
-    "capture_tool", "restir_gi_us",
+    "capture_tool", "restir_gi_us", "svgf_passes", "restir_spatial_neighbors",
 ]
 
 
-def row(variant, frame, gpu, scale="100"):
+def row(variant, frame, gpu, scale="100", svgf_passes="3", spatial_neighbors="2"):
     return {
         "variant": variant, "frame_index": str(frame),
         "gpu_frame_us": str(gpu), "cpu_frame_us": "5000",
@@ -27,6 +28,7 @@ def row(variant, frame, gpu, scale="100"):
         "resolution": "1920x1080", "gi_render_scale": scale,
         "active_light_count": "64", "direct_candidate_count": "4",
         "capture_tool": "synthetic-test", "restir_gi_us": "1200",
+        "svgf_passes": svgf_passes, "restir_spatial_neighbors": spatial_neighbors,
     }
 
 
@@ -142,6 +144,47 @@ class CaptureReportTests(unittest.TestCase):
         groups, metadata = load_capture(path)
         with self.assertRaisesRegex(CaptureError, "requires exactly one variant"):
             analyze_gi_scales(groups, metadata)
+
+    def test_svgf_pass_comparison_uses_three_iteration_baseline(self):
+        rows = []
+        for passes in ("1", "2", "3", "4", "5"):
+            rows.extend([row("svgf" + passes, 1, 10 + int(passes), svgf_passes=passes),
+                         row("svgf" + passes, 2, 12 + int(passes), svgf_passes=passes)])
+        path = self.write_csv(rows)
+        groups, metadata = load_capture(path)
+        result = analyze_svgf_passes(groups, metadata)
+        self.assertEqual(list(result)[0], "svgf3")
+        self.assertEqual(result["svgf3"]["paired_vs_baseline"], {})
+        self.assertEqual(result["svgf5"]["paired_vs_baseline"]["gpu_frame_us"]["delta_us"]["mean"], 2.0)
+
+    def test_svgf_pass_comparison_rejects_missing_or_duplicate_counts(self):
+        path = self.write_csv([row("one", 1, 10, svgf_passes="1"), row("three", 1, 9, svgf_passes="3")])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "requires exactly one variant"):
+            analyze_svgf_passes(groups, metadata)
+        path = self.write_csv([row("one", 1, 10, svgf_passes="1"), row("one_b", 1, 9, svgf_passes="1")])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "multiple variants use"):
+            analyze_svgf_passes(groups, metadata)
+
+    def test_spatial_neighbor_comparison_requires_two_and_five(self):
+        path = self.write_csv([
+            row("mobile", 1, 10, spatial_neighbors="2"),
+            row("photonics", 1, 8, spatial_neighbors="5"),
+        ])
+        groups, metadata = load_capture(path)
+        result = analyze_spatial_neighbors(groups, metadata)
+        self.assertEqual(list(result)[0], "mobile")
+        self.assertEqual(result["photonics"]["paired_vs_baseline"]["gpu_frame_us"]["percent_delta"]["mean"], -20.0)
+
+    def test_spatial_neighbor_comparison_rejects_other_setting_mismatches(self):
+        a = row("mobile", 1, 10, spatial_neighbors="2")
+        b = row("photonics", 1, 8, spatial_neighbors="5")
+        b["active_light_count"] = "128"
+        path = self.write_csv([a, b])
+        groups, metadata = load_capture(path)
+        with self.assertRaisesRegex(CaptureError, "active_light_count"):
+            analyze_spatial_neighbors(groups, metadata)
 
     def test_gi_scale_comparison_rejects_duplicate_scale(self):
         path = self.write_csv([
