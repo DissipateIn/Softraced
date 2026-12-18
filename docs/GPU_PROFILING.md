@@ -358,10 +358,12 @@ are included only when both variants meet the minimum coverage threshold.
 The synthetic regression suite covers static scenes, integer translation,
 uncompensated image changes, forward/backward-inconsistent correspondences,
 high-error reverse matches, a localized animated region, non-divisible image
-dimensions, and motion beyond the configured search radius. These tests verify
-specific failure gates; they do not demonstrate that the estimator accurately
-models real camera rotation, depth-dependent parallax, transparency, or
-deforming geometry.
+dimensions, motion beyond the configured search radius, an in-plane camera
+rotation with spatially varying local motion, and two depth layers with
+different parallax shifts. The rotation and parallax cases are stress fixtures
+for local block-vector behavior, not validation of camera calibration or
+depth-aware reprojection. They do not demonstrate accurate handling of
+transparency, deforming geometry, or real renderer captures.
 
 This is deliberately a coarse offline diagnostic, not renderer motion-vector
 validation. It uses integer-pixel block translations; it does not perform
