@@ -199,7 +199,7 @@ def main(argv=None):
     rendered = json.dumps(report, indent=2, allow_nan=False)
     print(rendered)
     if args.json_out:
-        args.json_out.write_text(rendered + "\\n", encoding="utf-8")
+        args.json_out.write_text(rendered + "\n", encoding="utf-8")
     return 0
 
 
