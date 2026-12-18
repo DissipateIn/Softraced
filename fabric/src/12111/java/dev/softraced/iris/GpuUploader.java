@@ -160,14 +160,7 @@ if (palette.paletteVersion() != uploadedVersions[5]) { packed.data[SrLayout.BUF_
         pending.updateAndGet(old -> {
             if (packed.epoch != epoch) return old;
             if (old == null || old.epoch != packed.epoch) return packed;
-            for (int i = 0; i < packed.data.length; i++)
-                if (packed.data[i] == null) packed.data[i] = old.data[i];
-            java.util.List<GpuPacker.BufferUpdate> merged = new java.util.ArrayList<>();
-            for (GpuPacker.BufferUpdate update : old.updates)
-                if (packed.data[update.bufferIndex()] == null) merged.add(update);
-            merged.addAll(packed.updates);
-            packed.updates.clear();
-            packed.updates.addAll(merged);
+            GpuPacker.mergePendingUploads(packed.data, packed.updates, old.data, old.updates);
             return packed;
         });
     }
