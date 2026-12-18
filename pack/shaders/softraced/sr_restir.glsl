@@ -20,6 +20,20 @@ struct SrReservoir { float y; float wSum; float M; float W; vec3 surfaceNormal; 
 
 SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0, vec3(0.0), 0.0); }
 
+// Adapt new light candidates to validated temporal confidence. Invalid history always
+// receives the full budget; valid, mature history may reduce fresh candidates to one.
+// Reservoir M/W normalization remains unchanged because each submitted candidate is
+// still counted as one represented sample.
+int srAdaptiveCandidateCount(int maxCandidates, float historyM, float historyAge, float maxAge) {
+    int baseCount = max(maxCandidates, 1);
+    if (historyM < 2.0 || maxAge <= 0.0 || historyAge >= maxAge) return baseCount;
+    float maturity = clamp((historyM - 2.0) / 10.0, 0.0, 1.0);
+    float freshness = clamp(1.0 - historyAge / maxAge, 0.0, 1.0);
+    float confidence = maturity * freshness;
+    int reduction = int(floor(confidence * float(baseCount - 1) + 1e-6));
+    return clamp(baseCount - reduction, 1, baseCount);
+}
+
 uint srResEpoch(vec4 v) {
 	uint packed = uint(round(v.x < 0.0 ? -v.x - 1.0 : v.x));
 	return packed >> 9u;
