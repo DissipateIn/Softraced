@@ -506,7 +506,7 @@ public final class SrEngine {
         String path = d.key().substring(d.key().indexOf(':') + 1);
         int id = paletteIdFor(d.key());
 
-        boolean lava = path.equals("lava") || path.endsWith("_lava") || path.contains("molten");
+        boolean lava = path.contains("lava") || path.contains("molten");
         boolean water = !lava && d.fluid() && !isWaterlogged(d.stateKey());
         boolean glass = path.contains("glass") || path.equals("ice") || path.equals("frosted_ice");
         int kind = (glass || water) ? VoxelGrid.TRANSLUCENT : (lava || d.opaqueCube()) ? VoxelGrid.OPAQUE : VoxelGrid.AIR;
