@@ -12,7 +12,7 @@
 
 bool srInWindow(ivec3 v) { return all(greaterThanEqual(v, ivec3(0))) && all(lessThan(v, SR_WINDOW)); }
 
-// A one-ULP bound avoids merging distinct crossings at long ray distances.
+// One representable float step preserves exact edge/corner ties without merging distinct crossings.
 float srDdaTieEpsilon(float t) {
     float a = abs(t);
     return uintBitsToFloat(floatBitsToUint(a) + 1u) - a;
@@ -57,7 +57,7 @@ float srPartialHit(uint shape, vec3 o, vec3 d, ivec3 v, float tEnter, float tExi
         t = nextT;
         n = ivec3(0);
         for (int ax = 0; ax < 3; ax++) {
-            if (crossed[ax]) { tMax[ax] += tDelta[ax]; c[ax] += stp[ax]; n[ax] = -stp[ax]; }
+            if (crossed[ax]) { c[ax] += stp[ax]; tMax[ax] = (float(v[ax]) + (d[ax] > 0.0 ? float(c[ax] + 1) : float(c[ax])) / 16.0 - o[ax]) / d[ax]; n[ax] = -stp[ax]; }
         }
         if (t > tExit || any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, ivec3(16)))) return -1.0;
     }
@@ -116,7 +116,7 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
             t = nextT;
             n = ivec3(0);
             for (int ax = 0; ax < 3; ax++) {
-                if (crossed[ax]) { v[ax] += stp[ax]; n[ax] = -stp[ax]; tMax[ax] = (d[ax] > 0.0 ? float(v[ax] + 1) - o[ax] : o[ax] - float(v[ax])) * tDelta[ax]; }
+                if (crossed[ax]) { v[ax] += stp[ax]; tMax[ax] = (d[ax] > 0.0 ? float(v[ax] + 1) - o[ax] : o[ax] - float(v[ax])) * tDelta[ax]; n[ax] = -stp[ax]; }
             }
             i++;
             if (t > maxT) return h;
@@ -152,37 +152,54 @@ vec3 srTransmittance(vec3 a, vec3 b) {
         bool inside = srInWindow(v);
         if (!inside && wasInside) break;
         wasInside = wasInside || inside;
-        if (inside && v != v0 && v != vEnd) {
-            int slot = srSlotOf(v);
-            if (slot >= 0) {
-                uint k = srKind(v, slot);
-                if (k == SR_KIND_OPAQUE) return vec3(0.0);
-                if (k == SR_KIND_PARTIAL) {
-                    float th = srPartialHit(srBlockId(v), a, d, v, t, min(min(tMax.x, tMax.y), tMax.z), nn);
-                    if (th >= 0.0 && th <= len) return vec3(0.0);
-                }
-                if (k == SR_KIND_TRANSLUCENT) {
-                    #if SR_TRANSPARENCY_MODE == 0
-                        return vec3(0.0);
-                    #elif SR_TRANSPARENCY_MODE == 1
-                        if (!translucentSeen) {
-                            SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                            tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
-                            translucentSeen = true;
-                        }
-                    #else
-                        SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
-                        tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
-                    #endif
-                }
-            }
-        }
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
         float tieEpsilon = srDdaTieEpsilon(nextT);
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
+        if (inside && v != v0 && v != vEnd) {
+            int slot = srSlotOf(v);
+            if (slot < 0) {
+                // An unallocated 8^3 brick contains no occupied voxels; DDA-skip it
+                // while preserving simultaneous edge/corner crossings.
+                ivec3 emptyBrick = v >> 3;
+                do {
+                    t = nextT;
+                    nn = ivec3(0);
+                    for (int ax = 0; ax < 3; ax++) {
+                        if (crossed[ax]) { v[ax] += stp[ax]; tMax[ax] = (d[ax] > 0.0 ? float(v[ax] + 1) - a[ax] : a[ax] - float(v[ax])) * tDelta[ax]; nn[ax] = -stp[ax]; }
+                    }
+                    i++;
+                    if (t > len) return tint;
+                    nextT = min(min(tMax.x, tMax.y), tMax.z);
+                    tieEpsilon = srDdaTieEpsilon(nextT);
+                    crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
+                } while (all(equal(v >> 3, emptyBrick)) && i < SR_MAX_STEPS);
+                continue;
+            }
+            uint k = srKind(v, slot);
+            if (k == SR_KIND_OPAQUE) return vec3(0.0);
+            if (k == SR_KIND_PARTIAL) {
+                float th = srPartialHit(srBlockId(v), a, d, v, t, nextT, nn);
+                if (th >= 0.0 && th <= len) return vec3(0.0);
+            }
+            if (k == SR_KIND_TRANSLUCENT) {
+                #if SR_TRANSPARENCY_MODE == 0
+                    return vec3(0.0);
+                #elif SR_TRANSPARENCY_MODE == 1
+                    if (!translucentSeen) {
+                        SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
+                        tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                        translucentSeen = true;
+                    }
+                #else
+                    SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
+                    tint *= mix(vec3(1.0), p.colorOpacity.rgb, p.colorOpacity.a);
+                #endif
+            }
+        }
         t = nextT;
+        nn = ivec3(0);
         for (int ax = 0; ax < 3; ax++) {
-            if (crossed[ax]) { tMax[ax] += tDelta[ax]; v[ax] += stp[ax]; }
+            if (crossed[ax]) { v[ax] += stp[ax]; tMax[ax] = (d[ax] > 0.0 ? float(v[ax] + 1) - a[ax] : a[ax] - float(v[ax])) * tDelta[ax]; nn[ax] = -stp[ax]; }
         }
     }
     return tint;
