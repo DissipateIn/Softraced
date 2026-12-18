@@ -68,7 +68,7 @@ public final class GpuPacker {
             if (range == null || range.length < 2 || range[0] < 0 || range[1] <= range[0])
                 throw new IllegalArgumentException("invalid dirty interval");
             dirtyBytes += (long) (range[1] - range[0]) * bytesPerElement;
-            if (dirtyBytes >= fullBytes / 2L) return true;
+            if (dirtyBytes * 2L >= fullBytes) return true;
         }
         return false;
     }
