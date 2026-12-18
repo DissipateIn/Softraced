@@ -275,3 +275,28 @@ The GPU capture analyzer requires every A/B variant to contain exactly the same 
 
 
 The screenshot report's aggregate section summarizes the distribution across paired frames, not just a single mean: linear-RGB RMSE and 8x8 luminance SSIM each include nearest-rank p50/p95/p99, mean, minimum, maximum, and sample count. For RMSE, higher values indicate larger image differences; for SSIM, lower values indicate weaker structural similarity. These frame-wise percentiles do not replace per-frame inspection or temporal analysis.
+
+
+## Static-camera temporal stability analysis
+
+Use `scripts/temporal_stability_report.py` with two directories containing
+matching, ordered PNG sequences:
+
+```sh
+python3 scripts/temporal_stability_report.py captures/static-A captures/static-B \
+  --camera-mode static --json-out captures/temporal-stability.json
+```
+
+The tool computes consecutive-frame linear-light RGB RMSE separately for
+baseline and candidate, then reports candidate-minus-baseline transition
+distributions. It rejects fewer than two frames, mismatched ordered filenames,
+and resolution changes. The explicit `--camera-mode static` acknowledgement
+is required because camera-motion compensation is not implemented.
+
+This is only a static-scene diagnostic. The camera transform, player position,
+world state, weather, particles, entities, animated blocks, and other scene
+content must remain fixed. Any changing content contributes to the measured
+signal and can be mistaken for rendering instability. Do not use this metric
+for camera-motion sequences or describe it as motion-compensated flicker
+detection. Moving-camera analysis remains a separate future task requiring
+motion compensation or trusted camera metadata.
