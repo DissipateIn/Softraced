@@ -276,7 +276,7 @@ public final class SrEngine {
             scanCursor++;
             int top = Math.min(grid.originY() + SrLayout.WINDOW_Y, world.maxYExclusive());
             ColumnSnapshot snapshot = ColumnSnapshot.capture(world, cx, cz, grid.originY(), top,
-                    snapshotDescriptions, snapshotGeneration);
+                    snapshotDescriptions, snapshotGeneration, bigModels > 0);
             pendingSnapshots.addLast(snapshot);
             colActive[col] = true;
             scanned++;
