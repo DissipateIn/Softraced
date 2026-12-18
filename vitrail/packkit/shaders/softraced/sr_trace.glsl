@@ -121,7 +121,7 @@ SrHit srTrace(vec3 o, vec3 dir, float maxT) {
 #endif
 
 // Light transmittance from a to b. The voxels holding a and b are ignored.
-struct SrWaterInterfaceHit { bool hit; vec3 position; vec3 normal; float t; };
+struct SrWaterInterfaceHit { bool hit; bool enteringWater; vec3 position; vec3 normal; float t; };
 
 bool srWaterVoxel(ivec3 v) {
     if (!srInWindow(v)) return false;
@@ -134,7 +134,7 @@ bool srWaterVoxel(ivec3 v) {
 // materials terminate the search; their interfaces are not treated as water.
 SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
     SrWaterInterfaceHit h;
-    h.hit = false; h.position = vec3(0.0); h.normal = vec3(0.0); h.t = maxT;
+    h.hit = false; h.enteringWater = false; h.position = vec3(0.0); h.normal = vec3(0.0); h.t = maxT;
     vec3 d = normalize(dir);
     d = mix(d, vec3(1e-7), lessThan(abs(d), vec3(1e-7)));
     ivec3 v = ivec3(floor(o));
@@ -167,6 +167,7 @@ SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
         bool isWater = srWaterVoxel(v);
         if (isWater != wasWater) {
             h.hit = true;
+            h.enteringWater = !wasWater && isWater;
             h.t = t;
             h.position = o + d * t;
             h.normal = normalize(n); // oriented toward the incident medium
@@ -177,16 +178,21 @@ SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
     return h;
 }
 
-float srWaterInterfaceReflectance(float cosTheta) {
-    float c = clamp(cosTheta, 0.0, 1.0);
-    float f0 = (1.333 - 1.0) / (1.333 + 1.0);
-    f0 *= f0;
-    float m = 1.0 - c;
-    return f0 + (1.0 - f0) * m * m * m * m * m;
+float srWaterInterfaceReflectance(float cosTheta, bool enteringWater) {
+    float cosI = clamp(cosTheta, 0.0, 1.0);
+    float n1 = enteringWater ? 1.0 : 1.333;
+    float n2 = enteringWater ? 1.333 : 1.0;
+    float eta = n1 / n2;
+    float sinT2 = eta * eta * max(0.0, 1.0 - cosI * cosI);
+    if (sinT2 >= 1.0) return 1.0; // total internal reflection
+    float cosT = sqrt(max(0.0, 1.0 - sinT2));
+    float rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+    float rp = (n2 * cosI - n1 * cosT) / (n2 * cosI + n1 * cosT);
+    return 0.5 * (rs * rs + rp * rp);
 }
 
-float srWaterInterfaceTransmission(float cosTheta) {
-    return 1.0 - srWaterInterfaceReflectance(cosTheta);
+float srWaterInterfaceTransmission(float cosTheta, bool enteringWater) {
+    return 1.0 - srWaterInterfaceReflectance(cosTheta, enteringWater);
 }
 
 vec3 srTransmittance(vec3 a, vec3 b) {
@@ -256,7 +262,7 @@ vec3 srTransmittance(vec3 a, vec3 b) {
             insideWater = water; // A ray starting underwater has no artificial entry reflection.
             waterStateKnown = true;
         } else if (water != insideWater) {
-            tint *= srWaterInterfaceTransmission(entryCosTheta);
+            tint *= srWaterInterfaceTransmission(entryCosTheta, !insideWater);
             insideWater = water;
         }
         float tieEpsilon = 1e-6 * max(1.0, abs(nextT));
