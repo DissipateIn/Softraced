@@ -277,7 +277,7 @@ def main() -> None:
             for suffix, defines in variants:
                 for gi_scale, scale_suffix in resolution_variants:
                     scaled_settings, replacements = re.subn(
-                        r"(?m)^#define SR_GI_RENDER_SCALE \\d+",
+                        r"(?m)^#define SR_GI_RENDER_SCALE \d+",
                         f"#define SR_GI_RENDER_SCALE {gi_scale}",
                         settings_original,
                         count=1,
@@ -287,13 +287,13 @@ def main() -> None:
                     settings_copy.write_text(scaled_settings, encoding="utf-8")
                     wrapper = include_root / "program" / f"__ci_{shader}{suffix}{scale_suffix}"
                     wrapper.write_text(
-                        "#version 430 core\\n"
-                        "#extension GL_GOOGLE_include_directive : require\\n"
-                        "#define SOFTRACED_ENABLED\\n"
-                        "#define IS_OVERWORLD\\n"
-                        "#define TAA_ENABLED\\n"
+                        "#version 430 core\n"
+                        "#extension GL_GOOGLE_include_directive : require\n"
+                        "#define SOFTRACED_ENABLED\n"
+                        "#define IS_OVERWORLD\n"
+                        "#define TAA_ENABLED\n"
                         + defines
-                        + f'#include "program/{shader}"\\n',
+                        + f'#include "program/{shader}"\n',
                         encoding="utf-8",
                     )
                     output = wrapper.with_suffix(".spv")
