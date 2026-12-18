@@ -52,6 +52,37 @@ version and loader being tested. Record the reason; do not count N/A as PASS.
 MobileGL and MobileGlues must be tested independently. A successful run on one
 does not establish compatibility with the other.
 
+## Configured device target: Zalith Launcher 2 / MobileGL
+
+The first user-provided Android target is recorded below. This is a test
+configuration, not a compatibility result; keep it PENDING until the full
+procedure and pass criteria are completed on the device.
+
+| Field | Configured value |
+| --- | --- |
+| Launcher | Zalith Launcher 2 |
+| Renderer/backend | MobileGL (primary target) |
+| Separate comparison target | MobileGlues (independent run; not implied by MobileGL) |
+| Minecraft / loader | Fabric 1.21.11 |
+| Shader pipeline | Iris 1.10.8 |
+| Device SoC | MediaTek Dimensity 8400 |
+| GPU | Arm Mali-G720 MC7 |
+| Physical device RAM | 12 GB (not a measure of GPU-visible or shader-storage memory) |
+| Runtime status | PENDING — no device log or in-game validation supplied |
+
+Before testing, record the exact Zalith and MobileGL build numbers, Android
+version, Java runtime, Fabric and Iris versions, GPU driver, GL_VERSION,
+GL_RENDERER, GL_VENDOR, GLSL version, and any reported SSBO/storage-block
+limits. Do not infer SSBO capacity from the device's 12 GB physical RAM.
+
+For this target, run a conservative baseline first: default render scale,
+reduced voxel radius and light cap, then enable ReSTIR GI and SVGF separately
+before testing them together. Capture frame-time, GPU-time when genuinely
+available, memory/SSBO allocation, and a 15-minute thermal-stability run.
+These are test sequencing recommendations, not certified settings or
+performance claims. Repeat the same procedure on MobileGlues as a distinct
+backend run.
+
 ## Required test procedure
 
 For each applicable launcher + loader + shader-pipeline + backend combination:
