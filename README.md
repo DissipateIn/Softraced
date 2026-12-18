@@ -184,7 +184,7 @@ Run the deterministic CPU-side benchmark from the Fabric project:
 cd fabric && ./gradlew benchmarkVoxelUploads
 ```
 
-It compares full repacking/copying with dirty-range repacking/copying at 1%, 5%, 10%, 25%, 50%, 75%, and 100% changed voxel slots. The report includes bytes transferred, upload-operation counts, p50 packing/copy/total times, p95 total time, and effective host-copy throughput. The CSV is written to `fabric/build/reports/voxel-upload-benchmark.csv`; CI runs it and uploads the CSV artifact.
+It compares full repacking/copying with dirty-range repacking/copying at 0%, 1%, 5%, 10%, 25%, 50%, 75%, and 100% changed voxel slots. The report includes bytes transferred, upload-operation counts, p50 packing/copy/total times, p95 total time, and effective host-copy throughput. The CSV is written to `fabric/build/reports/voxel-upload-benchmark.csv`; CI runs it and uploads the CSV artifact.
 
 The destination is a simulated direct-memory buffer. These timings measure Java packing and host-side copy cost only; they are **not** OpenGL/Vulkan driver timings or GPU transfer timings. Use the external GPU-capture protocol below for device-level measurements.
 
