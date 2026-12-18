@@ -84,6 +84,18 @@ public final class VoxelGrid {
     }
 
     /** kind: AIR, OPAQUE or TRANSLUCENT. Returns false if outside the window or the pool is full. */
+    /** Store a fluid palette id in the low 12 bits and a 1/15-quantized per-cell surface height in the high nibble. */
+    public boolean setFluid(int wx, int wy, int wz, int paletteId, float height) {
+        int q = Math.max(1, Math.min(15, Math.round(Math.max(0f, Math.min(1f, height)) * 15f)));
+        return setKind(wx, wy, wz, ((q & 15) << 12) | (paletteId & 0xFFF), TRANSLUCENT);
+    }
+
+    /** Quantized block-local fluid height; legacy untagged water voxels retain full-cube behavior. */
+    public float fluidHeightAt(int wx, int wy, int wz) {
+        int q = (blockId(wx, wy, wz) >>> 12) & 15;
+        return q == 0 ? 1f : q / 15f;
+    }
+
     public boolean setKind(int wx, int wy, int wz, int blockId, int kind) {
         if (!contains(wx, wy, wz)) return false;
         int x = wx - originX, y = wy - originY, z = wz - originZ;
