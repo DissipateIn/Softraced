@@ -20,7 +20,7 @@ from typing import Iterable
 REQUIRED_COLUMNS = (
     "variant", "frame_index", "gpu_frame_us", "cpu_frame_us",
     "scene_id", "camera_mode", "minecraft", "loader", "softraced_build",
-    "shader_pack_build", "backend", "gpu", "driver", "resolution",
+    "shader_pack_build", "graphics_api", "renderer_backend", "gpu_vendor", "gpu_model", "driver", "resolution",
     "gi_render_scale", "active_light_count", "direct_candidate_count",
     "capture_tool",
 )
