@@ -123,6 +123,11 @@ public final class CoreSelfTest {
         dirtyPalette.setMaterial(3, 0.4f, 0.2f);
         check(dirtyPalette.faceVersion() == faceVersion && dirtyPalette.paletteVersion() > paletteVersion,
                 "material changes only dirty the material-palette SSBO");
+        faceVersion = dirtyPalette.faceVersion();
+        paletteVersion = dirtyPalette.paletteVersion();
+        dirtyPalette.applyTint(3, new float[]{0.4f, 0.7f, 0.9f}, false, false);
+        check(dirtyPalette.faceVersion() > faceVersion && dirtyPalette.paletteVersion() > paletteVersion,
+                "biome tint changes dirty both face-colour and palette SSBOs");
 
         ShapeTable dirtyShapes = new ShapeTable();
         long shapeVersion = dirtyShapes.version();
