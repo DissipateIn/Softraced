@@ -29,6 +29,14 @@ The project is an independent implementation. It is not affiliated with, or deri
 
 The implementation also includes an included shader pack integration under `pack/shaders/` and may be adapted to other packs that provide the required buffer contract.
 
+## Scene upload threading
+
+World and resource access remains on the Minecraft client thread. Immutable column snapshots are processed by the bounded CPU worker, and SSBO payload packing is prepared off-thread while the engine lock protects the voxel state. The worker publishes epoch-tagged updates through a bounded/coalescing handoff; OpenGL and Vulkan buffer writes remain on the renderer thread where the graphics context/command buffer is valid.
+
+When multiple worker results accumulate before submission, pending full-buffer payloads supersede older data for that SSBO, while dirty-range payloads are retained in order so later overlapping writes win. Regression tests cover this handoff in each loader source set.
+
+The measured full-versus-dirty-range CPU benchmark is documented in [VOXEL_UPLOAD_BENCHMARK.md](docs/VOXEL_UPLOAD_BENCHMARK.md). It measures Java packing and direct-memory copy simulation, not GPU transfer latency.
+
 ## Project status
 
 This project is experimental.
