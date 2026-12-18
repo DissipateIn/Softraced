@@ -103,9 +103,12 @@ Improve the existing voxel representation with:
   - [x] Add map-colour-derived Beer-Lambert absorption coefficients for water-like fluids and integrate them over the actual in-water ray segment, including partial source/destination voxels. Keep the existing palette/SSBO ABI unchanged; CPU, packed-buffer mirror, and all shader-pack copies use the same negative-alpha water marker.
   - [x] Apply exact unpolarized dielectric Fresnel transmission at water entry/exit boundaries (water IOR 1.333), including direction-dependent air-to-water/water-to-air terms and total internal reflection; test normal and oblique incidence plus packed-mirror parity.
   - [x] Keep continuous water absorption independent of the Per Block glass-tint budget, so a later glass boundary still receives its first-boundary tint; cover water-then-glass ordering in all loader tests.
-  - [x] Add a bounded one-bounce water-reflection estimator: traverse to the first air/water voxel interface, derive a multi-axis DDA surface normal, evaluate Schlick reflectance, trace the reflected opaque ray (or sky), and apply incident/reflected path transmittance.
+  - [x] Add a bounded one-bounce water-reflection estimator: traverse to the first air/water voxel interface, derive a multi-axis DDA surface normal, evaluate exact dielectric Fresnel reflectance (including total internal reflection), trace the reflected opaque ray (or sky), and apply incident/reflected path transmittance.
   - [x] Keep reflected radiance separate from reusable ReSTIR reservoirs because the reflected direction is receiver-dependent; evaluate a separate cosine-sampled estimator after reservoir selection. Apply water/glass path throughput to the non-ReSTIR GI path as well.
-  - [ ] Improve water geometry beyond full-cube voxel boundaries (fluid surface height, sloped/flowing surfaces, and animated waves); current reflection normals represent voxel faces only.
+  - [x] Add Snell-law transmission for non-ReSTIR GI paths, with exact Fresnel energy splitting, up to four bounded water interfaces, reflected branches, and Beer-Lambert attenuation along each bent segment.
+  - [x] Use four-float-ULP DDA tie handling and recompute water-interface boundary times from the original ray origin to avoid long-distance tie merging and accumulated stepping drift.
+  - [ ] Add equivalent refracted-path estimation to ReSTIR GI without storing receiver-dependent refracted endpoints in reusable reservoirs.
+  - [ ] Improve water geometry beyond full-cube voxel boundaries (fluid height, side exposure, slopes, and animated waves); current interface normals still represent voxel faces only.
   - [ ] Add rough-water/multiple-bounce reflection and temporal stability validation.
 - Foliage and cutout handling.
 - [x] State-aware vine face masks and lower/upper tall-seagrass masks.
