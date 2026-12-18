@@ -153,6 +153,25 @@ public final class RestirReference {
             System.out.println((ok ? "ok:   " : "FAIL: ") + (mode == 0 ? "RIS initial" : "RIS + temporal merge") + " estimator unbiased (exact " + String.format("%.3f", exact) + ", est " + String.format("%.3f", est) + ", err " + String.format("%.2f%%", err * 100) + ")");
             if (!ok) fails++;
         }
+        // Adaptive fresh-candidate counts remain unbiased when merged with a represented temporal reservoir.
+        double adaptiveSum = 0.0;
+        int adaptiveTrials = 200000;
+        int adaptiveFresh = adaptiveCandidateCount(4, 12.0, 0.0, 32.0);
+        for (int t = 0; t < adaptiveTrials; t++) {
+            Res fresh = initial(c, adaptiveFresh);
+            Res previous = initial(c, 4);
+            Res merged = new Res();
+            update(merged, fresh.y, target(c, fresh.y) * fresh.W * fresh.M, fresh.M);
+            merge(merged, previous, c, 12.0, 32);
+            finish(merged, c);
+            adaptiveSum += merged.W * target(c, merged.y);
+        }
+        double adaptiveEstimate = adaptiveSum / adaptiveTrials;
+        boolean adaptiveUnbiased = Math.abs(adaptiveEstimate - exact) / exact < 0.02;
+        System.out.println((adaptiveUnbiased ? "ok:   " : "FAIL: ") + "adaptive one-candidate fresh budget + temporal reuse remains unbiased (exact "
+                + String.format("%.3f", exact) + ", est " + String.format("%.3f", adaptiveEstimate) + ")");
+        if (!adaptiveUnbiased) fails++;
+
         // variance: 4 candidates must beat 1 uniformly sampled light
         double v1 = 0, v4 = 0; int trials = 50000;
         for (int t = 0; t < trials; t++) {
