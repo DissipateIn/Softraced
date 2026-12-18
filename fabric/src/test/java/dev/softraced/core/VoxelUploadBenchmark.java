@@ -23,6 +23,7 @@ public final class VoxelUploadBenchmark {
     private VoxelUploadBenchmark() {}
 
     private record Update(int buffer, long offset, ByteBuffer data) {}
+    private record DirtyRanges(int[] bricks, int[] occupancy, int[] ids) {}
     private record Sample(long packNanos, long submitNanos, long bytes, int operations) {}
     private record Result(int percent, int changedSlots, long fullBytes, long partialBytes,
                           int fullOperations, int partialOperations,
@@ -120,13 +121,13 @@ public final class VoxelUploadBenchmark {
         int[] brickRange = grid.consumeBrickIndexDirtyRange();
         int[] occupancyRange = grid.consumeOccupancyDirtyRange();
         int[] idRange = grid.consumeBlockIdDirtyRange();
-        List<Update> partialUpdates = packPartial(grid, brickRange, occupancyRange, idRange);
+        DirtyRanges dirtyRanges = new DirtyRanges(brickRange, occupancyRange, idRange);
 
         BufferSet fullTarget = copyOf(initial);
         BufferSet partialTarget = copyOf(initial);
         for (int i = 0; i < warmup; i++) {
             runFull(grid, fullTarget);
-            runPartial(partialUpdates, partialTarget);
+            runPartial(grid, dirtyRanges, partialTarget);
         }
 
         List<Sample> fullSamples = new ArrayList<>(iterations);
@@ -134,9 +135,9 @@ public final class VoxelUploadBenchmark {
         for (int i = 0; i < iterations; i++) {
             if ((i & 1) == 0) {
                 fullSamples.add(runFull(grid, fullTarget));
-                partialSamples.add(runPartial(partialUpdates, partialTarget));
+                partialSamples.add(runPartial(grid, dirtyRanges, partialTarget));
             } else {
-                partialSamples.add(runPartial(partialUpdates, partialTarget));
+                partialSamples.add(runPartial(grid, dirtyRanges, partialTarget));
                 fullSamples.add(runFull(grid, fullTarget));
             }
         }
@@ -206,9 +207,9 @@ public final class VoxelUploadBenchmark {
     private static void addUpdate(List<Update> updates, int buffer, VoxelGrid grid, int[] range,
                                   int fullBytes, int bytesPerSlot, BufferFactory partial, BufferFactory full) {
         int count = range[1] - range[0];
+        if (count <= 0) return; // unchanged SSBO: no upload is needed
         long rangeBytes = (long) count * bytesPerSlot;
-        if (count <= 0 || rangeBytes >= fullBytes / 2L) {
-            if (count <= 0) return; // unchanged SSBO: no upload is needed
+        if (rangeBytes >= fullBytes / 2L) {
             updates.add(new Update(buffer, 0, full.pack()));
         } else {
             updates.add(new Update(buffer, (long) range[0] * bytesPerSlot, partial.pack()));
@@ -229,11 +230,9 @@ public final class VoxelUploadBenchmark {
         return new Sample(packEnd - packStart, submitEnd - submitStart, bytes, packed.length);
     }
 
-    private static Sample runPartial(List<Update> updates, BufferSet target) {
+    private static Sample runPartial(VoxelGrid grid, DirtyRanges ranges, BufferSet target) {
         long packStart = System.nanoTime();
-        // The production path packs only dirty ranges. Re-pack the captured range payloads here
-        // by retaining the prepared byte arrays outside the timed copy loop would omit pack cost;
-        // instead, the scenario stores a stable source snapshot and measures packing separately.
+        List<Update> updates = packPartial(grid, ranges.bricks, ranges.occupancy, ranges.ids);
         long packEnd = System.nanoTime();
         long bytes = 0;
         for (Update update : updates) bytes += update.data.remaining();
