@@ -1,0 +1,66 @@
+import struct
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+from motion_compensated_temporal_report import score_transition
+
+
+class MotionCompensatedTemporalTests(unittest.TestCase):
+    @staticmethod
+    def texture(width, height):
+        # Deterministic, non-periodic RGB texture with enough local structure
+        # for block matching to recover a small integer translation.
+        pixels = []
+        for y in range(height):
+            for x in range(width):
+                v = (x * 37 + y * 61 + x * y * 13 + (x ^ (y * 3)) * 17) & 255
+                pixels.append((v / 255.0, ((v * 3 + 29) & 255) / 255.0,
+                               ((v * 7 + 11) & 255) / 255.0))
+        return pixels
+
+    @staticmethod
+    def shift(pixels, width, height, dx, dy):
+        out = [(0.0, 0.0, 0.0)] * (width * height)
+        for y in range(height):
+            for x in range(width):
+                sx, sy = x - dx, y - dy
+                if 0 <= sx < width and 0 <= sy < height:
+                    out[y * width + x] = pixels[sy * width + sx]
+        return out
+
+    def test_static_identical_frames_have_zero_residual(self):
+        pixels = self.texture(32, 32)
+        result = score_transition(pixels, pixels, 32, 32, block=8, radius=4)
+        self.assertGreater(result["coverage"], 0.9)
+        self.assertAlmostEqual(result["linear_rgb_rmse"], 0.0, places=12)
+
+    def test_translation_is_compensated_for_valid_interior_blocks(self):
+        width = height = 48
+        previous = self.texture(width, height)
+        current = self.shift(previous, width, height, 2, -1)
+        result = score_transition(
+            previous, current, width, height, block=8, radius=4,
+            consistency_tolerance=1.0, max_match_error=0.001,
+        )
+        self.assertGreater(result["coverage"], 0.2)
+        self.assertLess(result["linear_rgb_rmse"], 1e-8)
+        motions = result["estimated_motion_blocks"]
+        self.assertTrue(any(item["dx"] == 2 and item["dy"] == -1 for item in motions))
+
+    def test_uncompensated_change_is_rejected_by_match_error_gate(self):
+        width = height = 32
+        previous = self.texture(width, height)
+        current = [(1.0 - r, 1.0 - g, 1.0 - b) for r, g, b in previous]
+        result = score_transition(
+            previous, current, width, height, block=8, radius=2,
+            consistency_tolerance=1.0, max_match_error=0.001,
+        )
+        self.assertEqual(result["valid_blocks"], 0)
+        self.assertIsNone(result["linear_rgb_rmse"])
+        self.assertGreater(sum(result["rejected_blocks"].values()), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
