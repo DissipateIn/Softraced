@@ -71,7 +71,10 @@ public final class ColumnSnapshot implements WorldView {
                     }
                     ids[index] = id;
                     BlockData captured = descriptions.get(id);
-                    heights[index] = captured != null && captured.fluid()
+                    String stateKey = captured == null ? null : captured.stateKey();
+                    boolean embeddedFluid = stateKey != null
+                            && (stateKey.contains("waterlogged=true") || stateKey.contains("fluidlogged=true"));
+                    heights[index] = captured != null && captured.fluid() && !embeddedFluid
                             ? Math.max(0f, Math.min(1f, world.fluidHeight(state, captured, x, y, z))) : 0f;
                     index++;
                 }
