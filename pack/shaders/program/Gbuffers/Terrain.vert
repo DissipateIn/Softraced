@@ -25,6 +25,7 @@ out vec3 viewPos;
 flat out mat3 tbnMatrix;
 
 flat out uint materialIDs;
+flat out uint temporalReactive;
 
 out vec2 lightmap;
 
@@ -64,6 +65,15 @@ void main() {
 	#endif
 
 	materialIDs = uint(max0(mc_Entity.x - 1e4));
+	temporalReactive = 0u;
+	#ifdef PLANTS_WAVE_EFFECTS
+		// Wind-deformed foliage has no renderer-provided previous vertex position.
+		if ((materialIDs > 0u && materialIDs < 6u) || materialIDs == 7u) temporalReactive = 1u;
+	#endif
+	#ifdef SNOW_PHYSICS
+		// Snow tessellation follows a changing compression field; reject stale history conservatively.
+		if (materialIDs == 10u) temporalReactive = 1u;
+	#endif
 
 	#ifdef MOD_BLOCK_SUPPORT
 	#endif

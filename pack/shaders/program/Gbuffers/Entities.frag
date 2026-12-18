@@ -139,7 +139,8 @@ void main() {
     vec2 entityLightmap = lightmap;
     if (playerEntity == 0) entityLightmap.y = max(entityLightmap.y, 0.45);
     colortex7Out.xy = entityLightmap + (bayer4(gl_FragCoord.xy) - 0.5) * rcp(255.0);
-    colortex7Out.z = float(materialIDs + 0.1) * rcp(255.0);
+    // Entity model transforms are not represented by the camera-only reprojection matrices.
+    colortex7Out.z = (mod(float(materialIDs), 128.0) + 128.1) * rcp(255.0);
 
     colortex3Out.xy = EncodeNormal(normalData);
     colortex3Out.z = PackUnorm2x8(specularData.rg);

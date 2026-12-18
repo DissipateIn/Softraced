@@ -8,6 +8,7 @@ in vec3 minecraftPos[];
 in vec3 viewPos[];
 flat in mat3 tbnMatrix[];
 flat in uint materialIDs[];
+flat in uint temporalReactive[];
 in vec2 lightmap[];
 #if defined PARALLAX || ANISOTROPIC_FILTER > 0
 in vec2 tileCoord[];
@@ -24,6 +25,7 @@ out vec3 tc_minecraftPos[];
 out vec3 tc_viewPos[];
 flat out mat3 tc_tbnMatrix[];
 flat out uint tc_materialIDs[];
+flat out uint tc_temporalReactive[];
 out vec2 tc_lightmap[];
 
 uniform mat4 gbufferModelViewInverse;
@@ -49,6 +51,7 @@ void main() {
     tc_viewPos[gl_InvocationID] = viewPos[i];
     tc_tbnMatrix[gl_InvocationID] = tbnMatrix[i];
     tc_materialIDs[gl_InvocationID] = materialIDs[i];
+    tc_temporalReactive[gl_InvocationID] = temporalReactive[i];
     tc_lightmap[gl_InvocationID] = lightmap[i];
 #if defined PARALLAX || ANISOTROPIC_FILTER > 0
     tc_tileCoord[gl_InvocationID] = tileCoord[i];

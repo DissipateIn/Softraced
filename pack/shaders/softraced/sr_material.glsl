@@ -1,6 +1,6 @@
 // Shared temporal material signature for Softraced direct, GI, and SVGF histories.
-// RGB stores linear albedo; alpha stores the 8-bit material class. RGBA8 keeps the
-// ping-ponged history substantially smaller than the lighting reservoirs.
+// RGB stores linear albedo; alpha stores a 7-bit material class plus a reactive bit.
+// Reactive surfaces have no valid object-space motion vector and never reuse temporal history.
 #ifndef SR_MATERIAL_INCLUDED
 #define SR_MATERIAL_INCLUDED
 layout (rgba8) uniform image2D sr_material_image;
@@ -9,7 +9,11 @@ uniform sampler2D colortex7;
 
 float srMaterialClassCurrent(ivec2 p) {
     float materialCode = floor(texelFetch(colortex7, p, 0).z * 255.0 + 0.5);
-    return mod(materialCode, 256.0);
+    return mod(materialCode, 128.0);
+}
+
+bool srMaterialIsReactive(vec4 signature) {
+    return floor(signature.a * 255.0 + 0.5) >= 128.0;
 }
 
 bool srMaterialClassMatches(float a, float b) {
@@ -19,7 +23,7 @@ bool srMaterialClassMatches(float a, float b) {
 vec4 srMaterialCurrent(ivec2 p) {
     vec3 albedo = SRGBtoLinear(texelFetch(colortex6, p, 0).rgb);
     float materialCode = floor(texelFetch(colortex7, p, 0).z * 255.0 + 0.5);
-    float materialClass = mod(materialCode, 256.0) / 255.0;
+    float materialClass = materialCode / 255.0;
     return vec4(albedo, materialClass);
 }
 
@@ -37,7 +41,8 @@ bool srMaterialMatches(ivec2 previousPixel, bool even, ivec2 currentPixel) {
     vec4 previous = srMaterialPrevious(previousPixel, even);
     vec4 current = srMaterialCurrent(currentPixel);
     vec3 delta = abs(previous.rgb - current.rgb);
-    return abs(previous.a - current.a) <= (0.5 / 255.0)
+    return !srMaterialIsReactive(previous) && !srMaterialIsReactive(current)
+        && abs(previous.a - current.a) <= (0.5 / 255.0)
         && max(max(delta.r, delta.g), delta.b) <= 0.08;
 }
 

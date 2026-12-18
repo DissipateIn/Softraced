@@ -39,6 +39,7 @@ void main() {
     vec3 normalData = gl_FrontFacing ? normalize(flatNormal) : -normalize(flatNormal);
 
     albedoData = vec4(albedo, outputAlpha);
-    colortex7Out = vec3(lightmap, 0.1 / 255.0);
+    // Particles are transient and have no stable previous-frame surface correspondence.
+    colortex7Out = vec3(lightmap, 128.1 / 255.0);
     colortex3Out = vec4(EncodeNormal(normalData), PackUnorm2x8(vec2(0.0)), PackUnorm2x8(vec2(0.0)));
 }

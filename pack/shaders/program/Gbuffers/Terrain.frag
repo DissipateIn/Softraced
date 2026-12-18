@@ -35,6 +35,7 @@ in vec2 lightmap;
 flat in mat3 tbnMatrix;
 
 flat in uint materialIDs;
+flat in uint temporalReactive;
 #if defined IS_OVERWORLD
 in float snowCompression;
 in float snowCoverage;
@@ -305,7 +306,8 @@ void main() {
 	albedoData = albedo.rgb;
 
 	colortex7Out.xy = lightmap + (dither - 0.5) * rcp(255.0);
-	colortex7Out.z = float(materialIDs + 0.1) * rcp(255.0);
+	// Reserve bit 7 of the material code for surfaces without valid previous-frame geometry.
+	colortex7Out.z = (float(materialIDs + (temporalReactive != 0u ? 128u : 0u)) + 0.1) * rcp(255.0);
 
 	colortex3Out.xy = EncodeNormal(normalData);
 	colortex3Out.z = PackUnorm2x8(specularData.rg);
