@@ -405,6 +405,16 @@ public final class CoreSelfTest {
                 10.5, exactSurfaceY, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
         check(Math.abs(partialWaterTr[0] - expectedPartialWater) < 2e-5,
                 "ray starting exactly on the fluid surface still applies entry Fresnel loss");
+        double obliqueCos = 0.8;
+        double obliqueFEnter = VoxelTracer.waterInterfaceReflectance(obliqueCos, true);
+        double obliqueFExit = VoxelTracer.waterInterfaceReflectance(obliqueCos, false);
+        float expectedObliqueSurface = (float)Math.exp(-waterSigma[0] * surfaceHeight / obliqueCos)
+                * (float)((1.0 - obliqueFEnter) * (1.0 - obliqueFExit));
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                10.5, exactSurfaceY, 5.5, 11.25, 4.5, 5.5, partialWaterTr);
+        check(Math.abs(partialWaterTr[0] - expectedObliqueSurface) < 3e-5,
+                "oblique ray starting on the fluid surface uses its actual Fresnel incidence angle");
+
 
         VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
                 5.5, 5.75, 5.5, 15.5, 5.75, 5.5, partialWaterTr);
