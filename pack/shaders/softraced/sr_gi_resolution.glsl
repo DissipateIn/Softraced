@@ -13,7 +13,7 @@
 #endif
 
 ivec2 srGiGridSize(vec2 fullSize) {
-    return max(ivec2(1), ivec2(ceil(fullSize * SR_GI_EFFECTIVE_SCALE)));
+    return max(ivec2(1), ivec2(floor(max(fullSize - vec2(1.0), vec2(0.0)) * SR_GI_EFFECTIVE_SCALE)) + ivec2(1));
 }
 
 ivec2 srGiGridPixel(ivec2 fullPixel, vec2 fullSize) {
