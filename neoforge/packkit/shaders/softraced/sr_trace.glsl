@@ -120,7 +120,8 @@ SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
         float eps = srDdaTieEpsilon(nextT);
         if (srWaterVoxel(v) && abs(d.y) > 1e-8) {
             float surfaceT = (float(v.y) + srFluidHeight(v) - o.y) / d.y;
-            if (surfaceT > t + 1e-5 && surfaceT < nextT - eps && surfaceT <= maxT) {
+            bool crossesTop = (d.y < 0.0 && !wasWater) || (d.y > 0.0 && wasWater);
+            if (crossesTop && surfaceT >= t - 1e-5 && surfaceT < nextT - eps && surfaceT <= maxT) {
                 h.hit = true;
                 h.enteringWater = d.y < 0.0;
                 h.t = surfaceT;
