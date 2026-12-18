@@ -16,6 +16,9 @@ public final class VoxelGrid {
     private int originX, originY, originZ;
 
     private final int[] brickIndex;                 // 0 = empty, else slot+1
+    // Reused shift scratch avoids four per-window-move allocations on the client thread.
+    private final int[] shiftPrevious, shiftScratch;
+    private final boolean[] shiftUsed, shiftRetained;
     private final int[] occupancy;                  // 48 ints per slot: [0..15] opaque, [16..31] translucent, [32..47] partial (sub-block shape)
     private final short[] blockIds;                 // 512 per slot
     private final int maxSlots;
@@ -39,6 +42,10 @@ public final class VoxelGrid {
         bricksX = sizeX / BRICK; bricksY = sizeY / BRICK; bricksZ = sizeZ / BRICK;
         this.maxSlots = maxSlots;
         brickIndex = new int[bricksX * bricksY * bricksZ];
+        shiftPrevious = new int[brickIndex.length];
+        shiftScratch = new int[brickIndex.length];
+        shiftUsed = new boolean[maxSlots];
+        shiftRetained = new boolean[maxSlots];
         occupancy = new int[maxSlots * SrLayout.OCC_UINTS_PER_SLOT];
         blockIds = new short[maxSlots * BRICK_VOXELS];
     }
@@ -54,18 +61,21 @@ public final class VoxelGrid {
             clear(); setOrigin(x, y, z); return;
         }
         int sx = dxBlocks / BRICK, sy = dyBlocks / BRICK, sz = dzBlocks / BRICK;
-        int[] previous = brickIndex.clone(), shifted = new int[brickIndex.length];
-        boolean[] used = new boolean[slotCount], retained = new boolean[slotCount];
-        for (int value : previous) if (value > 0) used[value - 1] = true;
+        System.arraycopy(brickIndex, 0, shiftPrevious, 0, brickIndex.length);
+        Arrays.fill(shiftScratch, 0);
+        Arrays.fill(shiftUsed, false);
+        Arrays.fill(shiftRetained, false);
+        for (int value : shiftPrevious) if (value > 0) shiftUsed[value - 1] = true;
         for (int bz = 0; bz < bricksZ; bz++) for (int by = 0; by < bricksY; by++) for (int bx = 0; bx < bricksX; bx++) {
             int oldX = bx + sx, oldY = by + sy, oldZ = bz + sz;
             if (oldX < 0 || oldY < 0 || oldZ < 0 || oldX >= bricksX || oldY >= bricksY || oldZ >= bricksZ) continue;
-            int value = previous[cell(oldX, oldY, oldZ)];
-            shifted[cell(bx, by, bz)] = value;
-            if (value > 0) retained[value - 1] = true;
+            int value = shiftPrevious[cell(oldX, oldY, oldZ)];
+            shiftScratch[cell(bx, by, bz)] = value;
+            if (value > 0) shiftRetained[value - 1] = true;
         }
-        for (int slot = 0; slot < slotCount; slot++) if (used[slot] && !retained[slot]) freeSlot(slot);
-        System.arraycopy(shifted, 0, brickIndex, 0, brickIndex.length);
+        for (int slot = 0; slot < slotCount; slot++)
+            if (shiftUsed[slot] && !shiftRetained[slot]) freeSlot(slot);
+        System.arraycopy(shiftScratch, 0, brickIndex, 0, brickIndex.length);
         markAllBrickIndexDirty();
         originX = x; originY = y; originZ = z; version++; brickIndexVersion++;
     }
