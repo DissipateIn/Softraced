@@ -94,6 +94,8 @@ public final class PackedTracerMirror {
         return null;
     }
 
+    float fluidHeightAt(int x, int y, int z) { int q = (blockId(x, y, z) >>> 12) & 15; return q == 0 ? 1f : q / 15f; }
+
     /** Float transcription of srTransmittance over the packed SSBO buffers. */
     /** Snell refraction; interface normal points back into the incident medium. Null means total internal reflection. */
     static float[] waterRefractDirection(float dx, float dy, float dz,
@@ -160,7 +162,10 @@ public final class PackedTracerMirror {
             float nextT = Math.min(tMax[0], Math.min(tMax[1], tMax[2]));
             boolean ends = (v[0] == v0[0] && v[1] == v0[1] && v[2] == v0[2])
                     || (v[0] == vEnd[0] && v[1] == vEnd[1] && v[2] == vEnd[2]);
-            boolean water = false;
+            boolean waterVoxel = false;
+            float waterHeight = 0f;
+            int paletteId = 0;
+            float opacity = 0f;
             if (inside) {
                 int slot = slotOf(v[0], v[1], v[2]);
                 if (slot >= 0) {
@@ -173,17 +178,14 @@ public final class PackedTracerMirror {
                         if (th >= 0f && th <= len) { out[0] = out[1] = out[2] = 0f; return; }
                     }
                     if (k == 2) {
-                        int id = blockId(v[0], v[1], v[2]) & 0xFFF;
-                        int base = id * 32;
-                        float opacity = palette.getFloat(base + 12);
-                        water = opacity < 0f;
-                        if (water) {
-                            float segmentLength = Math.max(0f, Math.min(len, nextT) - t);
-                            if (segmentLength > 0f) for (int channel = 0; channel < 3; channel++) {
-                                float sigma = palette.getFloat(base + channel * 4);
-                                if (Float.isFinite(sigma) && sigma > 0f)
-                                    out[channel] *= (float) Math.exp(-sigma * segmentLength);
-                            }
+                        int rawId = blockId(v[0], v[1], v[2]);
+                        paletteId = rawId & 0xFFF;
+                        int base = paletteId * 32;
+                        opacity = palette.getFloat(base + 12);
+                        waterVoxel = opacity < 0f;
+                        if (waterVoxel) {
+                            int q = (rawId >>> 12) & 15;
+                            waterHeight = q == 0 ? 1f : q / 15f;
                         } else if (!ends) {
                             for (int channel = 0; channel < 3; channel++) {
                                 float color = palette.getFloat(base + channel * 4);
@@ -193,13 +195,34 @@ public final class PackedTracerMirror {
                     }
                 }
             }
+            float segmentEnd = Math.min(len, nextT);
+            float surfaceT = Math.abs(d[1]) > 1e-7f
+                    ? (v[1] + waterHeight - o[1]) / d[1] : Float.POSITIVE_INFINITY;
+            boolean waterStart = waterVoxel && o[1] + d[1] * (t + 1e-5f) < v[1] + waterHeight;
+            boolean waterEnd = waterVoxel && o[1] + d[1] * (segmentEnd - 1e-5f) < v[1] + waterHeight;
             if (!waterStateKnown) {
-                insideWater = water;
+                insideWater = waterStart;
                 waterStateKnown = true;
-            } else if (water != insideWater) {
+            } else if (waterStart != insideWater) {
                 float interfaceTransmission = waterInterfaceTransmission(entryCosTheta, !insideWater);
                 out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
-                insideWater = water;
+                insideWater = waterStart;
+            }
+            if (waterStart || waterEnd) {
+                float segmentStart = t, absorptionEnd = segmentEnd;
+                if (!waterStart && waterEnd) segmentStart = Math.max(segmentStart, surfaceT);
+                if (waterStart && !waterEnd) absorptionEnd = Math.min(absorptionEnd, surfaceT);
+                float segmentLength = Math.max(0f, absorptionEnd - segmentStart);
+                if (segmentLength > 0f) for (int channel = 0; channel < 3; channel++) {
+                    float sigma = palette.getFloat(paletteId * 32 + channel * 4);
+                    if (Float.isFinite(sigma) && sigma > 0f)
+                        out[channel] *= (float) Math.exp(-sigma * segmentLength);
+                }
+            }
+            if (waterStart != waterEnd) {
+                float interfaceTransmission = waterInterfaceTransmission(Math.abs(d[1]), !waterStart);
+                out[0] *= interfaceTransmission; out[1] *= interfaceTransmission; out[2] *= interfaceTransmission;
+                insideWater = waterEnd;
             }
             float tieEpsilon = 1e-6f * Math.max(1f, Math.abs(nextT));
             boolean crossX = tMax[0] <= nextT + tieEpsilon;
