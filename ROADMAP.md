@@ -157,7 +157,7 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - [x] Track independent dirty versions for face colours, shape masks, brick indices, occupancy, block IDs, and material palettes across all loaders; pack and submit only SSBOs whose source data changed.
 - [x] Track dirty brick-index cells and whole voxel slots; coalesce them into bounded byte ranges for OpenGL, RenderPearl, and Vulkan uploads, with a 50% full-buffer fallback when the dirty span is broad. Face colours, shapes, and material palettes still use whole-buffer updates.
 - [x] Add a deterministic full-buffer versus dirty-range voxel SSBO benchmark for 0–100% changed-slot workloads, mixing brick removals and retained-brick edits. It verifies byte-for-byte destination equivalence and reports packing/copy p50, total p95, bytes transferred, operation counts, and host-copy throughput; CI archives the CSV. This is a CPU/direct-buffer simulation, not a GPU-driver benchmark.
-- Asynchronous scene uploads.
+- [x] Asynchronous scene uploads: CPU snapshot preparation is queued off-thread; graphics API writes remain on the render thread.
 - Adaptive ray budgets.
   - [x] Add an opt-out A/B switch for adaptive direct ReSTIR candidate counts. The shader uses the full configured budget whenever reprojection, depth, normal, material/albedo, camera-cut, reservoir weight, or age validation fails. Only valid reusable history can reduce fresh candidates; the minimum is one and the configured maximum is preserved.
   - [x] Add matching CPU reference coverage for no-history/full-budget behavior, mature-history reduction, age-based recovery, candidate bounds, and invalid configuration across Fabric, Forge, NeoForge, and Vitrail.
@@ -201,7 +201,7 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - [ ] Include camera movement and menu transitions in regression captures to
   detect the previously reported frame-time spikes; distinguish GPU pass time
   from CPU voxel scanning and upload time.
-- [ ] Record GPU vendor/model, driver, API/backend, shader-pack version, loader,
+- [x] Add machine-readable GPU-capture and paired screenshot comparison tools with CI regression tests; collect actual target-device captures before interpreting the metrics.\n- [ ] Record GPU vendor/model, driver, API/backend, shader-pack version, loader,
   and Minecraft version with every benchmark.
 - Memory-budget-aware history buffers.
 - Separate low-, medium-, and high-performance quality presets.
