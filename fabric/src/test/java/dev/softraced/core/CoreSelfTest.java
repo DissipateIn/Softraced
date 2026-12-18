@@ -193,6 +193,22 @@ public final class CoreSelfTest {
                 VoxelTracer.TRANSPARENCY_PER_BLOCK, waterBlockMode);
         check(Math.abs(waterBlockMode[2] - waterTr[2]) < 1e-5,
                 "per-block transparency mode still integrates continuous water depth");
+        BlockPalette mixedWaterGlassPalette = new BlockPalette();
+        mixedWaterGlassPalette.set(7, waterSigma[0], waterSigma[1], waterSigma[2], -1f, 0, 0, 0);
+        mixedWaterGlassPalette.set(8, 0.2f, 0.4f, 0.8f, 0.5f, 0, 0, 0);
+        VoxelGrid mixedWaterGlassGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        mixedWaterGlassGrid.setKind(10, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        mixedWaterGlassGrid.setKind(11, 5, 5, 7, VoxelGrid.TRANSLUCENT);
+        mixedWaterGlassGrid.setKind(12, 5, 5, 8, VoxelGrid.TRANSLUCENT);
+        float[] waterThenGlass = new float[3];
+        VoxelTracer.transmittance(mixedWaterGlassGrid, mixedWaterGlassPalette.colorOpacity,
+                5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
+                VoxelTracer.TRANSPARENCY_PER_BLOCK, waterThenGlass);
+        float glassR = 0.5f + 0.5f * 0.2f, glassG = 0.5f + 0.5f * 0.4f, glassB = 0.5f + 0.5f * 0.8f;
+        check(Math.abs(waterThenGlass[0] - waterTr[0] * glassR) < 1e-5
+                && Math.abs(waterThenGlass[1] - waterTr[1] * glassG) < 1e-5
+                && Math.abs(waterThenGlass[2] - waterTr[2] * glassB) < 1e-5,
+                "water absorption does not consume the first glass tint in per-block mode");
         float[] waterOpaqueMode = new float[3];
         VoxelTracer.transmittance(waterGrid, waterPalette.colorOpacity, 5.5, 5.5, 5.5, 15.5, 5.5, 5.5,
                 VoxelTracer.TRANSPARENCY_OPAQUE, waterOpaqueMode);
