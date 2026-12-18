@@ -58,6 +58,21 @@ public final class GpuPacker {
         newerRanges.addAll(merged);
     }
 
+
+    /** Full uploads win when dirty spans are dense or too fragmented for bounded render-thread calls. */
+    public static boolean shouldUseFullUpload(int[][] ranges, int bytesPerElement, int fullBytes) {
+        if (ranges == null || ranges.length == 0 || ranges.length > 32 || bytesPerElement <= 0 || fullBytes <= 0)
+            return true;
+        long dirtyBytes = 0L;
+        for (int[] range : ranges) {
+            if (range == null || range.length < 2 || range[0] < 0 || range[1] <= range[0])
+                throw new IllegalArgumentException("invalid dirty interval");
+            dirtyBytes += (long) (range[1] - range[0]) * bytesPerElement;
+            if (dirtyBytes >= fullBytes / 2L) return true;
+        }
+        return false;
+    }
+
     public static ByteBuffer alloc(int bytes) { return ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN); }
 
     public static ByteBuffer brickIndex(VoxelGrid g) {
