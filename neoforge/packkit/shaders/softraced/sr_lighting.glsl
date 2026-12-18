@@ -329,9 +329,11 @@ vec3 srGIN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
-	vec3 baseRadiance = h.hit ? srShadeHit(h, o + dir * h.t, sky, lightScale) : srSkyAt(dir, sky);
+	vec3 pathEnd = h.hit ? o + dir * h.t : o + dir * maxDist;
+	vec3 pathThroughput = srTransmittance(o, pathEnd);
+	vec3 baseRadiance = (h.hit ? srShadeHit(h, pathEnd, sky, lightScale) : srSkyAt(dir, sky)) * pathThroughput;
 	// The same cosine sample estimates both the straight-through and reflected
-	// water-interface terms; the Fresnel factor is the integrand weight.
+	// water-interface terms; Fresnel and path throughput are the integrand weights.
 	return baseRadiance + srWaterReflectionAlongRay(pos, dir, Ng, sky, maxDist, lightScale);
 }
 vec3 srGI(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale) { return srGIN(pos, N, N, sky, maxDist, lightScale); }
