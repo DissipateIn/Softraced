@@ -196,19 +196,25 @@ public final class VoxelTracer {
             int id = g.blockId(x, y, z) & 0xFFF;
             boolean waterVoxel = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
             double segmentEnd = Math.min(len, nextT);
-            double fluidHeight = waterVoxel ? g.fluidHeightAt(x, y, z) : 0.0;
-            double surfaceT = Math.abs(dy) > 1e-12 ? (y + fluidHeight - ay) / dy : Double.POSITIVE_INFINITY;
+            long fluidCorners = waterVoxel ? FluidSurface.corners(g, palette, x, y, z, id) : 0L;
             double eps = 1e-8;
-            boolean waterStart = waterVoxel && ay + dy * (t + eps) < y + fluidHeight;
-            boolean waterEnd = waterVoxel && ay + dy * (segmentEnd - eps) < y + fluidHeight;
+            double startX = ax + dx * t - x, startZ = az + dz * t - z;
+            double endX = ax + dx * segmentEnd - x, endZ = az + dz * segmentEnd - z;
+            double surfaceT = waterVoxel
+                    ? FluidSurface.intersectionT(fluidCorners, x, y, z, ax, ay, az, dx, dy, dz, t, segmentEnd)
+                    : Double.NaN;
+            boolean waterStart = waterVoxel && ay + dy * (t + eps) < y
+                    + FluidSurface.height(fluidCorners, startX + dx * eps, startZ + dz * eps);
+            boolean waterEnd = waterVoxel && ay + dy * (segmentEnd - eps) < y
+                    + FluidSurface.height(fluidCorners, endX - dx * eps, endZ - dz * eps);
             boolean firstWaterState = !waterStateKnown;
             if (firstWaterState) {
-                insideWater = waterVoxel && ay < y + fluidHeight - eps;
+                insideWater = waterVoxel && ay < y + FluidSurface.height(fluidCorners, startX, startZ) - eps;
                 waterStateKnown = true;
             }
             if (waterStart != insideWater) {
                 double interfaceCosTheta = firstWaterState && waterVoxel && waterStart && !insideWater
-                        ? Math.abs(dy) : entryCosTheta;
+                        ? FluidSurface.incidenceCosine(fluidCorners, startX, startZ, dx, dy, dz) : entryCosTheta;
                 float interfaceTransmission = waterInterfaceTransmission(interfaceCosTheta, !insideWater);
                 out[0] *= interfaceTransmission;
                 out[1] *= interfaceTransmission;
@@ -219,8 +225,8 @@ public final class VoxelTracer {
                 if (mode == TRANSPARENCY_OPAQUE) { out[0] = out[1] = out[2] = 0f; return; }
                 double segmentStart = t;
                 double absorptionEnd = segmentEnd;
-                if (!waterStart && waterEnd) segmentStart = Math.max(segmentStart, surfaceT);
-                if (waterStart && !waterEnd) absorptionEnd = Math.min(absorptionEnd, surfaceT);
+                if (!waterStart && waterEnd && Double.isFinite(surfaceT)) segmentStart = Math.max(segmentStart, surfaceT);
+                if (waterStart && !waterEnd && Double.isFinite(surfaceT)) absorptionEnd = Math.min(absorptionEnd, surfaceT);
                 double segmentLength = Math.max(0.0, absorptionEnd - segmentStart);
                 if (segmentLength > 0.0) for (int c = 0; c < 3; c++) {
                     float sigma = palette[id * 4 + c];
@@ -229,7 +235,11 @@ public final class VoxelTracer {
                 }
             }
             if (waterStart != waterEnd) {
-                float interfaceTransmission = waterInterfaceTransmission((float)Math.abs(dy), !waterStart);
+                double interfaceCosTheta = Double.isFinite(surfaceT)
+                        ? FluidSurface.incidenceCosine(fluidCorners, ax + dx * surfaceT - x,
+                                az + dz * surfaceT - z, dx, dy, dz)
+                        : entryCosTheta;
+                float interfaceTransmission = waterInterfaceTransmission(interfaceCosTheta, !waterStart);
                 out[0] *= interfaceTransmission;
                 out[1] *= interfaceTransmission;
                 out[2] *= interfaceTransmission;
