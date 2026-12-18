@@ -91,6 +91,7 @@ public final class SrEngine {
         snapshotCaptureSamples[i] = snapshotCaptureNanosThisTick.getAndSet(0L);
         snapshotProcessingSamples[i] = snapshotProcessingNanosThisTick.getAndSet(0L);
         snapshotProcessedCounts[i] = snapshotProcessedThisTick.getAndSet(0);
+        snapshotQueueHighWater.accumulateAndGet(pendingSnapshots.size(), Math::max);
         snapshotQueueHighWaterSamples[i] = snapshotQueueHighWater.getAndSet(0);
         scanColumnNanosThisTick = 0L;
         scanBlocksThisTick = 0L;
