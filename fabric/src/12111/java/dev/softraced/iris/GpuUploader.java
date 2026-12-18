@@ -198,8 +198,8 @@ if (palette.paletteVersion() != uploadedVersions[5]) { packed.data[SrLayout.BUF_
     }
 
     private void upload(Packed packed) {
-        if (packed.publishedNanos != 0L) QUEUE_TIMING.record(System.nanoTime() - packed.publishedNanos);
         if (packed == null) return;
+        if (packed.publishedNanos != 0L) QUEUE_TIMING.record(System.nanoTime() - packed.publishedNanos);
         long startedNanos = System.nanoTime();
         long bytes = 0L;
         int buffers = 0;
