@@ -123,12 +123,28 @@ public final class CoreSelfTest {
         dirtyPalette.setMaterial(3, 0.4f, 0.2f);
         check(dirtyPalette.faceVersion() == faceVersion && dirtyPalette.paletteVersion() > paletteVersion,
                 "material changes only dirty the material-palette SSBO");
+        faceVersion = dirtyPalette.faceVersion();
+        paletteVersion = dirtyPalette.paletteVersion();
+        dirtyPalette.applyTint(3, new float[]{0.4f, 0.7f, 0.9f}, false, false);
+        check(dirtyPalette.faceVersion() > faceVersion && dirtyPalette.paletteVersion() > paletteVersion,
+                "biome tint changes dirty both face-colour and palette SSBOs");
 
         ShapeTable dirtyShapes = new ShapeTable();
         long shapeVersion = dirtyShapes.version();
         dirtyShapes.register(3, new int[ShapeTable.MASK_UINTS]);
         check(dirtyShapes.version() > shapeVersion,
                 "new shape registration advances the shape SSBO version");
+        ShapeTable collisionShapes = new ShapeTable();
+        int[] collisionA = new int[ShapeTable.MASK_UINTS];
+        int[] collisionB = new int[ShapeTable.MASK_UINTS];
+        collisionA[1] = 31;
+        collisionB[0] = 1;
+        check(java.util.Arrays.hashCode(collisionA) == java.util.Arrays.hashCode(collisionB),
+                "shape-key regression fixtures have a deliberate hash collision");
+        int collisionAId = collisionShapes.register(7, collisionA);
+        int collisionBId = collisionShapes.register(7, collisionB);
+        check(collisionAId != collisionBId && collisionShapes.register(7, collisionA) == collisionAId,
+                "content-addressed shape keys distinguish hash collisions and still deduplicate identical masks");
 
         SrConfig legacyConfig = SrConfig.parse(new java.io.StringReader(
                 "{\"scanColumnsPerTick\":24,\"traceRadius\":256,\"maxLightsPerChunk\":20,\"maxLights\":510,\"perfMode\":0,\"textureColors\":true,\"multiThread\":true}"));
