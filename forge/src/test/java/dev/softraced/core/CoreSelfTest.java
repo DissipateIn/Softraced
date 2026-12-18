@@ -178,6 +178,40 @@ public final class CoreSelfTest {
                 "water map colour produces wavelength-dependent absorption");
         BlockPalette waterPalette = new BlockPalette();
         waterPalette.set(7, waterSigma[0], waterSigma[1], waterSigma[2], -1f, 0, 0, 0);
+
+        // Fluid geometry is per voxel, independent of the shared material palette.
+        BlockPalette surfacePalette = new BlockPalette();
+        surfacePalette.set(9, waterSigma[0], waterSigma[1], waterSigma[2], -1f, 0, 0, 0);
+        VoxelGrid surfaceGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        surfaceGrid.setFluid(10, 5, 5, 9, 0.5f);
+        float surfaceHeight = surfaceGrid.fluidHeightAt(10, 5, 5);
+        check((surfaceGrid.blockId(10, 5, 5) & 0xFFF) == 9
+                && Math.abs(surfaceHeight - 8f / 15f) < 1e-6,
+                "fluid height is packed per voxel without changing the palette ID");
+        float[] partialWaterTr = new float[3];
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                10.5, 6.5, 5.5, 10.5, 4.5, 5.5, partialWaterTr);
+        double waterF0BaseForSurface = (1.333 - 1.0) / (1.333 + 1.0);
+        double surfaceInterfaceT = 1.0 - waterF0BaseForSurface * waterF0BaseForSurface;
+        float expectedPartialWater = (float)Math.exp(-waterSigma[0] * surfaceHeight)
+                * (float)(surfaceInterfaceT * surfaceInterfaceT);
+        check(Math.abs(partialWaterTr[0] - expectedPartialWater) < 2e-5,
+                "vertical transmission integrates only actual fluid height and both interfaces");
+        VoxelTracer.transmittance(surfaceGrid, surfacePalette.colorOpacity,
+                5.5, 5.75, 5.5, 15.5, 5.75, 5.5, partialWaterTr);
+        check(Math.abs(partialWaterTr[0] - 1f) < 1e-5
+                && Math.abs(partialWaterTr[1] - 1f) < 1e-5
+                && Math.abs(partialWaterTr[2] - 1f) < 1e-5,
+                "rays above a flowing-fluid surface do not absorb or refract");
+        PackedTracerMirror surfaceMirror = new PackedTracerMirror(surfaceGrid);
+        float[] packedPartialWater = new float[3];
+        surfaceMirror.transmittance(GpuPacker.palette(surfacePalette),
+                10.5f, 6.5f, 5.5f, 10.5f, 4.5f, 5.5f, packedPartialWater);
+        check(Math.abs(packedPartialWater[0] - expectedPartialWater) < 2e-5
+                && Math.abs(packedPartialWater[1] - (float)Math.exp(-waterSigma[1] * surfaceHeight)
+                    * (float)(surfaceInterfaceT * surfaceInterfaceT)) < 2e-5,
+                "packed-buffer reference preserves partial-fluid absorption and interface losses");
+
         VoxelGrid waterGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
         for (int wy = 5; wy <= 10; wy++) {
             waterGrid.setKind(10, wy, 5, 7, VoxelGrid.TRANSLUCENT);
