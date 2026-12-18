@@ -373,3 +373,37 @@ and coverage, compare with camera metadata, and treat low-coverage transitions
 as inconclusive. Do not use this metric alone to certify temporal stability or
 unbiased lighting. The script is CPU-intensive at large resolutions and is
 intended for offline captures, not an in-game/mobile workload.
+
+
+## Explicit GPU capture identity fields
+
+The GPU capture CSV schema records the graphics API, renderer/backend, GPU
+vendor, and GPU model as separate required fields. Do not combine the vendor
+and model into a single free-form `gpu` value or use `backend` to ambiguously
+represent both the API and renderer implementation.
+
+Required identity columns are:
+
+- `minecraft`: exact Minecraft version.
+- `loader`: loader name and version.
+- `shader_pack_build`: exact shader-pack release/build identifier.
+- `graphics_api`: graphics API, such as `OpenGL` or `Vulkan`.
+- `renderer_backend`: concrete renderer/backend, such as `Iris/OpenGL`,
+  `MobileGL`, `MobileGlues`, or `Vitrail/Vulkan`.
+- `gpu_vendor`: vendor reported by the runtime, such as ARM, NVIDIA, AMD,
+  or Intel.
+- `gpu_model`: exact renderer/device model string, not a guessed marketing
+  name.
+- `driver`: exact driver version/string reported by the runtime.
+
+The CSV analyzer requires these fields and compares them between A/B variants
+by default. Use `--allow-mismatch` only when the benchmark intentionally varies
+one of these dimensions; the report will then retain the differing values.
+Older CSVs with the ambiguous `gpu` and `backend` columns must be migrated
+rather than silently interpreted.
+
+Example identity portion of the CSV header:
+
+```csv
+variant,frame_index,gpu_frame_us,cpu_frame_us,scene_id,camera_mode,minecraft,loader,softraced_build,shader_pack_build,graphics_api,renderer_backend,gpu_vendor,gpu_model,driver,resolution,gi_render_scale,active_light_count,direct_candidate_count,capture_tool
+```

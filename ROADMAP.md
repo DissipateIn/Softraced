@@ -205,8 +205,8 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - [x] Add an explicitly static-camera temporal image-change analyzer with paired sequence validation and CI tests; moving-camera flicker analysis remains unsupported.
 - [x] Add camera-pose/scene-state metadata gating so camera-moving transitions are excluded from raw temporal-difference scoring rather than mislabeled as flicker.
 - [ ] Validate the offline block-motion-compensated temporal diagnostic against representative camera pans, parallax, disocclusions, animated content, and real renderer captures before using it as an acceptance metric. Synthetic regressions now cover forward/backward inconsistency, localized animation, non-divisible resolutions, and motion outside the search radius; real capture validation remains pending.
-- [ ] Record GPU vendor/model, driver, API/backend, shader-pack version, loader,
-  and Minecraft version with every benchmark.
+- [x] Require separate GPU vendor/model, graphics API, renderer/backend, driver, shader-pack build, loader, and Minecraft identity fields in every GPU capture CSV; A/B comparisons validate these fields by default.
+- [ ] Record actual target-device benchmark captures with this metadata.
 - Memory-budget-aware history buffers.
 - Separate low-, medium-, and high-performance quality presets.
 
