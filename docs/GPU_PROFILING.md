@@ -267,3 +267,8 @@ not a perceptual certification. Review difference images and representative
 motion sequences alongside numeric results; do not accept a faster variant
 when it introduces structured bias, light leaks, flicker, or unacceptable
 detail loss.
+
+
+## Paired frame validation
+
+The GPU capture analyzer requires every A/B variant to contain exactly the same `frame_index` set. Missing or extra frames are rejected. JSON output includes paired candidate-minus-baseline timing deltas and percentage deltas for each metric, with nearest-rank p50/p95/p99 summaries. Percentage deltas are omitted where the baseline sample is zero. A negative GPU timing delta indicates lower measured time for that paired sample, not proof of a visual or overall performance win.
