@@ -13,7 +13,22 @@ public final class ShapeTable {
     public static final int MAX_SHAPES = 256, STRIDE = 132, MASK_UINTS = 128, RES = 16;
 
     private final int[] data = new int[MAX_SHAPES * STRIDE];
-    private final Map<String, Integer> dedupe = new HashMap<>();
+    /** Content-addressed key avoids allocating a large Arrays.toString(mask) for every shape. */
+    private static final class ShapeKey {
+        final int paletteId, hash;
+        final int[] mask;
+        ShapeKey(int paletteId, int[] mask, boolean copy) {
+            this.paletteId = paletteId;
+            this.hash = Arrays.hashCode(mask);
+            this.mask = copy ? mask.clone() : mask;
+        }
+        @Override public int hashCode() { return 31 * paletteId + hash; }
+        @Override public boolean equals(Object other) {
+            return other instanceof ShapeKey key && paletteId == key.paletteId
+                    && hash == key.hash && Arrays.equals(mask, key.mask);
+        }
+    }
+    private final Map<ShapeKey, Integer> dedupe = new HashMap<>();
     private int count = 1;
     private long version;
     private long droppedRegistrations;
@@ -26,14 +41,14 @@ public final class ShapeTable {
     /** @return shape id (1..255), or 0 if the table is full. Identical (palette, mask) pairs share one id. */
     public int register(int paletteId, int[] mask) {
         if (mask.length != MASK_UINTS) throw new IllegalArgumentException("mask must have " + MASK_UINTS + " ints");
-        String key = paletteId + "/" + Arrays.hashCode(mask) + "/" + Arrays.toString(mask);
-        Integer have = dedupe.get(key);
+        ShapeKey probe = new ShapeKey(paletteId, mask, false);
+        Integer have = dedupe.get(probe);
         if (have != null) return have;
         if (count >= MAX_SHAPES) { droppedRegistrations++; return 0; }
         int id = count++;
         data[id * STRIDE] = paletteId;
         System.arraycopy(mask, 0, data, id * STRIDE + 4, MASK_UINTS);
-        dedupe.put(key, id);
+        dedupe.put(new ShapeKey(paletteId, mask, true), id);
         version++;
         return id;
     }
