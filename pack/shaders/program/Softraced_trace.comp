@@ -6,6 +6,7 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 #include "/lib/Head/Common.inc"
 uniform vec2 screenSize;
+#include "/softraced/sr_gi_resolution.glsl"
 
 // History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
 ivec2 srPA(ivec2 p) { return p; }
@@ -127,6 +128,7 @@ void main() {
 
 	vec3 gi = vec3(0.0);
 	#ifdef SR_GI_ENABLED
+		if (srGiIsRepresentativePixel(px, screenSize)) {
 		SrSky sky;
 		sky.sunDir = worldSunVector.y > 0.0 ? worldSunVector : -worldSunVector;   // sun by day, moon by night
 		sky.sunRadiance = 64.0 * SUNLIGHT_INTENSITY * texelFetch(colortex5, ivec2(skyCaptureRes.x, 0), 0).rgb;
@@ -151,6 +153,7 @@ void main() {
 		#else
 			gi = srGIN(local, N, Ng, sky, float(SR_GI_DISTANCE), SR_LIGHT_SCALE);
 		#endif
+		}
 	#endif
 
 	float dist = length(viewPos);
