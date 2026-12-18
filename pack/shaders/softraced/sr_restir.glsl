@@ -35,8 +35,8 @@ int srAdaptiveCandidateCount(int maxCandidates, float historyM, float historyAge
 }
 
 uint srResEpoch(vec4 v) {
-	uint packed = uint(round(v.x < 0.0 ? -v.x - 1.0 : v.x));
-	return packed >> 9u;
+	uint packedBits = uint(round(v.x < 0.0 ? -v.x - 1.0 : v.x));
+	return packedBits >> 9u;
 }
 
 uint srPackNormal(vec3 n) {
@@ -47,8 +47,8 @@ uint srPackNormal(vec3 n) {
 	return q.x | (q.y << 10u);
 }
 
-vec3 srUnpackNormal(float packed) {
-	uint bits = uint(round(packed));
+vec3 srUnpackNormal(float packedBits) {
+	uint bits = uint(round(packedBits));
 	vec2 p = vec2(bits & 1023u, (bits >> 10u) & 1023u) / 1023.0 * 2.0 - 1.0;
 	vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
 	if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
@@ -57,14 +57,14 @@ vec3 srUnpackNormal(float packed) {
 
 SrReservoir srResLoad(vec4 v) {
 	bool empty = v.x < 0.0;
-	uint packed = uint(round(empty ? -v.x - 1.0 : v.x));
-	uint epoch = packed >> 9u;
+	uint packedBits = uint(round(empty ? -v.x - 1.0 : v.x));
+	uint epoch = packedBits >> 9u;
 	if (epoch != (srHeader.w & 0x7FFFu)) return srResEmpty();
 	float encodedAge = fract(v.z) * 64.0;
 	float representedM = floor(v.z + 1e-4);
 	float age = clamp(floor(encodedAge + 0.5), 0.0, 63.0);
 	if (empty) return SrReservoir(-1.0, 0.0, 0.0, 0.0, srUnpackNormal(v.y), age);
-	return SrReservoir(float(packed & 511u), 0.0, representedM, v.w, srUnpackNormal(v.y), age);
+	return SrReservoir(float(packedBits & 511u), 0.0, representedM, v.w, srUnpackNormal(v.y), age);
 }
 
 vec4 srResStore(SrReservoir r, vec3 N) {
