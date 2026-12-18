@@ -37,6 +37,16 @@ public final class RestirReference {
         return Math.min(previousAge + 1, 63);
     }
 
+    /** Mirrors srAdaptiveCandidateCount: invalid history gets the full budget. */
+    static int adaptiveCandidateCount(int maxCandidates, double historyM, double historyAge, double maxAge) {
+        int baseCount = Math.max(maxCandidates, 1);
+        if (historyM < 2.0 || maxAge <= 0.0 || historyAge >= maxAge) return baseCount;
+        double maturity = Math.max(0.0, Math.min(1.0, (historyM - 2.0) / 10.0));
+        double freshness = Math.max(0.0, Math.min(1.0, 1.0 - historyAge / maxAge));
+        int reduction = (int) Math.floor(maturity * freshness * (baseCount - 1) + 1e-6);
+        return Math.max(1, Math.min(baseCount, baseCount - reduction));
+    }
+
     static boolean historySurfaceMatches(double expectedDepth, double historyDepth,
             double normalDot, boolean materialMatches) {
         return materialMatches && historyDepth > 0.0
@@ -73,6 +83,21 @@ public final class RestirReference {
         history.age = 0;
         boolean cutRejected = !temporalEligible(history, true, true, true, 32);
         boolean outOfBoundsRejected = !temporalEligible(history, false, false, true, 32);
+        int[] adaptiveBudgets = {
+                adaptiveCandidateCount(4, 0.0, 0.0, 32.0),
+                adaptiveCandidateCount(4, 1.0, 0.0, 32.0),
+                adaptiveCandidateCount(4, 7.0, 0.0, 32.0),
+                adaptiveCandidateCount(4, 12.0, 0.0, 32.0),
+                adaptiveCandidateCount(4, 12.0, 16.0, 32.0),
+                adaptiveCandidateCount(4, 12.0, 32.0, 32.0),
+                adaptiveCandidateCount(0, 12.0, 0.0, 32.0)
+        };
+        boolean adaptiveBudgetChecks = java.util.Arrays.equals(adaptiveBudgets, new int[]{4, 4, 3, 1, 3, 4, 1});
+        boolean adaptiveBudgetBounds = true;
+        for (int m = 0; m <= 16; m++) for (int age = 0; age <= 32; age++) {
+            int budget = adaptiveCandidateCount(4, m, age, 32.0);
+            adaptiveBudgetBounds &= budget >= 1 && budget <= 4;
+        }
         boolean invalidSurfaceRejected = !temporalEligible(history, false, true, false, 32);
         boolean depthValid = historySurfaceMatches(10.0, 10.2, 0.90, true);
         boolean depthDisocclusion = !historySurfaceMatches(10.0, 10.21, 0.90, true);
@@ -90,6 +115,8 @@ public final class RestirReference {
                 && !withinSpatialRadius(12.01, 0.0, 12.0)
                 && withinSpatialRadius(32.0, -32.0, 32.0)
                 && !withinSpatialRadius(32.01, 0.0, 32.0);
+        check(adaptiveBudgetChecks, "adaptive ReSTIR budget uses full candidates without history and scales down for mature validated history");
+        check(adaptiveBudgetBounds, "adaptive ReSTIR candidate budget stays within [1, configured maximum] for all history ages/counts");
         boolean[] temporalChecks = {age31Accepted, age32Rejected, saturatedAgeRejected,
                 cutRejected, outOfBoundsRejected, invalidSurfaceRejected, selectedAgeCopied,
                 expiredSpatialRejected, maxAgeSpatialAccepted, depthValid,
