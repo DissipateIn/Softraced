@@ -159,6 +159,9 @@ Softraced should scale across low-, medium-, and high-performance GPUs:
 - [x] Add a deterministic full-buffer versus dirty-range voxel SSBO benchmark for 0–100% changed-slot workloads, mixing brick removals and retained-brick edits. It verifies byte-for-byte destination equivalence and reports packing/copy p50, total p95, bytes transferred, operation counts, and host-copy throughput; CI archives the CSV. This is a CPU/direct-buffer simulation, not a GPU-driver benchmark.
 - Asynchronous scene uploads.
 - Adaptive ray budgets.
+  - [x] Add an opt-out A/B switch for adaptive direct ReSTIR candidate counts. The shader uses the full configured budget whenever reprojection, depth, normal, material/albedo, camera-cut, reservoir weight, or age validation fails. Only valid reusable history can reduce fresh candidates; the minimum is one and the configured maximum is preserved.
+  - [x] Add matching CPU reference coverage for no-history/full-budget behavior, mature-history reduction, age-based recovery, candidate bounds, and invalid configuration across Fabric, Forge, NeoForge, and Vitrail.
+  - [ ] Measure GPU pass time and image/variance quality against the fixed-candidate baseline before treating adaptive mode as a performance win or tuning its thresholds.
 - Adaptive GI resolution.
 - Better acceleration structures.
 - [x] Skip redundant receiver-visibility traversal when the selected ReSTIR GI sample is the fresh cosine sample already traced from the current receiver; reused samples remain visibility-validated, and occlusion fallback reuses the already-traced sample. GPU timing and in-game validation remain pending.
