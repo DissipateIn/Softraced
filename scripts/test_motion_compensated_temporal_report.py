@@ -64,7 +64,7 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         # the reverse SAD is too high to trust this as a valid correspondence.
         with patch(
             "motion_compensated_temporal_report._best_match",
-            side_effect=[(0.0, 0, 0), (0.5, 0, 0)],
+            side_effect=[(0.0, 0, 0, 1.0), (0.5, 0, 0, 1.0)],
         ):
             result = score_transition(
                 pixels, pixels, 2, 2, block=2, radius=0,
@@ -80,7 +80,7 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         # an invalid correspondence, as expected at a disocclusion boundary.
         with patch(
             "motion_compensated_temporal_report._best_match",
-            side_effect=[(0.0, 1, 0), (0.0, 0, 0)],
+            side_effect=[(0.0, 1, 0, 1.0), (0.0, 0, 0, 1.0)],
         ):
             result = score_transition(
                 pixels, pixels, 2, 2, block=2, radius=1,
@@ -116,6 +116,26 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
             result["coverage"], expected_valid_pixels / (width * height)
         )
         self.assertLess(result["coverage"], 1.0)
+
+
+    def test_repeated_texture_is_rejected_as_ambiguous(self):
+        width = height = 32
+        tile = [
+            ((x % 4) / 4.0, (y % 4) / 4.0, ((x + y) % 4) / 4.0)
+            for y in range(4) for x in range(4)
+        ]
+        pixels = [
+            tile[(y % 4) * 4 + (x % 4)]
+            for y in range(height) for x in range(width)
+        ]
+        result = score_transition(
+            pixels, pixels, width, height, block=8, radius=4,
+            consistency_tolerance=0.0, max_match_error=0.001,
+            min_match_uniqueness=0.001,
+        )
+        self.assertEqual(result["valid_blocks"], 0)
+        self.assertGreater(result["rejected_blocks"]["ambiguous_match"], 0)
+        self.assertIsNone(result["linear_rgb_rmse"])
 
     def test_motion_beyond_search_radius_fails_match_error_gate(self):
         width = height = 48
