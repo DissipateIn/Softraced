@@ -336,6 +336,8 @@ public final class SrEngine {
                 if (bigModels > 0 && info.kind() == VoxelGrid.AIR) spill = spillInto(world, x, y, z);   // part of a multi-block model whose origin is a neighbour
                 if (prevOver != 0 && info.kind() == VoxelGrid.AIR) grid.setKind(x, y, z, prevOver, VoxelGrid.PARTIAL);
                 else if (spill != 0) grid.setKind(x, y, z, spill, VoxelGrid.PARTIAL);
+                else if (info.kind() == VoxelGrid.TRANSLUCENT && info.id() > 0 && palette.colorOpacity[info.id() * 4 + 3] < 0f)
+                    grid.setFluid(x, y, z, info.id(), world.fluidHeightAt(x, y, z));
                 else grid.setKind(x, y, z, info.id(), info.kind());
                 prevOver = info.overflow();
                 long key = (((long) x & 0x3FFFFFF) << 38) | (((long) z & 0x3FFFFFF) << 12) | ((long) (y - grid.originY()) & 0xFFF);
