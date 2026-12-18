@@ -30,6 +30,52 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
                     out[y * width + x] = pixels[sy * width + sx]
         return out
 
+    @staticmethod
+    def rotate(pixels, width, height, degrees):
+        # Nearest-neighbor inverse warp for a deterministic in-plane camera
+        # rotation stress fixture. Black fill represents newly exposed pixels.
+        import math
+
+        angle = math.radians(degrees)
+        cosine, sine = math.cos(angle), math.sin(angle)
+        center_x, center_y = (width - 1) / 2, (height - 1) / 2
+        output = []
+        for y in range(height):
+            for x in range(width):
+                offset_x, offset_y = x - center_x, y - center_y
+                source_x = round(cosine * offset_x + sine * offset_y + center_x)
+                source_y = round(-sine * offset_x + cosine * offset_y + center_y)
+                if 0 <= source_x < width and 0 <= source_y < height:
+                    output.append(pixels[source_y * width + source_x])
+                else:
+                    output.append((0.0, 0.0, 0.0))
+        return output
+
+    def depth_parallax(self, width, height, boundary=28):
+        # A static far plane shifts by one pixel while a nearer foreground
+        # plane shifts by four pixels, producing two distinct motion fields.
+        far = self.texture(width, height)
+        near = [
+            (
+                ((x * 19 + y * 43 + x * y * 7) & 255) / 255.0,
+                ((x * 53 + y * 11 + x * y * 3) & 255) / 255.0,
+                ((x * 7 + y * 29 + x * y * 17) & 255) / 255.0,
+            )
+            for y in range(height) for x in range(width)
+        ]
+        previous = [
+            near[y * width + x] if x >= boundary else far[y * width + x]
+            for y in range(height) for x in range(width)
+        ]
+        current = []
+        for y in range(height):
+            for x in range(width):
+                if x >= boundary + 4:
+                    current.append(near[y * width + x - 4])
+                else:
+                    current.append(far[y * width + max(0, x - 1)])
+        return previous, current
+
     def test_static_identical_frames_have_zero_residual(self):
         pixels = self.texture(32, 32)
         result = score_transition(pixels, pixels, 32, 32, block=8, radius=4)
@@ -176,6 +222,38 @@ class MotionCompensatedTemporalTests(unittest.TestCase):
         self.assertEqual(result["valid_blocks"], 0)
         self.assertGreater(result["rejected_blocks"]["ambiguous_match"], 0)
         self.assertIsNone(result["linear_rgb_rmse"])
+
+    def test_camera_rotation_exposes_spatially_varying_block_motion(self):
+        width = height = 64
+        previous = self.texture(width, height)
+        current = self.rotate(previous, width, height, 3.0)
+        result = score_transition(
+            previous, current, width, height, block=8, radius=8,
+            consistency_tolerance=1.5, max_match_error=0.08,
+        )
+        vectors = {
+            (item["dx"], item["dy"])
+            for item in result["estimated_motion_blocks"]
+        }
+        # A camera rotation cannot be represented by one global translation.
+        self.assertGreaterEqual(len(vectors), 3)
+        self.assertGreater(result["coverage"], 0.25)
+        self.assertLess(result["coverage"], 0.8)
+
+    def test_depth_parallax_produces_distinct_near_and_far_motion(self):
+        width, height = 64, 32
+        previous, current = self.depth_parallax(width, height)
+        result = score_transition(
+            previous, current, width, height, block=8, radius=6,
+            consistency_tolerance=1.5, max_match_error=0.08,
+        )
+        vectors = {
+            (item["dx"], item["dy"])
+            for item in result["estimated_motion_blocks"]
+        }
+        self.assertIn((1, 0), vectors)
+        self.assertIn((4, 0), vectors)
+        self.assertGreater(result["coverage"], 0.5)
 
     def test_motion_beyond_search_radius_fails_match_error_gate(self):
         width = height = 48
