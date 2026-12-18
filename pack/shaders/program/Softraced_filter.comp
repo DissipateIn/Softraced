@@ -5,6 +5,7 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 #include "/lib/Head/Common.inc"
 uniform vec2 screenSize;
+#include "/softraced/sr_gi_resolution.glsl"
 #include "/softraced/sr_buffers.glsl"
 
 // History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
@@ -56,25 +57,95 @@ bool srSpatialMaterialMatches(vec4 materialA, ivec2 b) {
 		&& max(max(delta.r, delta.g), delta.b) <= 0.08;
 }
 
-float srSpatialVariance(vec3 rawDir, vec3 rawGi, ivec2 px, ivec2 size, vec4 centerMaterial) {
+vec3 srReconstructGi(ivec2 px, vec4 receiverRawDir) {
+#if SR_GI_REDUCED_RESOLUTION
+	if (receiverRawDir.a <= 0.0) return vec3(0.0);
+	if (srGiIsRepresentativePixel(px, screenSize)) return imageLoad(sr_raw_gi_image, px).rgb;
+	ivec2 gridSize = srGiGridSize(screenSize);
+	vec2 gridPos = (vec2(px) + 0.5) * SR_GI_EFFECTIVE_SCALE - 0.5;
+	ivec2 base = ivec2(floor(gridPos));
+	vec4 receiverMaterial = srMaterialCurrent(px);
+	vec3 receiverNormal = SrDecodeNormal(texelFetch(colortex3, px, 0).xy);
+	vec3 sum = vec3(0.0);
+	float totalWeight = 0.0;
+	for (int y = 0; y <= 1; y++) for (int x = 0; x <= 1; x++) {
+		ivec2 gridSample = clamp(base + ivec2(x, y), ivec2(0), gridSize - 1);
+		ivec2 samplePx = srGiFullPixel(gridSample, screenSize);
+		vec4 sampleGi = imageLoad(sr_raw_gi_image, samplePx);
+		if (sampleGi.a <= 0.0 || !srSpatialMaterialMatches(receiverMaterial, samplePx)) continue;
+		vec3 sampleNormal = SrDecodeNormal(texelFetch(colortex3, samplePx, 0).xy);
+		float normalAgreement = dot(receiverNormal, sampleNormal);
+		if (normalAgreement < 0.90) continue;
+		float depthError = abs(sampleGi.a - receiverRawDir.a);
+		if (depthError > max(0.1, 0.02 * receiverRawDir.a)) continue;
+		vec2 delta = abs(vec2(gridSample) - gridPos);
+		float spatialWeight = max(0.0, 1.0 - delta.x) * max(0.0, 1.0 - delta.y);
+		float weight = spatialWeight * pow(max(normalAgreement, 0.0), 16.0)
+			* exp(-depthError / (0.02 * receiverRawDir.a + 0.1));
+		if (weight <= 1e-6) continue;
+		sum += sampleGi.rgb * weight;
+		totalWeight += weight;
+	}
+	if (totalWeight > 1e-6) return sum / totalWeight;
+	// At a silhouette the four bilinear taps may all belong to another surface.
+	// Search the immediately adjacent GI cells for the nearest compatible sample
+	// instead of allowing a single rejected footprint to create a dark pinhole.
+	vec3 fallback = vec3(0.0);
+	float bestDepthError = 1e30;
+	ivec2 nearestGrid = ivec2(floor(gridPos + 0.5));
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		ivec2 gridSample = clamp(nearestGrid + ivec2(x, y), ivec2(0), gridSize - 1);
+		ivec2 samplePx = srGiFullPixel(gridSample, screenSize);
+		vec4 sampleGi = imageLoad(sr_raw_gi_image, samplePx);
+		if (sampleGi.a <= 0.0 || !srSpatialMaterialMatches(receiverMaterial, samplePx)) continue;
+		vec3 sampleNormal = SrDecodeNormal(texelFetch(colortex3, samplePx, 0).xy);
+		if (dot(receiverNormal, sampleNormal) < 0.90) continue;
+		float depthError = abs(sampleGi.a - receiverRawDir.a);
+		if (depthError > max(0.1, 0.02 * receiverRawDir.a) || depthError >= bestDepthError) continue;
+		bestDepthError = depthError;
+		fallback = sampleGi.rgb;
+	}
+	return bestDepthError < 1e30 ? fallback : vec3(0.0);
+#else
+	return imageLoad(sr_raw_gi_image, px).rgb;
+#endif
+}
+
+float srSpatialVariance(vec3 rawDir, ivec2 px, ivec2 size, vec4 centerMaterial) {
 	vec2 dirMoments = vec2(0.0), giMoments = vec2(0.0);
-	float count = 0.0;
+	float dirCount = 0.0, giCount = 0.0;
 	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
 		ivec2 q = clamp(px + ivec2(x, y), ivec2(0), size - 1);
 		if (!srSpatialMaterialMatches(centerMaterial, q)) continue;
 		vec4 d = imageLoad(sr_raw_dir_image, q);
 		if (d.a <= 0.0) continue;
 		float dl = srLumF(d.rgb);
-		float gl = srLumF(imageLoad(sr_raw_gi_image, q).rgb);
 		dirMoments += vec2(dl, dl * dl);
-		giMoments += vec2(gl, gl * gl);
-		count += 1.0;
+		dirCount += 1.0;
+		#if !SR_GI_REDUCED_RESOLUTION
+			vec3 giSample = imageLoad(sr_raw_gi_image, q).rgb;
+			float gl = srLumF(giSample);
+			giMoments += vec2(gl, gl * gl);
+			giCount += 1.0;
+		#else
+			// Estimate GI variance from actual representative samples only. Reconstructing
+			// each of the 3x3 taps here would multiply the upsample cost across the full screen.
+			if (srGiIsRepresentativePixel(q, screenSize)) {
+				float gl = srLumF(imageLoad(sr_raw_gi_image, q).rgb);
+				giMoments += vec2(gl, gl * gl);
+				giCount += 1.0;
+			}
+		#endif
 	}
-	if (count <= 1.0) return 0.0;
-	dirMoments /= count;
-	giMoments /= count;
-	float dirVariance = srMomentVariance(dirMoments);
-	float giVariance = srMomentVariance(giMoments);
+	float dirVariance = 0.0, giVariance = 0.0;
+	if (dirCount > 1.0) {
+		dirMoments /= dirCount;
+		dirVariance = srMomentVariance(dirMoments);
+	}
+	if (giCount > 1.0) {
+		giMoments /= giCount;
+		giVariance = srMomentVariance(giMoments);
+	}
 	return max(dirVariance, giVariance);
 }
 
@@ -112,6 +183,7 @@ void main() {
 
 	vec4 rawDir = imageLoad(sr_raw_dir_image, px);
 	vec4 rawGi = imageLoad(sr_raw_gi_image, px);
+	rawGi.rgb = srReconstructGi(px, rawDir);
 
 	if (rawDir.a <= 0.0) {                               // inactive (-1) or sky (0): pass the marker through
 		srMaterialStore(px, even, false);
@@ -131,7 +203,7 @@ void main() {
 	float wsum = 1.0, wsumGi = 1.0;
 	vec3 minDir = rawDir.rgb, maxDir = rawDir.rgb;
 	vec3 minGi = rawGi.rgb, maxGi = rawGi.rgb;
-	float spatialVariance = srSpatialVariance(rawDir.rgb, rawGi.rgb, px, size, centerMaterial);
+	float spatialVariance = srSpatialVariance(rawDir.rgb, px, size, centerMaterial);
 	float varianceGuide = max(spatialVariance, srTemporalVariance(px, even) * 0.5);
 	float varianceSigma = sqrt(varianceGuide) + 0.02;
 	const float atrousKernel[5] = float[5](1.0, 4.0, 6.0, 4.0, 1.0);

@@ -1,10 +1,12 @@
 // Softraced ReSTIR GI pass: temporal + spatial reuse of indirect-light samples, writes sr_raw_gi (and the reservoir for next frame).
 // Phase B improvements: adaptive spatial radius, disocclusion repair, tighter temporal validation, firefly soft-clamp.
 layout (local_size_x = 8, local_size_y = 8) in;
-const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 #include "/lib/Head/Common.inc"
 uniform vec2 screenSize;
+#include "/softraced/sr_gi_resolution.glsl"
+// Keep full-screen dispatch for renderer portability; non-representative invocations exit before GI work.
+const vec2 workGroupsRender = vec2(1.0, 1.0);
 
 // History images hold both ping-pong halves side by side (A: x in [0,W), B: x in [W,2W)); old Oculus/Iris allow only 16 images per pack.
 ivec2 srPA(ivec2 p) { return p; }
@@ -59,9 +61,11 @@ vec3 loadPrevReceiverNormal(ivec2 q, bool even, out bool valid) {
 }
 
 void main() {
-	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 gridPx = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 gridSize = srGiGridSize(screenSize);
+	if (any(greaterThanEqual(gridPx, gridSize))) return;
+	ivec2 px = srGiFullPixel(gridPx, screenSize);
 	ivec2 size = ivec2(screenSize);
-	if (any(greaterThanEqual(px, size))) return;
 	bool even = (frameCounter & 1) == 0;
 	vec3 currentForward = normalize(mat3(gbufferModelViewInverse) * vec3(0.0, 0.0, -1.0));
 	vec3 previousForward = normalize(transpose(mat3(gbufferPreviousModelView)) * vec3(0.0, 0.0, -1.0));
@@ -85,7 +89,7 @@ void main() {
 	vec2 prevUv = prevClip.xy / prevClip.w * 0.5 + 0.5;
 	bool hasTemporal = false;
 	if (!cameraCut && prevClip.w > 0.0 && all(greaterThan(prevUv, vec2(0.0))) && all(lessThan(prevUv, vec2(1.0)))) {
-		ivec2 pq = ivec2(prevUv * screenSize);
+		ivec2 pq = srGiFullPixel(srGiGridPixel(ivec2(prevUv * screenSize), screenSize), screenSize);
 		vec4 history = even ? imageLoad(sr_gi_image, srPB(pq)) : imageLoad(sr_gi_image, srPA(pq));
 		bool historyNormalValid;
 		vec3 historyNormal = loadPrevReceiverNormal(pq, even, historyNormalValid);
@@ -123,11 +127,12 @@ void main() {
 
 	// ------------------------------------------------------------------ spatial reuse (adaptive radius)
 	// Strong history → tighter neighbourhood; weak / missing history → wider search.
-	float spatialRadius = (hasTemporal && acc.M > 4.0 ? 10.0 : (acc.M > 2.0 ? 14.0 : 20.0)) * SR_RESTIR_GI_RADIUS_SCALE;
+	float spatialRadius = (hasTemporal && acc.M > 4.0 ? 10.0 : (acc.M > 2.0 ? 14.0 : 20.0)) * SR_RESTIR_GI_RADIUS_SCALE * SR_GI_EFFECTIVE_SCALE;
 	for (int i = 0; i < SR_RESTIR_GI_SPATIAL; i++) {
 		if (cameraCut) break; // do not pull stale previous-frame samples across a camera cut
 		vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * spatialRadius;
-		ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
+		ivec2 qGrid = clamp(gridPx + ivec2(o), ivec2(0), gridSize - 1);
+		ivec2 q = srGiFullPixel(qGrid, screenSize);
 		vec3 l2, N2; float d2;
 		if (!SrReconstruct(q, l2, N2, d2)) continue;
 		if (dot(N, N2) < 0.9 || abs(d2 - dist) > 0.1 * dist + 0.1) continue;
@@ -138,7 +143,7 @@ void main() {
 		if (sourcePrevClip.w <= 0.0) continue;
 		vec2 sourcePrevUv = sourcePrevClip.xy / sourcePrevClip.w * 0.5 + 0.5;
 		if (any(lessThanEqual(sourcePrevUv, vec2(0.0))) || any(greaterThanEqual(sourcePrevUv, vec2(1.0)))) continue;
-		ivec2 sourcePrevPx = ivec2(sourcePrevUv * screenSize);
+		ivec2 sourcePrevPx = srGiFullPixel(srGiGridPixel(ivec2(sourcePrevUv * screenSize), screenSize), screenSize);
 		vec4 sourceHistory = even ? imageLoad(sr_gi_image, srPB(sourcePrevPx)) : imageLoad(sr_gi_image, srPA(sourcePrevPx));
 		bool sourceHistoryNormalValid;
 		vec3 sourceHistoryNormal = loadPrevReceiverNormal(sourcePrevPx, even, sourceHistoryNormalValid);
@@ -161,7 +166,8 @@ void main() {
 	if (acc.M < 3.0) {
 		for (int i = 0; i < SR_RESTIR_DISOCC; i++) {
 			vec2 o = (vec2(srRand(), srRand()) * 2.0 - 1.0) * float(SR_RESTIR_DISOCC_RADIUS);
-			ivec2 q = clamp(px + ivec2(o), ivec2(0), size - 1);
+			ivec2 qGrid = clamp(gridPx + ivec2(o * SR_GI_EFFECTIVE_SCALE), ivec2(0), gridSize - 1);
+			ivec2 q = srGiFullPixel(qGrid, screenSize);
 			vec3 l2, N2; float d2;
 			if (!SrReconstruct(q, l2, N2, d2)) continue;
 			if (dot(N, N2) < 0.85 || abs(d2 - dist) > 0.15 * dist + 0.15) continue;
