@@ -18,6 +18,15 @@
 struct SrReservoir { float y; float wSum; float M; float W; float age; };
 
 SrReservoir srResEmpty() { return SrReservoir(-1.0, 0.0, 0.0, 0.0, 0.0); }
+
+int srAdaptiveCandidateCount(int maxCandidates, float historyM, float historyAge, float maxAge) {
+    int baseCount = max(maxCandidates, 1);
+    if (historyM < 2.0 || maxAge <= 0.0 || historyAge >= maxAge) return baseCount;
+    float maturity = clamp((historyM - 2.0) / 10.0, 0.0, 1.0);
+    float freshness = clamp(1.0 - historyAge / maxAge, 0.0, 1.0);
+    int reduction = int(floor(maturity * freshness * float(baseCount - 1) + 1e-6));
+    return clamp(baseCount - reduction, 1, baseCount);
+}
 // Age shares the canonical pack's M channel; the fractional 1/64 steps preserve integer sample counts.
 SrReservoir srResLoad(vec4 v) {
 	float representedM = floor(v.z + 1e-4);
