@@ -45,10 +45,12 @@ dependencies {
             it.mappings file("mappings.tiny")
         }
     } else if (target12111) {
-        // Keep Yarn as the intermediary mapping layer so Loom can remap
-        // Fabric API access wideners into Mojang's official namespace.
-        mappings "net.fabricmc:yarn:1.21.11+build.3:v2"
-        mappings loom.officialMojangMappings()
+        // Layer Yarn (intermediary bridge) under official Mojang names so
+        // Loom can remap Fabric API access wideners into the compile namespace.
+        mappings loom.layered {
+            mappings "net.fabricmc:yarn:1.21.11+build.3:v2"
+            officialMojangMappings()
+        }
     } else {
         mappings loom.officialMojangMappings()
     }
