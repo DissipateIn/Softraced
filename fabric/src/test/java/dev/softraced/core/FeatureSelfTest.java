@@ -10,6 +10,10 @@ public final class FeatureSelfTest {
     /** Run deterministic engine fixtures without the production per-tick time cap. */
     static void exhaustive(SrEngine e) { e.config.perfMode = SrConfig.PERF_OFF; e.config.scanColumnsPerTick = 2000; e.config.scanBudgetOverrideNanos = Long.MAX_VALUE; }
 
+    static boolean waterAtRayOrigin(boolean sourceVoxelIsWater, double sourceY, double sourceSurfaceY) {
+        return sourceVoxelIsWater && sourceY < sourceSurfaceY;
+    }
+
     static double waterInterfaceReflectance(double cosTheta, boolean enteringWater) {
         double cosI = Math.max(0.0, Math.min(1.0, cosTheta));
         double n1 = enteringWater ? 1.0 : 1.333;
@@ -46,6 +50,12 @@ public final class FeatureSelfTest {
 
     public static void main(String[] a) throws Exception {
         ShaderIntegrationContractReference.run();
+        check(!waterAtRayOrigin(false, 0.25, 0.75),
+                "horizontal water entry starts in air even when the ray later enters a water voxel below its surface");
+        check(waterAtRayOrigin(true, 0.25, 0.75),
+                "a ray originating inside the water volume starts in the water medium");
+        check(!waterAtRayOrigin(true, 0.9, 0.75),
+                "a ray originating above a fluid surface starts in air within a water voxel");
         double normalIncidenceFresnel = waterInterfaceReflectance(1.0, true);
         check(Math.abs(normalIncidenceFresnel - 0.0203731878419714) < 1e-12,
                 "air-water normal-incidence Fresnel reflectance matches the unpolarized dielectric solution");
