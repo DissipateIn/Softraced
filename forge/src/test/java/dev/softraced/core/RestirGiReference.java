@@ -349,12 +349,8 @@ public final class RestirGiReference {
         check(!historySurfaceMatches(0.0, 10.0, decodedReceiverNormal, normal, true), "temporal GI history rejects missing history");
         check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, normal, false),
                 "temporal GI history rejects invalid direct-reservoir history");
-        check(Math.abs(temporalReuseM(20.0, 20.0) - 20.0) < 1e-12,
-                "GI temporal reuse retains full represented history below its M cap");
-        check(Math.abs(temporalReuseM(20.0, 20.0) - 20.0) < 1e-12,
-                "GI temporal reuse does not apply a heuristic motion-confidence fade");
-        check(temporalReuseM(20.0, 20.0) == temporalReuseM(20.0, 20.0),
-                "GI temporal sample weight is independent of motion after surface validation");
+        check(Math.abs(temporalReuseM(20.0, 12.0) - 12.0) < 1e-12,
+                "GI temporal reuse caps represented history at the configured M limit");
         check(Math.abs(temporalReuseM(8.0, 20.0) - 8.0) < 1e-12,
                 "GI temporal reuse preserves history M below the cap");
 
