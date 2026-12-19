@@ -347,14 +347,14 @@ void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float ligh
 	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
 	if (!h.hit) {
-		hitPos = pos + dir * 1.0e4;
+		hitPos = o + dir * 1.0e4;
 		Lo = srSkyAt(dir, sky);
 		// Visibility and translucent throughput are evaluated at the destination
 		// after reservoir selection, not baked into a source-receiver reservoir.
 		hitNormal = vec3(0.0);
 		return;
 	}
-	hitPos = pos + dir * h.t;
+	hitPos = o + dir * h.t;
 	hitNormal = vec3(h.normal);
 	// Store source-side outgoing radiance; receiver visibility is applied after reservoir selection.
 	Lo = srShadeHit(h, o + dir * h.t, sky, lightScale);
