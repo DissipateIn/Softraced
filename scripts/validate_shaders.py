@@ -222,6 +222,8 @@ def main() -> None:
     trace_source = (SHADERS / "program" / "Softraced_trace.comp").read_text(encoding="utf-8")
     if "return srCosineHemisphere(Ng);" not in lighting_source or "float gcos = dot(Ng, gRayDir);" not in trace_source:
         raise SystemExit("ReSTIR GI initial reservoir weight must match its geometric-normal cosine proposal PDF")
+    if "if (dot(N, N) < 0.5) return vec3(0.0);" not in lighting_source or "N = normalize(N);" not in lighting_source:
+        raise SystemExit("GI hit shading must reject degenerate normals and normalize edge/corner hit normals")
     if "hitPos = o + dir * h.t;" not in lighting_source or "hitPos = o + dir * 1.0e4;" not in lighting_source or "vec3 gRayOrigin = local + Ng * 0.02;" not in trace_source or "normalize(gHit - gRayOrigin)" not in trace_source:
         raise SystemExit("ReSTIR GI sample hit positions and proposal PDF must use the exact offset ray origin")
     if "temporalConfidence" in gi_source or "sourceConfidence" in gi_source:
