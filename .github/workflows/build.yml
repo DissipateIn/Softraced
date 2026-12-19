@@ -101,12 +101,35 @@ jobs:
           VERSION=$(sed -n 's/^target12111_fabric_api_version=//p' gradle.properties)
           test -n "$VERSION"
           URL_VERSION="${VERSION//+/%2B}"
+          POM_URL="https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/$URL_VERSION/fabric-api-$URL_VERSION.pom"
+          curl -fL --retry 5 --retry-delay 2 "$POM_URL" -o /tmp/fabric-api-12111.pom
           mkdir -p libs/compile-only
-          for MODULE in fabric-api-base fabric-lifecycle-events-v1 fabric-command-api-v2; do
-            URL="https://maven.fabricmc.net/net/fabricmc/fabric-api/$MODULE/$URL_VERSION/$MODULE-$URL_VERSION.jar"
-            curl -fL --retry 5 --retry-delay 2 "$URL" -o "libs/compile-only/$MODULE-$VERSION.jar"
-            jar tf "libs/compile-only/$MODULE-$VERSION.jar" >/dev/null
-          done
+          while read -r MODULE MODULE_VERSION; do
+            URL_MODULE_VERSION="${MODULE_VERSION//+/%2B}"
+            URL="https://maven.fabricmc.net/net/fabricmc/fabric-api/$MODULE/$URL_MODULE_VERSION/$MODULE-$URL_MODULE_VERSION.jar"
+            curl -fL --retry 5 --retry-delay 2 "$URL" -o "libs/compile-only/$MODULE-$MODULE_VERSION.jar"
+            jar tf "libs/compile-only/$MODULE-$MODULE_VERSION.jar" >/dev/null
+          done < <(python3 - /tmp/fabric-api-12111.pom <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          namespace = {"m": "http://maven.apache.org/POM/4.0.0"}
+          wanted = {"fabric-api-base", "fabric-lifecycle-events-v1", "fabric-command-api-v2"}
+          root = ET.parse(sys.argv[1]).getroot()
+          found = {}
+          for dependency in root.findall("./m:dependencies/m:dependency", namespace):
+              group = dependency.findtext("m:groupId", default="", namespaces=namespace)
+              artifact = dependency.findtext("m:artifactId", default="", namespaces=namespace)
+              version = dependency.findtext("m:version", default="", namespaces=namespace)
+              if group == "net.fabricmc.fabric-api" and artifact in wanted and version:
+                  found[artifact] = version
+          missing = wanted - found.keys()
+          if missing:
+              raise SystemExit(f"Missing Fabric API modules in POM: {sorted(missing)}")
+          for artifact in sorted(found):
+              print(artifact, found[artifact])
+          PY
+          )
           python3 - <<'PY'
           import json
           import zipfile
