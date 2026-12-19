@@ -230,6 +230,10 @@ def main() -> None:
         raise SystemExit("ReSTIR GI selected-path visibility must offset from the destination receiver along its geometric normal")
     if "vec3 srGiGeometricNormal(ivec2 px, vec3 N)" not in gi_source or "#ifdef SR_GI_NORMALMAP" not in gi_source or "vec3 gw = normalize(mat3(gbufferModelViewInverse) * gv);" not in gi_source:
         raise SystemExit("ReSTIR GI must reconstruct the geometric normal when normal mapping is enabled")
+    if "return false;" not in lighting_source or "all(equal(h.normal, ivec3(0)))" not in lighting_source or "gSampleValid ? 1.0 : 0.0" not in trace_source:
+        raise SystemExit("ReSTIR GI must reject zero-normal opaque self-hits instead of encoding them as sky samples")
+    if "acc.M = own.M;" not in gi_source or "own.M > 0.0 && own.W > 0.0" not in gi_source:
+        raise SystemExit("Invalid fresh GI self-hits must not seed the reservoir represented sample count")
     if "srTransmittance(o, hitPos)" in lighting_source or "srTransmittance(o, o + dir * maxDist)" in lighting_source:
         raise SystemExit("ReSTIR GI reservoirs must store outgoing radiance without source-receiver visibility baked in")
     if "srGiSoftClampW" in gi_source or "clamp(J, 0.1, 10.0)" in reservoir_source:
