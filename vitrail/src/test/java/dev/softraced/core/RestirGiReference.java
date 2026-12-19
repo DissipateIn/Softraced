@@ -89,6 +89,10 @@ public final class RestirGiReference {
         return valid ? 1 : 0;
     }
 
+    private static double waterBeerLambert(double absorption, double segmentLength) {
+        return Math.exp(-Math.max(0.0, absorption) * Math.max(0.0, segmentLength));
+    }
+
     private static double[] normalize(double[] v) {
         return scale(v, 1.0 / Math.sqrt(dot(v, v)));
     }
@@ -319,6 +323,11 @@ public final class RestirGiReference {
                 "an opaque voxel face hit remains a valid GI sample");
         check(!giTraceSampleValid(true, 0, 0, 0) && giInitialRepresentedSamples(false) == 0,
                 "a zero-normal t=0 opaque self-hit is rejected and contributes no reservoir samples");
+
+        check(Math.abs(waterBeerLambert(0.8, 0.25) - Math.exp(-0.2)) < 1e-12,
+                "water absorption attenuates a short segment contained entirely in one endpoint voxel");
+        check(waterBeerLambert(0.8, 0.0) == 1.0 && waterBeerLambert(-0.8, 0.25) == 1.0,
+                "water absorption remains neutral for zero-length segments and non-positive coefficients");
 
         double[][] faceColors = {
                 {1.0, 0.0, 0.0}, {1.0, 0.0, 0.0},
