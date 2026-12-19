@@ -221,6 +221,25 @@ public final class FeatureSelfTest {
                         && Math.abs(seamWaterVisibility[2] - expectedSeamWaterTransmission) < 1e-5,
                 "crossing a continuous same-fluid voxel seam preserves one Beer-Lambert water segment");
 
+        // A diagonal ray that starts in water and rises through a sloped top surface
+        // must absorb only to the intersection, then apply water-to-air Fresnel once.
+        float[] diagonalExitVisibility = new float[3];
+        VoxelTracer.transmittance(seamWater, waterPalette,
+                1.25, 1.5, 1.5, 1.75, 2.3, 1.5,
+                VoxelTracer.TRANSPARENCY_PER_VOXEL, diagonalExitVisibility);
+        double diagonalRayLength = Math.sqrt(0.5 * 0.5 + 0.8 * 0.8);
+        double diagonalSurfaceSlope = 0.25;
+        double diagonalSurfaceT = 0.0625 * diagonalRayLength / (0.8 - 0.5 * diagonalSurfaceSlope);
+        double diagonalIncidenceCosine = (0.8 - 0.5 * diagonalSurfaceSlope)
+                / diagonalRayLength / Math.sqrt(1.0 + diagonalSurfaceSlope * diagonalSurfaceSlope);
+        float diagonalExitTransmission = 1f - VoxelTracer.waterInterfaceReflectance(
+                diagonalIncidenceCosine, false);
+        float expectedDiagonalExit = diagonalExitTransmission * (float) Math.exp(-0.2 * diagonalSurfaceT);
+        check(Math.abs(diagonalExitVisibility[0] - expectedDiagonalExit) < 1e-5
+                        && Math.abs(diagonalExitVisibility[1] - expectedDiagonalExit) < 1e-5
+                        && Math.abs(diagonalExitVisibility[2] - expectedDiagonalExit) < 1e-5,
+                "diagonal water-to-air surface crossing applies one Fresnel event after in-water absorption");
+
         // ---- transmittance: partial blocks block light ----
         float[] pal = new float[SrLayout.MAX_PALETTE * 4]; float[] out = new float[3];
         VoxelTracer.transmittance(g, pal, 10.5, 10.25, 7.5, 10.5, 10.25, 13.5, out);
