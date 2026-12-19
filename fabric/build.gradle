@@ -65,7 +65,9 @@ tasks.named("remapSourcesJar") { enabled = false }
 tasks.named("processResources", ProcessResources).configure {
     from('../pack/shaders/softraced_lights.json') { rename { 'softraced_lights.json' } }
     if (target12111) {
-        exclude 'fabric.mod.json'
+        // Exclude only the 26.3 metadata file. A global string exclude also
+        // removes the replacement 1.21.11 fabric.mod.json from the added source root.
+        exclude { details -> details.file == file('src/main/resources/fabric.mod.json') }
         from('src/12111/resources') { include 'fabric.mod.json' }
     }
     def props = [
