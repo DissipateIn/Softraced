@@ -6,7 +6,7 @@ import dev.softraced.iris.PackFiles;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -56,9 +56,9 @@ public final class SoftracedClient implements ClientModInitializer {
         configDir = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir();
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
-            ClientCommands.literal("softraced")
-                .then(ClientCommands.literal("settings").executes(source -> { openSettingsNext = true; return 1; }))
-                .then(ClientCommands.literal("reload").executes(source -> {
+            ClientCommandManager.literal("softraced")
+                .then(ClientCommandManager.literal("settings").executes(source -> { openSettingsNext = true; return 1; }))
+                .then(ClientCommandManager.literal("reload").executes(source -> {
                     ensureConfig();
                     worker.lock();
                     try { loadConfig(); BlockTextures.clear(); engine.resetWorld(); uploader.invalidate(); }
@@ -66,9 +66,9 @@ public final class SoftracedClient implements ClientModInitializer {
                     say("Softraced config and resource-pack textures reloaded");
                     return 1;
                 }))
-                .then(ClientCommands.literal("export")
+                .then(ClientCommandManager.literal("export")
                     .executes(source -> export(engine.config.exportRadius))
-                    .then(ClientCommands.argument("radius", IntegerArgumentType.integer(1, 127))
+                    .then(ClientCommandManager.argument("radius", IntegerArgumentType.integer(1, 127))
                         .executes(source -> export(IntegerArgumentType.getInteger(source, "radius")))))));
         LOG.info("Softraced Minecraft 1.21.11 foundation initialized");
     }
@@ -77,8 +77,8 @@ public final class SoftracedClient implements ClientModInitializer {
         final ClientLevel level;
         final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         Level(ClientLevel level) { this.level = level; }
-        public int minY() { return level.getMinBuildHeight(); }
-        public int maxYExclusive() { return level.getMaxBuildHeight(); }
+        public int minY() { return level.getMinY(); }
+        public int maxYExclusive() { return level.getMinY() + level.getHeight(); }
         public Object stateAt(int x, int y, int z) { return level.getBlockState(pos.set(x, y, z)); }
         public BlockData describe(Object state) { return SoftracedClient.describe((BlockState) state); }
     }
@@ -86,7 +86,7 @@ public final class SoftracedClient implements ClientModInitializer {
     static BlockData describe(BlockState state) {
         if (state.isAir()) return BlockData.airBlock();
         String key = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-        boolean opaque = state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+        boolean opaque = state.isSolidRender();
         List<double[]> boxes = null;
         if (!opaque) {
             VoxelShape shape = state.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
@@ -105,8 +105,13 @@ public final class SoftracedClient implements ClientModInitializer {
     private static String stateKey(String key, BlockState state) {
         List<String> properties = new ArrayList<>();
         state.getValues().forEach((property, value) ->
-            properties.add(property.getName() + "=" + property.getName(value)));
+            properties.add(property.getName() + "=" + propertyValueName(property, value)));
         return BlockStateKey.format(key, properties);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static String propertyValueName(net.minecraft.world.level.block.state.properties.Property property, Comparable value) {
+        return property.getName(value);
     }
 
     private static BlockData held(ItemStack stack) {
@@ -164,9 +169,6 @@ public final class SoftracedClient implements ClientModInitializer {
         uploader.tick(engine);
     }
 
-    // Serializes engine mutations with commands and settings; never runs world access on a worker.
-    private final SrWorker worker = new SrWorker(50);
-
     private void ensureConfig() {
         if (configLoaded) return;
         configLoaded = true;
@@ -220,7 +222,7 @@ public final class SoftracedClient implements ClientModInitializer {
             }
             int key = engine.config.settingsKey;
             if (key <= 0 || mc.screen != null) { keyWasDown = false; return; }
-            boolean down = GLFW.glfwGetKey(mc.getWindow().getWindow(), key) == GLFW.GLFW_PRESS;
+            boolean down = GLFW.glfwGetKey(mc.getWindow().handle(), key) == GLFW.GLFW_PRESS;
             if (down && !keyWasDown) mc.setScreen(settingsScreen(null));
             keyWasDown = down;
         } catch (Throwable t) { keyWasDown = false; }
@@ -285,6 +287,6 @@ public final class SoftracedClient implements ClientModInitializer {
 
     private static void say(String message) {
         var player = Minecraft.getInstance().player;
-        if (player != null) player.sendSystemMessage(Component.literal("[Softraced] " + message));
+        if (player != null) player.displayClientMessage(Component.literal("[Softraced] " + message), false);
     }
 }
