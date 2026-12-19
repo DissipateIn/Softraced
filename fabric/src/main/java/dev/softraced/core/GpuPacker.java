@@ -27,11 +27,78 @@ public final class GpuPacker {
         return packed.toArray(new ByteBuffer[0]);
     }
 
+
+    /** Result of packing one independently versioned SSBO payload. */
+    public record PreparedBuffer(int bufferIndex, int versionIndex, long version,
+                                 ByteBuffer fullData, BufferUpdate update) {}
+
+    /**
+     * Packs every changed voxel/palette SSBO concurrently. Dirty ranges are claimed on the
+     * coordinator before dispatch; workers only read stable engine arrays while the caller
+     * holds the engine lock. Versions are committed by the caller only after every task succeeds.
+     */
+    public static java.util.List<PreparedBuffer> packDirtyBuffers(
+            VoxelGrid grid, BlockPalette palette, long[] uploadedVersions) {
+        java.util.List<java.util.concurrent.Callable<PreparedBuffer>> tasks = new java.util.ArrayList<>(6);
+        if (palette.faceVersion() != uploadedVersions[0]) {
+            final long version = palette.faceVersion();
+            tasks.add(() -> new PreparedBuffer(SrLayout.BUF_FACES, 0, version, faces(palette), null));
+        }
+        if (grid.shapes.version() != uploadedVersions[1]) {
+            final long version = grid.shapes.version();
+            tasks.add(() -> new PreparedBuffer(SrLayout.BUF_SHAPES, 1, version, shapes(grid.shapes), null));
+        }
+        if (grid.brickIndexVersion() != uploadedVersions[2]) {
+            final long version = grid.brickIndexVersion();
+            final int[] range = grid.consumeBrickIndexDirtyRange();
+            final int count = range[1] - range[0];
+            final boolean full = uploadedVersions[2] < 0L || count <= 0
+                    || (long) count * Integer.BYTES >= SrLayout.SIZE_BRICK_INDEX / 2L;
+            tasks.add(() -> full
+                    ? new PreparedBuffer(SrLayout.BUF_BRICK_INDEX, 2, version, brickIndex(grid), null)
+                    : new PreparedBuffer(SrLayout.BUF_BRICK_INDEX, 2, version, null,
+                        new BufferUpdate(SrLayout.BUF_BRICK_INDEX, (long) range[0] * Integer.BYTES,
+                                brickIndexRange(grid, range[0], count))));
+        }
+        if (grid.occupancyVersion() != uploadedVersions[3]) {
+            final long version = grid.occupancyVersion();
+            final int[] range = grid.consumeOccupancyDirtyRange();
+            final int count = range[1] - range[0];
+            final long bytes = (long) count * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES;
+            final boolean full = uploadedVersions[3] < 0L || count <= 0 || bytes >= SrLayout.SIZE_OCCUPANCY / 2L;
+            tasks.add(() -> full
+                    ? new PreparedBuffer(SrLayout.BUF_OCCUPANCY, 3, version, occupancy(grid), null)
+                    : new PreparedBuffer(SrLayout.BUF_OCCUPANCY, 3, version, null,
+                        new BufferUpdate(SrLayout.BUF_OCCUPANCY,
+                                (long) range[0] * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES,
+                                occupancyRange(grid, range[0], count))));
+        }
+        if (grid.blockIdVersion() != uploadedVersions[4]) {
+            final long version = grid.blockIdVersion();
+            final int[] range = grid.consumeBlockIdDirtyRange();
+            final int count = range[1] - range[0];
+            final long bytes = (long) count * VoxelGrid.BRICK_VOXELS * Short.BYTES;
+            final boolean full = uploadedVersions[4] < 0L || count <= 0 || bytes >= SrLayout.SIZE_BLOCK_IDS / 2L;
+            tasks.add(() -> full
+                    ? new PreparedBuffer(SrLayout.BUF_BLOCK_IDS, 4, version, blockIds(grid), null)
+                    : new PreparedBuffer(SrLayout.BUF_BLOCK_IDS, 4, version, null,
+                        new BufferUpdate(SrLayout.BUF_BLOCK_IDS,
+                                (long) range[0] * VoxelGrid.BRICK_VOXELS * Short.BYTES,
+                                blockIdsRange(grid, range[0], count))));
+        }
+        if (palette.paletteVersion() != uploadedVersions[5]) {
+            final long version = palette.paletteVersion();
+            tasks.add(() -> new PreparedBuffer(SrLayout.BUF_PALETTE, 5, version, palette(palette), null));
+        }
+        return SrTaskPool.shared().invokeAll(tasks);
+    }
+
     public static ByteBuffer alloc(int bytes) { return ByteBuffer.allocateDirect(bytes).order(ByteOrder.LITTLE_ENDIAN); }
 
     public static ByteBuffer brickIndex(VoxelGrid g) {
         ByteBuffer b = alloc(SrLayout.SIZE_BRICK_INDEX);
-        b.asIntBuffer().put(g.brickIndexData(), 0, SrLayout.BRICK_CELLS);
+        int[] cells = g.brickIndexData();
+        b.asIntBuffer().put(cells, 0, Math.min(cells.length, SrLayout.BRICK_CELLS));
         return b;
     }
 
@@ -46,7 +113,8 @@ public final class GpuPacker {
 
     public static ByteBuffer occupancy(VoxelGrid g) {
         ByteBuffer b = alloc(SrLayout.SIZE_OCCUPANCY);
-        b.asIntBuffer().put(g.occupancyData(), 0, SrLayout.MAX_SLOTS * SrLayout.OCC_UINTS_PER_SLOT);
+        int[] data = g.occupancyData();
+        b.asIntBuffer().put(data, 0, Math.min(data.length, SrLayout.MAX_SLOTS * SrLayout.OCC_UINTS_PER_SLOT));
         return b;
     }
 
@@ -65,7 +133,7 @@ public final class GpuPacker {
     public static ByteBuffer blockIds(VoxelGrid g) {
         ByteBuffer b = alloc(SrLayout.SIZE_BLOCK_IDS);
         short[] ids = g.blockIdData();
-        b.asShortBuffer().put(ids, 0, SrLayout.MAX_SLOTS * VoxelGrid.BRICK_VOXELS);   // LE shorts == packed pairs
+        b.asShortBuffer().put(ids, 0, Math.min(ids.length, SrLayout.MAX_SLOTS * VoxelGrid.BRICK_VOXELS)); // LE shorts == packed pairs
         return b;
     }
 

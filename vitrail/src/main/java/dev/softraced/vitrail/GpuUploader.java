@@ -145,46 +145,12 @@ public final class GpuUploader {
                     || palette.paletteVersion() != uploadedVersions[5];
             if (dirty && ticksSinceFull >= engine.config.uploadMinTicks(SrLayout.wide())) {
                 p = new Packed();
-                if (palette.faceVersion() != uploadedVersions[0]) { p.data[SrLayout.BUF_FACES] = GpuPacker.faces(palette); uploadedVersions[0] = palette.faceVersion(); }
-                if (grid.shapes.version() != uploadedVersions[1]) { p.data[SrLayout.BUF_SHAPES] = GpuPacker.shapes(grid.shapes); uploadedVersions[1] = grid.shapes.version(); }
-                if (grid.brickIndexVersion() != uploadedVersions[2]) {
-        int[] range = grid.consumeBrickIndexDirtyRange();
-        int count = range[1] - range[0];
-        if (uploadedVersions[2] < 0L || count <= 0 || (long) count * Integer.BYTES >= SrLayout.SIZE_BRICK_INDEX / 2L) {
-            p.data[SrLayout.BUF_BRICK_INDEX] = GpuPacker.brickIndex(grid);
-        } else {
-            p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BRICK_INDEX,
-                    (long) range[0] * Integer.BYTES, GpuPacker.brickIndexRange(grid, range[0], count)));
-        }
-        uploadedVersions[2] = grid.brickIndexVersion();
-    }
-    if (grid.occupancyVersion() != uploadedVersions[3]) {
-        int[] range = grid.consumeOccupancyDirtyRange();
-        int count = range[1] - range[0];
-        long bytes = (long) count * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES;
-        if (uploadedVersions[3] < 0L || count <= 0 || bytes >= SrLayout.SIZE_OCCUPANCY / 2L) {
-            p.data[SrLayout.BUF_OCCUPANCY] = GpuPacker.occupancy(grid);
-        } else {
-            p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_OCCUPANCY,
-                    (long) range[0] * SrLayout.OCC_UINTS_PER_SLOT * Integer.BYTES,
-                    GpuPacker.occupancyRange(grid, range[0], count)));
-        }
-        uploadedVersions[3] = grid.occupancyVersion();
-    }
-    if (grid.blockIdVersion() != uploadedVersions[4]) {
-        int[] range = grid.consumeBlockIdDirtyRange();
-        int count = range[1] - range[0];
-        long bytes = (long) count * VoxelGrid.BRICK_VOXELS * Short.BYTES;
-        if (uploadedVersions[4] < 0L || count <= 0 || bytes >= SrLayout.SIZE_BLOCK_IDS / 2L) {
-            p.data[SrLayout.BUF_BLOCK_IDS] = GpuPacker.blockIds(grid);
-        } else {
-            p.updates.add(new GpuPacker.BufferUpdate(SrLayout.BUF_BLOCK_IDS,
-                    (long) range[0] * VoxelGrid.BRICK_VOXELS * Short.BYTES,
-                    GpuPacker.blockIdsRange(grid, range[0], count)));
-        }
-        uploadedVersions[4] = grid.blockIdVersion();
-    }
-if (palette.paletteVersion() != uploadedVersions[5]) { p.data[SrLayout.BUF_PALETTE] = GpuPacker.palette(palette); uploadedVersions[5] = palette.paletteVersion(); }
+                
+                for (GpuPacker.PreparedBuffer prepared : GpuPacker.packDirtyBuffers(grid, palette, uploadedVersions)) {
+                    if (prepared.fullData() != null) p.data[prepared.bufferIndex()] = prepared.fullData();
+                    if (prepared.update() != null) p.updates.add(prepared.update());
+                    uploadedVersions[prepared.versionIndex()] = prepared.version();
+                }
                 originX = grid.originX(); originY = grid.originY(); originZ = grid.originZ();
                 ticksSinceFull = 0; sentFull = true;
             }
