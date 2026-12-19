@@ -467,7 +467,7 @@ jobs:
       - name: Run Minecraft 26.2 with Fabric, Vitrail, Sodium 0.9.2 and Softraced
         run: |
           set -euo pipefail
-          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX +render -noreset" java -jar headlessmc.jar launch --offline --jvm "-Djava.awt.headless=true -Dsodium.checks.issue2561=false" fabric 26.2
+          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX +render -noreset" java -jar headlessmc.jar launch --offline --jvm "-Djava.awt.headless=true -XX:StackShadowPages=32 -Dsodium.checks.issue2561=false" fabric 26.2
       - name: Verify Softraced and Vitrail initialized on Vulkan
         if: success()
         run: |
@@ -490,6 +490,7 @@ jobs:
             run/config/
             run/mods/
             run/options.txt
+            run/hs_err_pid*.log
   verify_loader_jars:
     name: Verify packaged JARs for every supported target
     needs: [forge, neoforge, fabric, fabric_12111, vitrail]
