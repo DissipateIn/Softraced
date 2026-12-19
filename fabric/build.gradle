@@ -86,7 +86,9 @@ tasks.named("processResources", ProcessResources).configure {
 
 if (target12111) {
     sourceSets.main.java.srcDir 'src/12111/java'
-    sourceSets.main.java.exclude(
+    // These replacements are incompatible with 1.21.11, but the same relative
+    // paths may exist in src/12111/java. Exclude only the shared 26.3 files.
+    def incompatible12111Sources = [
         'dev/softraced/client/BlockTextures.java',
         'dev/softraced/client/Compat.java',
         'dev/softraced/client/ModMenuIntegration.java',
@@ -95,7 +97,12 @@ if (target12111) {
         'dev/softraced/iris/GpuUploader.java',
         'dev/softraced/iris/IrisBridge.java',
         'dev/softraced/iris/PackFiles.java'
-    )
+    ] as Set
+    def sharedSourceRoot = file('src/main/java').canonicalFile.toPath()
+    sourceSets.main.java.exclude { details ->
+        details.file.canonicalFile.toPath().startsWith(sharedSourceRoot) &&
+            incompatible12111Sources.contains(details.path)
+    }
 }
 
 if (!target12111) {
