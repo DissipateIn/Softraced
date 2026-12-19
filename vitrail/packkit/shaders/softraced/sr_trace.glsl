@@ -328,7 +328,7 @@ vec3 srTransmittance(vec3 a, vec3 b) {
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
         float tieEpsilon = srDdaTieEpsilon(nextT);
         bvec3 crossed = lessThanEqual(tMax, vec3(nextT + tieEpsilon));
-        if (inside && v != v0 && v != vEnd) {
+        if (inside) {
             int slot = srSlotOf(v);
             if (slot < 0) {
                 // An unallocated 8^3 brick contains no occupied voxels; DDA-skip it
@@ -354,13 +354,16 @@ vec3 srTransmittance(vec3 a, vec3 b) {
                 } while (all(equal(v >> 3, emptyBrick)) && i < SR_MAX_STEPS);
                 continue;
             }
+            bool endpointVoxel = v == v0 || v == vEnd;
             uint k = srKind(v, slot);
-            if (k == SR_KIND_OPAQUE) return vec3(0.0);
-            if (k == SR_KIND_PARTIAL) {
+            // Preserve endpoint exclusion for opaque/partial blockers. Water is
+            // attenuating media, so its in-voxel segment must still be integrated.
+            if (k == SR_KIND_OPAQUE && !endpointVoxel) return vec3(0.0);
+            if (k == SR_KIND_PARTIAL && !endpointVoxel) {
                 float th = srPartialHit(srBlockId(v), a, d, v, t, nextT, nn);
                 if (th >= 0.0 && th <= len) return vec3(0.0);
             }
-            if (k == SR_KIND_TRANSLUCENT) {
+            if (k == SR_KIND_TRANSLUCENT && !endpointVoxel) {
                 SrPalEntry p = srPalette[srBlockId(v) & 0xFFFu];
                 if (p.colorOpacity.a >= 0.0) {
                     #if SR_TRANSPARENCY_MODE == 0

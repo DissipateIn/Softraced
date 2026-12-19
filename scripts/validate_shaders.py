@@ -236,6 +236,9 @@ def main() -> None:
         raise SystemExit("ReSTIR GI must reconstruct the geometric normal when normal mapping is enabled")
     if "return false;" not in lighting_source or "all(equal(h.normal, ivec3(0)))" not in lighting_source or "gSampleValid ? 1.0 : 0.0" not in trace_source:
         raise SystemExit("ReSTIR GI must reject zero-normal opaque self-hits instead of encoding them as sky samples")
+    transmittance_source = (SHADERS / "softraced" / "sr_trace.glsl").read_text(encoding="utf-8")
+    if "bool endpointVoxel = v == v0 || v == vEnd;" not in transmittance_source or "k == SR_KIND_TRANSLUCENT && !endpointVoxel" not in transmittance_source or "if (waterStart || waterEnd)" not in transmittance_source:
+        raise SystemExit("Water absorption must include endpoint-voxel segments while opaque and partial endpoint blockers remain excluded")
     if "any(notEqual(finalHit.normal, ivec3(0)))" not in lighting_source or "any(notEqual(reflectedHit.normal, ivec3(0)))" not in lighting_source or "any(notEqual(cappedHit.normal, ivec3(0)))" not in lighting_source:
         raise SystemExit("Water-refraction GI branches must not shade zero-normal opaque self-hits as arbitrary block faces")
     if "acc.M = own.M;" not in gi_source or "own.M > 0.0 && own.W > 0.0" not in gi_source:
