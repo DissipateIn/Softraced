@@ -66,6 +66,48 @@ public final class FeatureSelfTest {
         check(waterInterfaceReflectance(0.8, false) < 1.0
                         && waterInterfaceReflectance(0.8, false) >= 0.0,
                 "water-to-air incidence below the critical angle has finite Fresnel reflectance");
+        double criticalCosine = Math.sqrt(1.0 - (1.0 / 1.333) * (1.0 / 1.333));
+        check(Math.abs(waterInterfaceReflectance(criticalCosine, false) - 1.0) < 1e-12,
+                "water-to-air Fresnel reflectance reaches unity at the critical angle");
+        check(waterInterfaceReflectance(criticalCosine - 1e-6, false) == 1.0,
+                "water-to-air incidence just beyond the critical angle remains total internal reflection");
+        double justBelowCriticalReflectance = waterInterfaceReflectance(criticalCosine + 1e-4, false);
+        check(justBelowCriticalReflectance < 1.0 && justBelowCriticalReflectance > 0.9,
+                "water-to-air reflectance approaches unity continuously just below the critical angle");
+        double grazingAirEntryReflectance = waterInterfaceReflectance(0.01, true);
+        check(grazingAirEntryReflectance > 0.9 && grazingAirEntryReflectance < 1.0,
+                "near-grazing air-to-water incidence has high but finite Fresnel reflectance");
+        double enteringCosine = 0.8;
+        double transmittedCosine = Math.sqrt(1.0 - (1.0 / 1.333) * (1.0 / 1.333)
+                * (1.0 - enteringCosine * enteringCosine));
+        check(Math.abs(waterInterfaceReflectance(enteringCosine, true)
+                        - waterInterfaceReflectance(transmittedCosine, false)) < 1e-12,
+                "air-to-water and reciprocal water-to-air angles produce equal Fresnel reflectance");
+        // A ray exactly on a sloped fluid surface must classify its medium at the same
+        // direction-offset point used by the shader, not at the unshifted surface point.
+        VoxelGrid slopedWater = new VoxelGrid(16, 8, 8);
+        slopedWater.setOrigin(0, 0, 0);
+        slopedWater.setFluid(1, 1, 1, 1, 0.5f);
+        slopedWater.setFluid(2, 1, 1, 1, 1.0f);
+        float[] waterPalette = new float[SrLayout.MAX_PALETTE * 4];
+        waterPalette[4] = waterPalette[5] = waterPalette[6] = 0.2f;
+        waterPalette[7] = -1.0f;
+        long sourceFluidCorners = FluidSurface.corners(slopedWater, 1, 1, 1, 1);
+        double surfaceOriginY = 1.0 + FluidSurface.height(sourceFluidCorners, 0.5, 0.5);
+        float[] slopedWaterVisibility = new float[3];
+        VoxelTracer.transmittance(slopedWater, waterPalette,
+                1.5, surfaceOriginY, 1.5, 2.25, surfaceOriginY, 1.5,
+                VoxelTracer.TRANSPARENCY_PER_VOXEL, slopedWaterVisibility);
+        double slopedIncidenceCosine = FluidSurface.incidenceCosine(sourceFluidCorners,
+                0.5, 0.5, 1.0, 0.0, 0.0);
+        float slopedEntryTransmission = 1f - VoxelTracer.waterInterfaceReflectance(
+                slopedIncidenceCosine, true);
+        float expectedSlopedWaterTransmission = slopedEntryTransmission * (float) Math.exp(-0.2 * 0.75);
+        check(Math.abs(slopedWaterVisibility[0] - expectedSlopedWaterTransmission) < 1e-5
+                        && Math.abs(slopedWaterVisibility[1] - expectedSlopedWaterTransmission) < 1e-5
+                        && Math.abs(slopedWaterVisibility[2] - expectedSlopedWaterTransmission) < 1e-5,
+                "CPU transmittance applies sloped-surface entry Fresnel and Beer-Lambert absorption when a horizontal ray enters rising water");
+
         // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
         check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
             && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
@@ -155,6 +197,53 @@ public final class FeatureSelfTest {
             if (brute != h.hit || (brute && Math.abs(bt - h.t) > 0.02)) bad++;
         }
         check(bad <= tested / 100, "stair sub-voxel DDA matches fine marching (" + bad + "/" + tested + " off)");
+
+        // Adjacent same-fluid voxels reconstruct identical shared edge heights.
+        // A ray fully below that continuous surface must not receive a second
+        // Fresnel event or reset its Beer-Lambert path at the voxel seam.
+        VoxelGrid seamWater = new VoxelGrid(16, 8, 8);
+        seamWater.setOrigin(0, 0, 0);
+        seamWater.setFluid(1, 1, 1, 1, 0.5f);
+        seamWater.setFluid(2, 1, 1, 1, 1.0f);
+        long leftFluidCorners = FluidSurface.corners(seamWater, 1, 1, 1, 1);
+        long rightFluidCorners = FluidSurface.corners(seamWater, 2, 1, 1, 1);
+        double leftSeamHeight = FluidSurface.height(leftFluidCorners, 1.0, 0.5);
+        double rightSeamHeight = FluidSurface.height(rightFluidCorners, 0.0, 0.5);
+        check(Math.abs(leftSeamHeight - rightSeamHeight) < 1e-12,
+                "adjacent same-fluid voxels reconstruct an identical shared edge height");
+        float[] seamWaterVisibility = new float[3];
+        VoxelTracer.transmittance(seamWater, waterPalette,
+                1.25, 1.25, 1.5, 2.75, 1.25, 1.5,
+                VoxelTracer.TRANSPARENCY_PER_VOXEL, seamWaterVisibility);
+        float expectedSeamWaterTransmission = (float) Math.exp(-0.2 * 1.5);
+        check(Math.abs(seamWaterVisibility[0] - expectedSeamWaterTransmission) < 1e-5
+                        && Math.abs(seamWaterVisibility[1] - expectedSeamWaterTransmission) < 1e-5
+                        && Math.abs(seamWaterVisibility[2] - expectedSeamWaterTransmission) < 1e-5,
+                "crossing a continuous same-fluid voxel seam preserves one Beer-Lambert water segment");
+
+        // A diagonal ray that starts in water and rises through a sloped top surface
+        // must absorb only to the intersection, then apply water-to-air Fresnel once.
+        float[] diagonalExitVisibility = new float[3];
+        VoxelTracer.transmittance(seamWater, waterPalette,
+                1.25, 1.5, 1.5, 1.75, 2.3, 1.5,
+                VoxelTracer.TRANSPARENCY_PER_VOXEL, diagonalExitVisibility);
+        double diagonalRayLength = Math.sqrt(0.5 * 0.5 + 0.8 * 0.8);
+        double diagonalDx = 0.5 / diagonalRayLength, diagonalDy = 0.8 / diagonalRayLength;
+        double diagonalSurfaceT = FluidSurface.intersectionT(leftFluidCorners, 1, 1, 1,
+                1.25, 1.5, 1.5, diagonalDx, diagonalDy, 0.0, 0.0, diagonalRayLength);
+        double diagonalSurfaceX = 1.25 + diagonalDx * diagonalSurfaceT - 1.0;
+        double diagonalSurfaceZ = 0.5;
+        double diagonalIncidenceCosine = FluidSurface.incidenceCosine(leftFluidCorners,
+                diagonalSurfaceX, diagonalSurfaceZ, diagonalDx, diagonalDy, 0.0);
+        float diagonalExitTransmission = 1f - VoxelTracer.waterInterfaceReflectance(
+                diagonalIncidenceCosine, false);
+        float expectedDiagonalExit = diagonalExitTransmission * (float) Math.exp(-0.2 * diagonalSurfaceT);
+        check(Math.abs(diagonalExitVisibility[0] - expectedDiagonalExit) < 1e-5
+                        && Math.abs(diagonalExitVisibility[1] - expectedDiagonalExit) < 1e-5
+                        && Math.abs(diagonalExitVisibility[2] - expectedDiagonalExit) < 1e-5,
+                "diagonal water-to-air surface crossing applies one Fresnel event after in-water absorption"
+                        + " (actual=" + diagonalExitVisibility[0] + ", expected=" + expectedDiagonalExit
+                        + ", t=" + diagonalSurfaceT + ", cosine=" + diagonalIncidenceCosine + ")");
 
         // ---- transmittance: partial blocks block light ----
         float[] pal = new float[SrLayout.MAX_PALETTE * 4]; float[] out = new float[3];

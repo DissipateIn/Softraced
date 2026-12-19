@@ -186,8 +186,19 @@ public final class VoxelTracer {
         double t = 0;
         int[] n = {0, 0, 0};
         boolean translucentSeen = false;
-        boolean waterStateKnown = false;
-        boolean insideWater = false;
+        final double eps = 1e-5; // Match packed mirror and GLSL surface classification tolerance.
+        int sourceId = g.blockId(sx0, sy0, sz0) & 0xFFF;
+        boolean sourceWater = g.kindAt(sx0, sy0, sz0) == VoxelGrid.TRANSLUCENT
+                && palette[sourceId * 4 + 3] < 0f;
+        long sourceFluidCorners = sourceWater ? FluidSurface.corners(g, sx0, sy0, sz0, sourceId) : 0L;
+        double sourceSurfaceY = sy0 + FluidSurface.height(sourceFluidCorners,
+                ax - sx0, az - sz0);
+        double sourceSurfaceAheadY = sy0 + FluidSurface.height(sourceFluidCorners,
+                ax - sx0 + dx * eps, az - sz0 + dz * eps);
+        double sourceRaySurfaceDelta = dy * eps - (sourceSurfaceAheadY - sourceSurfaceY);
+        boolean startsOnFluidSurface = sourceWater && Math.abs(ay - sourceSurfaceY) <= eps;
+        boolean insideWater = sourceWater && (ay < sourceSurfaceY - eps
+                || (startsOnFluidSurface && sourceRaySurfaceDelta > 0.0));
         double entryCosTheta = 1.0;
         while (t < len) {
             double nextT = Math.min(tmx, Math.min(tmy, tmz));
@@ -197,7 +208,6 @@ public final class VoxelTracer {
             boolean waterVoxel = k == VoxelGrid.TRANSLUCENT && palette[id * 4 + 3] < 0f;
             double segmentEnd = Math.min(len, nextT);
             long fluidCorners = waterVoxel ? FluidSurface.corners(g, x, y, z, id) : 0L;
-            double eps = 1e-5; // Match packed mirror and GLSL surface classification tolerance.
             double startX = ax + dx * t - x, startZ = az + dz * t - z;
             double endX = ax + dx * segmentEnd - x, endZ = az + dz * segmentEnd - z;
             double surfaceT = waterVoxel
@@ -207,15 +217,9 @@ public final class VoxelTracer {
                     + FluidSurface.height(fluidCorners, startX + dx * eps, startZ + dz * eps);
             boolean waterEnd = waterVoxel && ay + dy * (segmentEnd - eps) < y
                     + FluidSurface.height(fluidCorners, endX - dx * eps, endZ - dz * eps);
-            boolean firstWaterState = !waterStateKnown;
-            if (firstWaterState) {
-                double initialSurfaceY = y + FluidSurface.height(fluidCorners, startX, startZ);
-                insideWater = waterVoxel && (ay < initialSurfaceY - eps
-                        || (Math.abs(ay - initialSurfaceY) <= eps && dy > 0.0));
-                waterStateKnown = true;
-            }
             if (waterStart != insideWater) {
-                double interfaceCosTheta = firstWaterState && waterVoxel && Double.isFinite(surfaceT)
+                double interfaceCosTheta = x == sx0 && y == sy0 && z == sz0
+                        && waterVoxel && Double.isFinite(surfaceT)
                         ? FluidSurface.incidenceCosine(fluidCorners,
                                 ax + dx * surfaceT - x, az + dz * surfaceT - z, dx, dy, dz)
                         : entryCosTheta;
