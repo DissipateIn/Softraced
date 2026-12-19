@@ -318,8 +318,10 @@ vec3 srTransmittance(vec3 a, vec3 b) {
     ivec3 nn = ivec3(0);
     bool wasInside = false;
     bool translucentSeen = false;
-    bool waterStateKnown = false;
-    bool insideWater = false;
+    // Track the medium at the ray origin, not at the first water voxel visited.
+    // Otherwise a ray entering water horizontally is mistaken for a ray already
+    // inside water and the side-entry Fresnel transmission is skipped.
+    bool insideWater = srWaterAt(v0, a + d * 1e-5);
     float entryCosTheta = 1.0;
     for (int i = 0; i < SR_MAX_STEPS && t <= len; i++) {
         bool inside = srInWindow(v);
@@ -397,14 +399,6 @@ vec3 srTransmittance(vec3 a, vec3 b) {
         vec3 endPosition = a + d * (segmentEnd - 1e-5);
         bool waterStart = waterVoxel && srWaterAt(v, startPosition);
         bool waterEnd = waterVoxel && srWaterAt(v, endPosition);
-        bool firstWaterState = !waterStateKnown;
-        if (firstWaterState) {
-            vec3 initialPosition = a + d * t;
-            float initialSurfaceY = float(v.y) + srFluidSurfaceHeight(v, initialPosition);
-            insideWater = waterVoxel && (initialPosition.y < initialSurfaceY - 1e-5
-                    || (abs(initialPosition.y - initialSurfaceY) <= 1e-5 && d.y > 0.0));
-            waterStateKnown = true;
-        }
         vec3 fluidInterfaceNormal = vec3(0.0, 1.0, 0.0);
         float fluidInterfaceCosine = entryCosTheta;
         if (hasFluidSurface) {
@@ -414,7 +408,7 @@ vec3 srTransmittance(vec3 a, vec3 b) {
             fluidInterfaceCosine = abs(dot(d, fluidInterfaceNormal));
         }
         if (waterStart != insideWater) {
-            float interfaceCosTheta = firstWaterState && hasFluidSurface
+            float interfaceCosTheta = (all(equal(v, v0)) && hasFluidSurface)
                     ? fluidInterfaceCosine : entryCosTheta;
             tint *= srWaterInterfaceTransmission(interfaceCosTheta, !insideWater);
             insideWater = waterStart;

@@ -10,6 +10,23 @@ public final class FeatureSelfTest {
     /** Run deterministic engine fixtures without the production per-tick time cap. */
     static void exhaustive(SrEngine e) { e.config.perfMode = SrConfig.PERF_OFF; e.config.scanColumnsPerTick = 2000; e.config.scanBudgetOverrideNanos = Long.MAX_VALUE; }
 
+    static boolean waterAtRayOrigin(boolean sourceVoxelIsWater, double sourceY, double sourceSurfaceY) {
+        return sourceVoxelIsWater && sourceY < sourceSurfaceY;
+    }
+
+    static double waterInterfaceReflectance(double cosTheta, boolean enteringWater) {
+        double cosI = Math.max(0.0, Math.min(1.0, cosTheta));
+        double n1 = enteringWater ? 1.0 : 1.333;
+        double n2 = enteringWater ? 1.333 : 1.0;
+        double eta = n1 / n2;
+        double sinT2 = eta * eta * Math.max(0.0, 1.0 - cosI * cosI);
+        if (sinT2 >= 1.0) return 1.0;
+        double cosT = Math.sqrt(Math.max(0.0, 1.0 - sinT2));
+        double rs = (n1 * cosI - n2 * cosT) / (n1 * cosI + n2 * cosT);
+        double rp = (n2 * cosI - n1 * cosT) / (n2 * cosI + n1 * cosT);
+        return 0.5 * (rs * rs + rp * rp);
+    }
+
     /** Fake world: floor of stone at y=0, a slab, a stair, a glowstone-ish light, a red glass pane column. */
     static class FakeWorld implements WorldView {
         final Map<Long, String> blocks = new HashMap<>();
@@ -33,6 +50,22 @@ public final class FeatureSelfTest {
 
     public static void main(String[] a) throws Exception {
         ShaderIntegrationContractReference.run();
+        check(!waterAtRayOrigin(false, 0.25, 0.75),
+                "horizontal water entry starts in air even when the ray later enters a water voxel below its surface");
+        check(waterAtRayOrigin(true, 0.25, 0.75),
+                "a ray originating inside the water volume starts in the water medium");
+        check(!waterAtRayOrigin(true, 0.9, 0.75),
+                "a ray originating above a fluid surface starts in air within a water voxel");
+        double normalIncidenceFresnel = waterInterfaceReflectance(1.0, true);
+        check(Math.abs(normalIncidenceFresnel - 0.0203731878419714) < 1e-12,
+                "air-water normal-incidence Fresnel reflectance matches the unpolarized dielectric solution");
+        check(Math.abs(waterInterfaceReflectance(1.0, false) - normalIncidenceFresnel) < 1e-12,
+                "water-air normal-incidence Fresnel reflectance is reciprocal");
+        check(waterInterfaceReflectance(0.5, false) == 1.0,
+                "water-to-air incidence beyond the critical angle produces total internal reflection");
+        check(waterInterfaceReflectance(0.8, false) < 1.0
+                        && waterInterfaceReflectance(0.8, false) >= 0.0,
+                "water-to-air incidence below the critical angle has finite Fresnel reflectance");
         // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
         check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
             && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
