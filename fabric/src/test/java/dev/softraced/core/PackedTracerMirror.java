@@ -71,8 +71,9 @@ public final class PackedTracerMirror {
         for (int a = 0; a < 3; a++) {
             p[a] = Math.min(Math.max((o[a] + d[a] * tEnter - v[a]) * 16f, 0f), 15.999999f);
             c[a] = (int) Math.floor(p[a]); stp[a] = d[a] > 0 ? 1 : -1;
-            td[a] = Math.abs(1f / d[a]) / 16f;
-            tm[a] = tEnter + (d[a] > 0 ? c[a] + 1f - p[a] : p[a] - c[a]) * td[a];
+            td[a] = d[a] == 0f ? Float.POSITIVE_INFINITY : Math.abs(1f / d[a]) / 16f;
+            tm[a] = d[a] == 0f ? Float.POSITIVE_INFINITY
+                    : tEnter + (d[a] > 0 ? c[a] + 1f - p[a] : p[a] - c[a]) * td[a];
         }
         float t = tEnter;
         for (int i = 0; i < 64; i++) {
@@ -90,12 +91,16 @@ public final class PackedTracerMirror {
 
     /** returns {hit(0/1), x,y,z, nx,ny,nz} and t in out[0]. */
     public int[] trace(float ox, float oy, float oz, float dx, float dy, float dz, float maxT, float[] outT) {
-        float[] d = {Math.abs(dx) < 1e-7f ? 1e-7f : dx, Math.abs(dy) < 1e-7f ? 1e-7f : dy, Math.abs(dz) < 1e-7f ? 1e-7f : dz};
+        float[] d = {dx, dy, dz};
         float[] o = {ox, oy, oz};
         int[] v = {(int) Math.floor(ox), (int) Math.floor(oy), (int) Math.floor(oz)};
         int[] stp = {d[0] > 0 ? 1 : -1, d[1] > 0 ? 1 : -1, d[2] > 0 ? 1 : -1};
         float[] tDelta = new float[3], tMax = new float[3];
-        for (int a = 0; a < 3; a++) { tDelta[a] = Math.abs(1f / d[a]); tMax[a] = (d[a] > 0 ? v[a] + 1f - o[a] : o[a] - v[a]) * tDelta[a]; }
+        for (int a = 0; a < 3; a++) {
+            tDelta[a] = d[a] == 0f ? Float.POSITIVE_INFINITY : Math.abs(1f / d[a]);
+            tMax[a] = d[a] == 0f ? Float.POSITIVE_INFINITY
+                    : (d[a] > 0 ? v[a] + 1f - o[a] : o[a] - v[a]) * tDelta[a];
+        }
         int[] n = {0, 0, 0}; float t = 0; boolean wasInside = false;
         outT[0] = maxT;
         for (int i = 0; i < 768 && t <= maxT; i++) {
@@ -172,15 +177,15 @@ public final class PackedTracerMirror {
         float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (len < 1e-5f) return;
         float[] d = {dx / len, dy / len, dz / len};
-        for (int a = 0; a < 3; a++) if (Math.abs(d[a]) < 1e-7f) d[a] = 1e-7f;
         int[] v = {(int) Math.floor(ax), (int) Math.floor(ay), (int) Math.floor(az)};
         int[] v0 = v.clone();
         int[] vEnd = {(int) Math.floor(bx), (int) Math.floor(by), (int) Math.floor(bz)};
         int[] stp = {d[0] > 0 ? 1 : -1, d[1] > 0 ? 1 : -1, d[2] > 0 ? 1 : -1};
         float[] o = {ax, ay, az}, tDelta = new float[3], tMax = new float[3];
         for (int a = 0; a < 3; a++) {
-            tDelta[a] = Math.abs(1f / d[a]);
-            tMax[a] = (d[a] > 0 ? v[a] + 1f - o[a] : o[a] - v[a]) * tDelta[a];
+            tDelta[a] = d[a] == 0f ? Float.POSITIVE_INFINITY : Math.abs(1f / d[a]);
+            tMax[a] = d[a] == 0f ? Float.POSITIVE_INFINITY
+                    : (d[a] > 0 ? v[a] + 1f - o[a] : o[a] - v[a]) * tDelta[a];
         }
         float t = 0f;
         int[] n = {0, 0, 0};

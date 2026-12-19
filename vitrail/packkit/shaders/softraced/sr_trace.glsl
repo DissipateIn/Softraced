@@ -18,6 +18,18 @@ float srDdaTieEpsilon(float t) {
     return uintBitsToFloat(floatBitsToUint(a) + 1u) - a;
 }
 
+// Keep zero direction components stationary instead of perturbing axis-aligned rays.
+float srDdaInfinity() { return uintBitsToFloat(0x7F800000u); }
+float srDdaDelta(float d) { return d == 0.0 ? srDdaInfinity() : abs(1.0 / d); }
+float srDdaBoundaryT(float origin, float cell, float d, float delta) {
+    if (d == 0.0) return srDdaInfinity();
+    return (d > 0.0 ? cell + 1.0 - origin : origin - cell) * delta;
+}
+float srDdaPartialMax(float p, float cell, float d, float tEnter, float delta) {
+    if (d == 0.0) return srDdaInfinity();
+    return tEnter + (d > 0.0 ? cell + 1.0 - p : p - cell) * delta;
+}
+
 int srSlotOf(ivec3 v) {                      // pool slot of the brick containing v, or -1
     ivec3 b = v >> 3;
     return srBrickIndex[(b.z * SR_BRICKS.y + b.y) * SR_BRICKS.x + b.x] - 1;
@@ -46,8 +58,10 @@ float srPartialHit(uint shape, vec3 o, vec3 d, ivec3 v, float tEnter, float tExi
     vec3 p = clamp((o + d * tEnter - vec3(v)) * 16.0, vec3(0.0), vec3(15.999999));
     ivec3 c = ivec3(floor(p));
     ivec3 stp = ivec3(sign(d));
-    vec3 tDelta = abs(1.0 / d) / 16.0;
-    vec3 tMax = tEnter + mix(p - vec3(c), vec3(c) + 1.0 - p, greaterThan(d, vec3(0.0))) * tDelta;
+    vec3 tDelta = vec3(srDdaDelta(d.x), srDdaDelta(d.y), srDdaDelta(d.z)) / 16.0;
+    vec3 tMax = vec3(srDdaPartialMax(p.x, float(c.x), d.x, tEnter, tDelta.x),
+            srDdaPartialMax(p.y, float(c.y), d.y, tEnter, tDelta.y),
+            srDdaPartialMax(p.z, float(c.z), d.z, tEnter, tDelta.z));
     float t = tEnter;
     for (int i = 0; i < 64; i++) {
         if (srShapeBit(shape, c)) return t;
@@ -173,15 +187,16 @@ SrWaterInterfaceHit srTraceWaterInterface(vec3 o, vec3 dir, float maxT) {
     SrWaterInterfaceHit h;
     h.hit = false; h.enteringWater = false; h.position = vec3(0.0); h.normal = vec3(0.0); h.t = maxT;
     vec3 d = normalize(dir);
-    d = mix(d, vec3(1e-7), lessThan(abs(d), vec3(1e-7)));
     ivec3 v = ivec3(floor(o));
     if (!srInWindow(v)) return h;
     uint startKind = srKindAt(v);
     if (startKind == SR_KIND_OPAQUE || startKind == SR_KIND_PARTIAL) return h;
     bool wasWater = srWaterAt(v, o);
     ivec3 stp = ivec3(sign(d));
-    vec3 tDelta = abs(1.0 / d);
-    vec3 tMax = mix(o - vec3(v), vec3(v) + 1.0 - o, greaterThan(d, vec3(0.0))) * tDelta;
+    vec3 tDelta = vec3(srDdaDelta(d.x), srDdaDelta(d.y), srDdaDelta(d.z));
+    vec3 tMax = vec3(srDdaBoundaryT(o.x, float(v.x), d.x, tDelta.x),
+            srDdaBoundaryT(o.y, float(v.y), d.y, tDelta.y),
+            srDdaBoundaryT(o.z, float(v.z), d.z, tDelta.z));
     float t = 0.0;
     for (int i = 0; i < SR_MAX_STEPS && t < maxT; i++) {
         float nextT = min(min(tMax.x, tMax.y), tMax.z);
@@ -252,11 +267,13 @@ struct SrHit { bool hit; ivec3 voxel; ivec3 normal; float t; };
 // Opaque-only closest hit. Starting inside an opaque voxel is a hit at t = 0 (same as the CPU reference).
 SrHit srTrace(vec3 o, vec3 dir, float maxT) {
     SrHit h; h.hit = false; h.voxel = ivec3(0); h.normal = ivec3(0); h.t = maxT;
-    vec3 d = mix(dir, vec3(1e-7), lessThan(abs(dir), vec3(1e-7)));
+    vec3 d = dir;
     ivec3 v = ivec3(floor(o));
     ivec3 stp = ivec3(sign(d));
-    vec3 tDelta = abs(1.0 / d);
-    vec3 tMax = mix(o - vec3(v), vec3(v) + 1.0 - o, greaterThan(d, vec3(0.0))) * tDelta;
+    vec3 tDelta = vec3(srDdaDelta(d.x), srDdaDelta(d.y), srDdaDelta(d.z));
+    vec3 tMax = vec3(srDdaBoundaryT(o.x, float(v.x), d.x, tDelta.x),
+            srDdaBoundaryT(o.y, float(v.y), d.y, tDelta.y),
+            srDdaBoundaryT(o.z, float(v.z), d.z, tDelta.z));
     ivec3 n = ivec3(0);
     float t = 0.0;
     bool wasInside = false;
@@ -307,12 +324,13 @@ vec3 srTransmittance(vec3 a, vec3 b) {
     float len = length(dv);
     if (len < 1e-5) return vec3(1.0);
     vec3 d = dv / len;
-    d = mix(d, vec3(1e-7), lessThan(abs(d), vec3(1e-7)));
     ivec3 v = ivec3(floor(a)), vEnd = ivec3(floor(b));
     ivec3 v0 = v;
     ivec3 stp = ivec3(sign(d));
-    vec3 tDelta = abs(1.0 / d);
-    vec3 tMax = mix(a - vec3(v), vec3(v) + 1.0 - a, greaterThan(d, vec3(0.0))) * tDelta;
+    vec3 tDelta = vec3(srDdaDelta(d.x), srDdaDelta(d.y), srDdaDelta(d.z));
+    vec3 tMax = vec3(srDdaBoundaryT(a.x, float(v.x), d.x, tDelta.x),
+            srDdaBoundaryT(a.y, float(v.y), d.y, tDelta.y),
+            srDdaBoundaryT(a.z, float(v.z), d.z, tDelta.z));
     vec3 tint = vec3(1.0);
     float t = 0.0;
     ivec3 nn = ivec3(0);
