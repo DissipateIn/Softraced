@@ -94,6 +94,44 @@ jobs:
           curl -fL --retry 3 "$URL" -o libs/iris-fabric-1.10.8+mc1.21.11.jar
           test -s libs/iris-fabric-1.10.8+mc1.21.11.jar
           jar tf libs/iris-fabric-1.10.8+mc1.21.11.jar >/dev/null
+      - name: Prepare compile-only Fabric API modules for official mappings
+        working-directory: fabric
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^target12111_fabric_api_version=//p' gradle.properties)
+          test -n "$VERSION"
+          URL_VERSION="${VERSION//+/%2B}"
+          mkdir -p libs/compile-only
+          for MODULE in fabric-api-base fabric-lifecycle-events-v1 fabric-command-api-v2; do
+            URL="https://maven.fabricmc.net/net/fabricmc/fabric-api/$MODULE/$URL_VERSION/$MODULE-$URL_VERSION.jar"
+            curl -fL --retry 5 --retry-delay 2 "$URL" -o "libs/compile-only/$MODULE-$VERSION.jar"
+            jar tf "libs/compile-only/$MODULE-$VERSION.jar" >/dev/null
+          done
+          python3 - <<'PY'
+          import json
+          import zipfile
+          from pathlib import Path
+
+          for jar in Path("libs/compile-only").glob("*.jar"):
+              temporary = jar.with_suffix(".tmp")
+              with zipfile.ZipFile(jar, "r") as source, zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as target:
+                  for entry in source.infolist():
+                      if entry.filename.endswith((".accesswidener", ".classtweaker")):
+                          continue
+                      data = source.read(entry.filename)
+                      if entry.filename == "fabric.mod.json":
+                          metadata = json.loads(data)
+                          metadata.pop("accessWidener", None)
+                          metadata.pop("classTweaker", None)
+                          data = json.dumps(metadata, separators=(",", ":")).encode("utf-8")
+                      target.writestr(entry, data)
+              temporary.replace(jar)
+              with zipfile.ZipFile(jar, "r") as archive:
+                  metadata = json.loads(archive.read("fabric.mod.json"))
+                  assert "accessWidener" not in metadata and "classTweaker" not in metadata, jar
+                  assert not any(name.endswith((".accesswidener", ".classtweaker")) for name in archive.namelist()), jar
+                  print(f"Prepared {jar.name}: {metadata['id']}")
+          PY
       - name: Self-tests (Fabric 1.21.11 profile)
         working-directory: fabric
         run: ./gradlew selfTest --no-daemon -Ptarget12111=true --stacktrace --info
