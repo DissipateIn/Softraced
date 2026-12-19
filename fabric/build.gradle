@@ -76,7 +76,7 @@ def sanitizeFabricApiCompileJars = tasks.register("sanitizeFabricApiCompileJars"
                         def metadata = new groovy.json.JsonSlurper().parse(bytes)
                         metadata.remove("accessWidener")
                         metadata.remove("classTweaker")
-                        bytes = new groovy.json.JsonOutput().toJson(metadata).getBytes("UTF-8")
+                        bytes = groovy.json.JsonOutput.toJson(metadata).getBytes("UTF-8")
                     }
                     def outputEntry = new java.util.jar.JarEntry(entry.name)
                     outputEntry.time = entry.time
