@@ -96,7 +96,7 @@ jobs:
           jar tf libs/iris-fabric-1.10.8+mc1.21.11.jar >/dev/null
       - name: Self-tests (Fabric 1.21.11 profile)
         working-directory: fabric
-        run: ./gradlew selfTest --no-daemon -Ptarget12111=true
+        run: ./gradlew selfTest --no-daemon -Ptarget12111=true --stacktrace --info
       - name: Build Fabric 1.21.11
         working-directory: fabric
         run: ./gradlew build --no-daemon -Ptarget12111=true
