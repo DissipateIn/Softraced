@@ -198,6 +198,28 @@ public final class FeatureSelfTest {
         }
         check(bad <= tested / 100, "stair sub-voxel DDA matches fine marching (" + bad + "/" + tested + " off)");
 
+        // Adjacent same-fluid voxels reconstruct identical shared edge heights.
+        // A ray fully below that continuous surface must not receive a second
+        // Fresnel event or reset its Beer-Lambert path at the voxel seam.
+        VoxelGrid seamWater = new VoxelGrid(16, 8, 8);
+        seamWater.setOrigin(0, 0, 0);
+        seamWater.setFluid(1, 1, 1, 1, 0.5f);
+        seamWater.setFluid(2, 1, 1, 1, 1.0f);
+        long leftFluidCorners = FluidSurface.corners(seamWater, 1, 1, 1, 1);
+        long rightFluidCorners = FluidSurface.corners(seamWater, 2, 1, 1, 1);
+        double leftSeamHeight = FluidSurface.height(leftFluidCorners, 1.0, 0.5);
+        double rightSeamHeight = FluidSurface.height(rightFluidCorners, 0.0, 0.5);
+        check(Math.abs(leftSeamHeight - rightSeamHeight) < 1e-12,
+                "adjacent same-fluid voxels reconstruct an identical shared edge height");
+        float[] seamWaterVisibility = new float[3];
+        VoxelTracer.transmittance(seamWater, waterPalette,
+                VoxelTracer.TRANSPARENCY_PER_VOXEL, seamWaterVisibility);
+        float expectedSeamWaterTransmission = (float) Math.exp(-0.2 * 1.5);
+        check(Math.abs(seamWaterVisibility[0] - expectedSeamWaterTransmission) < 1e-5
+                        && Math.abs(seamWaterVisibility[1] - expectedSeamWaterTransmission) < 1e-5
+                        && Math.abs(seamWaterVisibility[2] - expectedSeamWaterTransmission) < 1e-5,
+                "crossing a continuous same-fluid voxel seam preserves one Beer-Lambert water segment");
+
         // ---- transmittance: partial blocks block light ----
         float[] pal = new float[SrLayout.MAX_PALETTE * 4]; float[] out = new float[3];
         VoxelTracer.transmittance(g, pal, 10.5, 10.25, 7.5, 10.5, 10.25, 13.5, out);
