@@ -27,11 +27,6 @@ loom {
     } else {
         productionNamespace = "official"
     }
-    if (target12111) {
-        // Fabric API module access wideners are already intermediary; this
-        // profile compiles against Mojang official names and uses only public API.
-        enableTransitiveAccessWideners = false
-    }
 }
 
 version = project.mod_version
@@ -49,6 +44,11 @@ dependencies {
         mappings loom.layered {
             it.mappings file("mappings.tiny")
         }
+    } else if (target12111) {
+        // Keep Yarn as the intermediary mapping layer so Loom can remap
+        // Fabric API access wideners into Mojang's official namespace.
+        mappings "net.fabricmc:yarn:1.21.11+build.3:v2"
+        mappings loom.officialMojangMappings()
     } else {
         mappings loom.officialMojangMappings()
     }
