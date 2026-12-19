@@ -51,13 +51,15 @@ These changes address identified estimator errors, but they do not make Softrace
 
 ### ReSTIR and denoising
 - [x] Expose the ReSTIR GI represented-history cap as `SR_RESTIR_GI_MCAP` (default 20, bounded by the 5-bit reservoir metadata range).
-- [x] Make the SVGF à-trous pass count configurable with `SR_SVGF_PASSES`: one pass skips both extra compute stages, two passes run the second stage as final, and three passes preserve the existing quality default.
+- [x] Extend SVGF `SR_SVGF_PASSES` to 1–5 iterations. The three-pass default is preserved; extra stages ping-pong between history and scratch images, while two- and four-iteration schedules use a copy/finalize dispatch to avoid in-place image read/write races. Five-pass mode adds dilation radii 8 and 16; performance and image quality still require runtime benchmarking.
 - [x] Store a 6-bit GI reservoir age in the existing `gres1.w` metadata channel; `SR_RESTIR_GI_MAX_AGE` (default 32 frames) rejects stale temporal and reprojected spatial samples while preserving the represented-sample cap. The metadata uses 6-bit octahedral normal coordinates and a finite float bit-pattern tag so the full payload survives `rgba32f` storage.
 - [x] Detect camera cuts from translation (16-block threshold) or view-direction discontinuity (cosine below 0.5); direct and GI temporal reuse is disabled for that frame, while current-frame spatial recovery remains available.
 - [x] Add an independent direct-light reservoir age limit (`SR_RESTIR_MAX_AGE`, default 32 frames); age is stored losslessly in the fractional part of the existing `M` channel, stale temporal and spatial samples are rejected, and selected temporal history increments age. Camera cuts continue to disable previous-frame reuse.
 - [x] Add validator round-trip tests for direct-light `M`/age packing and the GI metadata age/normal/sample bit layout.
 - [x] Add CPU reference tests for direct-reservoir age boundaries (31 reusable → 32, 32 expired), selected-sample age propagation, spatial expiry, camera cuts, invalid reprojection, depth/normal/material disocclusion, and spatial/disocclusion radius boundaries; shader validation asserts that the GLSL passes retain the corresponding guards. Live GPU/runtime behavior remains unverified.
 - [ ] Benchmark all controls on low-, mid-, and high-end GPUs before changing defaults.
+
+- [ ] Validate sequential ReSTIR Direct spatial reuse: `SR_RESTIR_SPATIAL_ROUNDS` exposes 1–3 ordered rounds (mobile default 1); each round consumes the preceding round's reservoir through a separate intermediate `rgba32f` image, caps the current and incoming represented counts proportionally to preserve `W`, preserves selected reservoir age, and performs wide disocclusion repair only once. The Photonics-level quality configuration is 32 candidates, 3 rounds, 5 neighbors per round, a 10-pixel radius, 32-frame history, and 5 SVGF iterations; it remains opt-in pending shader CI and device profiling. Multi-round mode allocates one extra full-resolution `rgba32f` image (31.6 MiB at 1080p).
 
 ### 3D model discovery
 - [x] Discover MagicaVoxel assets in the active shader pack at `shaders/softraced_models/<namespace>/<block>.vox` for both folder and ZIP packs.

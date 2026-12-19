@@ -30,7 +30,7 @@ SOURCE_SUFFIXES = {".glsl", ".inc", ".comp", ".vert", ".frag"}
 
 def validate_direct_reservoir_age_storage() -> None:
     """Mirror the direct reservoir's M + age/64 packing in rgba32f.z."""
-    for samples in (0, 1, 4, 12, 20, 31):
+    for samples in (0, 1, 4, 12, 20, 31, 44, 84, 156):
         for age in (0, 1, 31, 32, 48, 63):
             stored = float(samples) + float(age) / 64.0
             recovered = struct.unpack("!f", struct.pack("!f", stored))[0]
@@ -113,10 +113,13 @@ def validate_shader_integration_contract() -> None:
     mcap_match = re.search(r"#define SR_RESTIR_MCAP (\d+)", restir_for_contract)
     if mcap_match is None:
         raise SystemExit("Direct ReSTIR represented-sample cap has no explicit default")
-    max_represented = option_max("SR_RESTIR_CANDIDATES") + (
-        option_max("SR_RESTIR_SPATIAL") + option_max("SR_RESTIR_DISOCC")
-    ) * int(mcap_match.group(1))
-    if max_represented != 160 or manifest.get("temporal", {}).get("directReservoirMaxRepresentedSamples") != max_represented or max_represented >= 256:
+    mcap = int(mcap_match.group(1))
+    temporal_max = option_max("SR_RESTIR_CANDIDATES") + mcap
+    spatial_round_max = (1 + option_max("SR_RESTIR_SPATIAL") + option_max("SR_RESTIR_DISOCC")) * mcap
+    max_represented = max(temporal_max, spatial_round_max)
+    if "float ownM = min(own.M, SR_RESTIR_MCAP)" not in (SHADERS / "program" / "Softraced_restir_b.comp").read_text(encoding="utf-8"):
+        raise SystemExit("Direct ReSTIR must cap the current reservoir proportionally before each spatial merge")
+    if max_represented != 156 or manifest.get("temporal", {}).get("directReservoirMaxRepresentedSamples") != max_represented or max_represented >= 256:
         raise SystemExit("Direct reservoir M bound must preserve exact float32 age/64 metadata encoding")
     canonical_buffers = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     required_macros = ["SR_CONTRACT_VERSION 1"] + [macro + " 1" for macro in expected_capabilities.values()]
@@ -141,10 +144,11 @@ def validate_shader_integration_contract() -> None:
         for macro in required_macros:
             if "#define " + macro not in module_buffers:
                 raise SystemExit(f"{module} packkit buffer contract is missing {macro}")
-    for suffix, shader in zip("abcdefg", (
-        "Softraced_trace.comp", "Softraced_restir_a.comp", "Softraced_restir_b.comp",
-        "Softraced_restir_gi.comp", "Softraced_filter.comp", "Softraced_atrous.comp",
-        "Softraced_atrous.comp",
+    for suffix, shader in zip("abcdefghijk", (
+        "Softraced_trace.comp", "Softraced_restir_a.comp",
+        "Softraced_restir_b.comp", "Softraced_restir_b.comp", "Softraced_restir_b.comp",
+        "Softraced_restir_gi.comp", "Softraced_filter.comp",
+        "Softraced_atrous.comp", "Softraced_atrous.comp", "Softraced_atrous.comp", "Softraced_atrous.comp",
     )):
         wrapper = (SHADERS / "world0" / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
         if f"/program/{shader}" not in wrapper:
@@ -194,12 +198,27 @@ def main() -> None:
             raise SystemExit(f"{module} packkit direct reservoir age encoding differs from ABI v1")
         if "float age;" not in module_gi or "floatBitsToUint(b.w)" not in module_gi or "0x40000000u" not in module_gi:
             raise SystemExit(f"{module} packkit is missing lossless GI reservoir age metadata")
-    if "defined SR_ATROUS_FINAL_SECOND" not in atrous_source:
-        raise SystemExit("Two-pass SVGF must write its second iteration directly to the final history buffer")
+    for macro in ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_COPY_ONLY"):
+        if macro not in atrous_source:
+            raise SystemExit(f"SVGF ping-pong implementation is missing {macro}")
     for dimension in ("world0", "world-1", "world1"):
-        second_pass = (SHADERS / dimension / "deferred4_f.csh").read_text(encoding="utf-8")
-        if "#if SR_SVGF_PASSES == 2" not in second_pass or "#define SR_ATROUS_FINAL_SECOND" not in second_pass:
-            raise SystemExit(f"{dimension} must support a final second SVGF pass")
+        expected = {"h": ("SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_RADIUS 2"),
+                    "i": ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_RADIUS 4"),
+                    "j": ("SR_ATROUS_WRITE_SCRATCH", "SR_ATROUS_RADIUS 8"),
+                    "k": ("SR_ATROUS_READ_SCRATCH", "SR_ATROUS_RADIUS 16")}
+        for suffix, tokens in expected.items():
+            wrapper = (SHADERS / dimension / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
+            if any(token not in wrapper for token in tokens):
+                raise SystemExit(f"{dimension}/deferred4_{suffix}.csh has an invalid ping-pong stage")
+        for suffix in ("i", "k"):
+            wrapper = (SHADERS / dimension / f"deferred4_{suffix}.csh").read_text(encoding="utf-8")
+            if "#if SR_SVGF_PASSES ==" not in wrapper or "SR_ATROUS_COPY_ONLY" not in wrapper:
+                raise SystemExit(f"{dimension}/deferred4_{suffix}.csh lacks safe copy finalization")
+    if "#define SR_SVGF_PASSES 3" not in settings_source or "[1 2 3 4 5]" not in settings_source:
+        raise SystemExit("SVGF must preserve the three-pass default and expose 1-5 iterations")
+    schedule = (SHADERS / "shaders.properties").read_text(encoding="utf-8")
+    if "#elif SR_SVGF_PASSES < 3" in schedule or schedule.count("program.world0/deferred4_i.enabled = false") != 1:
+        raise SystemExit("Two-iteration SVGF must keep deferred4_g enabled for its copy/finalize dispatch")
     trace_source = (SHADERS / "program" / "Softraced_trace.comp").read_text(encoding="utf-8")
     if "return srCosineHemisphere(Ng);" not in lighting_source or "float gcos = dot(Ng, gRayDir);" not in trace_source:
         raise SystemExit("ReSTIR GI initial reservoir weight must match its geometric-normal cosine proposal PDF")
@@ -233,8 +252,19 @@ def main() -> None:
         raise SystemExit("Direct ReSTIR temporal history must validate depth, normal, material, and valid reprojection")
     if "float(SR_RESTIR_SPATIAL_RADIUS)" not in spatial_pass or "float(SR_RESTIR_DISOCC_RADIUS)" not in spatial_pass or "if (own.M < 3.0)" not in spatial_pass:
         raise SystemExit("Direct ReSTIR spatial and disocclusion searches must honor their configured radii and low-history gate")
-    if "srResMerge(r, nb" not in spatial_pass or "srResMerge(r, srResLoad" not in spatial_pass:
-        raise SystemExit("Direct ReSTIR spatial and disocclusion candidates must pass through the age-aware reservoir merge")
+    if "srResMerge(r, srLoadSpatial(q, even)" not in spatial_pass:
+        raise SystemExit("Sequential direct ReSTIR neighbors must pass through the age-aware reservoir merge")
+    if "sr_spatial_res_image" not in spatial_pass or "SR_RESTIR_SPATIAL_ROUND == 3" not in spatial_pass:
+        raise SystemExit("Direct ReSTIR rounds must ping-pong through an intermediate reservoir image")
+    if "ownSelected" not in spatial_pass or "r.age = own.age" not in spatial_pass:
+        raise SystemExit("Direct ReSTIR spatial reuse must preserve the selected reservoir's temporal age")
+    if "#define SR_RESTIR_SPATIAL_ROUNDS 1" not in settings_source or "[1 2 3]" not in settings_source:
+        raise SystemExit("Direct ReSTIR must expose one to three sequential spatial rounds")
+    if "[4 8 10 12 16 20 24]" not in settings_source:
+        raise SystemExit("Direct ReSTIR spatial radius options must include the Photonics 10-pixel radius")
+    spatial_schedule = (SHADERS / "shaders.properties").read_text(encoding="utf-8")
+    if "#if SR_RESTIR_SPATIAL_ROUNDS > 1\nimage.sr_spatial_res_image" not in spatial_schedule or "deferred4_d.enabled" not in spatial_schedule or "deferred4_e.enabled" not in spatial_schedule:
+        raise SystemExit("Direct ReSTIR intermediate image and optional spatial dispatches must be declared")
 
     buffers_source = (SHADERS / "softraced" / "sr_buffers.glsl").read_text(encoding="utf-8")
     if "srEye.w > 0.5" not in buffers_source:
@@ -265,16 +295,27 @@ def main() -> None:
             variants = [("", "")]
             if shader == "Softraced_atrous.comp":
                 variants = [
-                    ("", ""),
-                    ("_final_second", "#define SR_ATROUS_FINAL_SECOND\n#define SR_ATROUS_RADIUS 2\n"),
-                    ("_final", "#define SR_ATROUS_FINAL\n#define SR_ATROUS_RADIUS 4\n"),
+                    ("_history_to_scratch_r2", "#define SR_ATROUS_WRITE_SCRATCH\n#define SR_ATROUS_RADIUS 2\n"),
+                    ("_scratch_to_history_r4", "#define SR_ATROUS_READ_SCRATCH\n#define SR_ATROUS_RADIUS 4\n"),
+                    ("_history_to_scratch_r8", "#define SR_ATROUS_WRITE_SCRATCH\n#define SR_ATROUS_RADIUS 8\n"),
+                    ("_scratch_to_history_r16", "#define SR_ATROUS_READ_SCRATCH\n#define SR_ATROUS_RADIUS 16\n"),
+                    ("_copy_scratch_to_history", "#define SR_ATROUS_READ_SCRATCH\n#define SR_ATROUS_COPY_ONLY\n"),
                 ]
+            if shader == "Softraced_restir_b.comp":
+                variants = [
+                    (f"_round{round_index}_of_{round_count}",
+                     f"#define SR_RESTIR_SPATIAL_ROUND {round_index}\n", round_count)
+                    for round_count in (1, 2, 3)
+                    for round_index in range(1, round_count + 1)
+                ]
+            else:
+                variants = [(suffix, defines, None) for suffix, defines in variants]
             resolution_variants = (
                 [(100, ""), (75, "_scale75"), (50, "_scale50")]
                 if shader in ("Softraced_trace.comp", "Softraced_restir_gi.comp", "Softraced_filter.comp")
                 else [(100, "")]
             )
-            for suffix, defines in variants:
+            for suffix, defines, round_count in variants:
                 for gi_scale, scale_suffix in resolution_variants:
                     scaled_settings, replacements = re.subn(
                         r"(?m)^#define SR_GI_RENDER_SCALE \d+",
@@ -284,6 +325,15 @@ def main() -> None:
                     )
                     if replacements != 1:
                         raise SystemExit("Shader validation requires the SR_GI_RENDER_SCALE setting")
+                    if round_count is not None:
+                        scaled_settings, replacements = re.subn(
+                            r"(?m)^#define SR_RESTIR_SPATIAL_ROUNDS \d+",
+                            f"#define SR_RESTIR_SPATIAL_ROUNDS {round_count}",
+                            scaled_settings,
+                            count=1,
+                        )
+                        if replacements != 1:
+                            raise SystemExit("Shader validation requires the SR_RESTIR_SPATIAL_ROUNDS setting")
                     settings_copy.write_text(scaled_settings, encoding="utf-8")
                     wrapper = include_root / "program" / f"__ci_{shader}{suffix}{scale_suffix}"
                     wrapper.write_text(

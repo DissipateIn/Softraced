@@ -226,14 +226,15 @@ const ivec2 skyCaptureRes = ivec2(255, 256);
 #define SR_AMBIENT_KEEP 0.25 // How much of Derivative's flat sky ambient stays when Softraced GI is active. [0.0 0.1 0.2 0.25 0.3 0.4 0.5 0.6 0.8 1.0]
 #define SR_REPLACE_GI // Turn off Derivative's shadow-map GI while Softraced is active.
 #define SR_RESTIR // ReSTIR direct lighting: handles hundreds of lights cheaply (reservoir resampling + temporal/spatial reuse). Off = simple importance sampling of up to 128 lights.
-#define SR_RESTIR_CANDIDATES 4 // Light candidates per pixel per frame for ReSTIR. [1 2 3 4 6 8 12 16]
+#define SR_RESTIR_CANDIDATES 4 // Light candidates per pixel per frame for ReSTIR. 32 matches Photonics' high-quality candidate budget; higher values cost more GPU time. [1 2 3 4 6 8 12 16 24 32]
 #define SR_RESTIR_ADAPTIVE_CANDIDATES // Reduce fresh candidates only when validated temporal history is mature; disable for fixed-budget A/B tests.
-#define SR_RESTIR_SPATIAL 2 // Neighbour reservoirs reused per pixel for ReSTIR. [0 1 2 3 4 6]
-#define SR_RESTIR_SPATIAL_RADIUS 12 // Pixel radius for direct reservoir reuse. [4 8 12 16 20 24]
+#define SR_RESTIR_SPATIAL_ROUNDS 1 // Sequential direct-reservoir spatial reuse rounds. Three matches Photonics' multi-round quality path; each round adds a dispatch. [1 2 3]
+#define SR_RESTIR_SPATIAL 2 // Neighbour reservoirs reused per pixel per round for ReSTIR. Photonics high-quality setting: 5. [0 1 2 3 4 5 6]
+#define SR_RESTIR_SPATIAL_RADIUS 12 // Pixel radius for direct reservoir reuse. Photonics high-quality radius: 10. [4 8 10 12 16 20 24]
 #define SR_RESTIR_MAX_AGE 32 // Maximum consecutive frames a direct-light reservoir may be reused. [8 16 24 32 48 63]
 #define SR_RESTIR_GI_MCAP 20.0 // Maximum represented temporal GI history samples. [8.0 12.0 16.0 20.0 24.0 28.0 31.0]
 #define SR_RESTIR_GI_MAX_AGE 32 // Maximum consecutive frames a GI reservoir may be reused. [8 16 24 32 48 63]
-#define SR_SVGF_PASSES 3 // SVGF à-trous passes (1 = fastest, 3 = cleanest). [1 2 3]
+#define SR_SVGF_PASSES 3 // SVGF à-trous iterations (1 = fastest, 5 = widest denoising footprint; more passes can soften detail and cost GPU time). [1 2 3 4 5]
 #define SR_RESTIR_GI // ReSTIR global illumination: reuses indirect-light samples over time/space (cleaner GI; needs ~130 MB more video memory at 1080p).
 #define SR_RESTIR_GI_SPATIAL 2 // Neighbour GI samples reused per pixel. [0 1 2 3 4]
 #define SR_RESTIR_GI_RADIUS_SCALE 1.0 // Scale the adaptive GI spatial-reuse radius. [0.5 0.75 1.0 1.25 1.5]
