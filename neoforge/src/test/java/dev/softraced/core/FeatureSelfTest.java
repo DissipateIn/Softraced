@@ -66,6 +66,23 @@ public final class FeatureSelfTest {
         check(waterInterfaceReflectance(0.8, false) < 1.0
                         && waterInterfaceReflectance(0.8, false) >= 0.0,
                 "water-to-air incidence below the critical angle has finite Fresnel reflectance");
+        double criticalCosine = Math.sqrt(1.0 - (1.0 / 1.333) * (1.0 / 1.333));
+        check(Math.abs(waterInterfaceReflectance(criticalCosine, false) - 1.0) < 1e-12,
+                "water-to-air Fresnel reflectance reaches unity at the critical angle");
+        check(waterInterfaceReflectance(criticalCosine - 1e-6, false) == 1.0,
+                "water-to-air incidence just beyond the critical angle remains total internal reflection");
+        double justBelowCriticalReflectance = waterInterfaceReflectance(criticalCosine + 1e-4, false);
+        check(justBelowCriticalReflectance < 1.0 && justBelowCriticalReflectance > 0.9,
+                "water-to-air reflectance approaches unity continuously just below the critical angle");
+        double grazingAirEntryReflectance = waterInterfaceReflectance(0.01, true);
+        check(grazingAirEntryReflectance > 0.9 && grazingAirEntryReflectance < 1.0,
+                "near-grazing air-to-water incidence has high but finite Fresnel reflectance");
+        double enteringCosine = 0.8;
+        double transmittedCosine = Math.sqrt(1.0 - (1.0 / 1.333) * (1.0 / 1.333)
+                * (1.0 - enteringCosine * enteringCosine));
+        check(Math.abs(waterInterfaceReflectance(enteringCosine, true)
+                        - waterInterfaceReflectance(transmittedCosine, false)) < 1e-12,
+                "air-to-water and reciprocal water-to-air angles produce equal Fresnel reflectance");
         // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
         check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
             && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
