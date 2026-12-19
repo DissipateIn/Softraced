@@ -290,6 +290,20 @@ public final class CoreSelfTest {
                 && cornerDiagonalMirror[4] == -1 && cornerDiagonalMirror[5] == -1,
                 "3D corner DDA enters diagonal voxel with three-axis normal");
 
+        // A zero direction component must remain stationary on a sub-voxel boundary.
+        // The half-open cell at x=8 owns x=0.5; geometry only in x=9 must not be hit.
+        VoxelGrid axisPartialGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        int[] axisPartialMask = new int[ShapeTable.MASK_UINTS];
+        int axisPartialBit = (8 * 16 + 8) * 16 + 9;
+        axisPartialMask[axisPartialBit >> 5] |= 1 << (axisPartialBit & 31);
+        int axisPartialShape = axisPartialGrid.shapes.register(12, axisPartialMask);
+        axisPartialGrid.setKind(30, 30, 30, axisPartialShape, VoxelGrid.PARTIAL);
+        PackedTracerMirror axisPartialMirror = new PackedTracerMirror(axisPartialGrid);
+        var axisPartialCpu = VoxelTracer.trace(axisPartialGrid, 30.5, 30.0, 30.5, 0.0, 1.0, 0.0, 1.0);
+        int[] axisPartialGpu = axisPartialMirror.trace(30.5f, 30.0f, 30.5f, 0.0f, 1.0f, 0.0f, 1.0f, edgeTraceT);
+        check(!axisPartialCpu.hit && axisPartialGpu == null,
+                "axis-aligned partial traversal keeps zero-direction axes stationary at sub-voxel boundaries");
+
         // A distinct Y crossing at long range must not be merged into the later X crossing.
         // The old distance-scaled epsilon skipped voxel (105,106,5).
         VoxelGrid nearTieGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
@@ -303,6 +317,65 @@ public final class CoreSelfTest {
         check(nearTieMirrorHit != null && nearTieMirrorHit[0] == 105 && nearTieMirrorHit[1] == 106
                 && nearTieMirrorHit[3] == 0 && nearTieMirrorHit[4] == -1,
                 "packed long-distance near-tie preserves distinct Y crossing");
+
+        // Deterministic randomized CPU-vs-packed parity for sparse partial-block scenes.
+        // The packed mirror transcribes sr_trace.glsl using float arithmetic and packed SSBO data.
+        VoxelGrid randomizedPartialGrid = new VoxelGrid(SrLayout.WINDOW_X, SrLayout.WINDOW_Y, SrLayout.WINDOW_Z);
+        java.util.Random partialRandom = new java.util.Random(0x51A7B10CL);
+        int[] randomizedShapeIds = new int[8];
+        for (int shape = 0; shape < randomizedShapeIds.length; shape++) {
+            int[] mask = new int[ShapeTable.MASK_UINTS];
+            for (int bit = 0; bit < 16 * 16 * 16; bit++) {
+                if (partialRandom.nextInt(3) == 0) mask[bit >> 5] |= 1 << (bit & 31);
+            }
+            randomizedShapeIds[shape] = randomizedPartialGrid.shapes.register(13 + shape, mask);
+        }
+        for (int i = 0; i < 5000; i++) {
+            int x = 1 + partialRandom.nextInt(62);
+            int y = 1 + partialRandom.nextInt(62);
+            int z = 1 + partialRandom.nextInt(62);
+            int shapeId = randomizedShapeIds[partialRandom.nextInt(randomizedShapeIds.length)];
+            randomizedPartialGrid.setKind(x, y, z, shapeId, VoxelGrid.PARTIAL);
+        }
+        PackedTracerMirror randomizedPartialMirror = new PackedTracerMirror(randomizedPartialGrid);
+        float[] randomizedPartialT = new float[1];
+        int randomizedPartialMismatches = 0;
+        int randomizedPartialHits = 0;
+        for (int i = 0; i < 512; i++) {
+            double ox = 1.0 + partialRandom.nextDouble() * 62.0;
+            double oy = 1.0 + partialRandom.nextDouble() * 62.0;
+            double oz = 1.0 + partialRandom.nextDouble() * 62.0;
+            // Exercise exact sub-voxel boundaries as well as arbitrary origins.
+            if (i % 5 == 0) ox = 1 + partialRandom.nextInt(62) + partialRandom.nextInt(16) / 16.0;
+            if (i % 7 == 0) oy = 1 + partialRandom.nextInt(62) + partialRandom.nextInt(16) / 16.0;
+            if (i % 9 == 0) oz = 1 + partialRandom.nextInt(62) + partialRandom.nextInt(16) / 16.0;
+            double dx = partialRandom.nextGaussian();
+            double dy = partialRandom.nextGaussian();
+            double dz = partialRandom.nextGaussian();
+            if (i % 4 == 0) dx = 0.0;
+            else if (i % 4 == 1) dy = 0.0;
+            else if (i % 4 == 2) dz = 0.0;
+            double directionLength = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            dx /= directionLength; dy /= directionLength; dz /= directionLength;
+            var cpuPartialHit = VoxelTracer.trace(randomizedPartialGrid, ox, oy, oz, dx, dy, dz, 40.0);
+            int[] packedPartialHit = randomizedPartialMirror.trace((float) ox, (float) oy, (float) oz,
+                    (float) dx, (float) dy, (float) dz, 40.0f, randomizedPartialT);
+            boolean packedHit = packedPartialHit != null;
+            if (cpuPartialHit.hit) randomizedPartialHits++;
+            if (cpuPartialHit.hit != packedHit) {
+                randomizedPartialMismatches++;
+            } else if (cpuPartialHit.hit) {
+                boolean sameVoxel = cpuPartialHit.x == packedPartialHit[0]
+                        && cpuPartialHit.y == packedPartialHit[1] && cpuPartialHit.z == packedPartialHit[2];
+                boolean sameNormal = cpuPartialHit.nx == packedPartialHit[3]
+                        && cpuPartialHit.ny == packedPartialHit[4] && cpuPartialHit.nz == packedPartialHit[5];
+                boolean sameDistance = Math.abs(cpuPartialHit.t - randomizedPartialT[0]) <= 5e-4;
+                if (!sameVoxel || !sameNormal || !sameDistance) randomizedPartialMismatches++;
+            }
+        }
+        check(randomizedPartialMismatches == 0 && randomizedPartialHits >= 20,
+                "randomized partial-block CPU/packed-GPU parity (mismatches=" + randomizedPartialMismatches
+                        + ", CPU hits=" + randomizedPartialHits + "/512)");
 
         // brute-force cross-check against dense sampling
         java.util.Random r = new java.util.Random(1);

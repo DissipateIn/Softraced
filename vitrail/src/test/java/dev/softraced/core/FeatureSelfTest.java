@@ -176,6 +176,34 @@ public final class FeatureSelfTest {
         var plantHit = VoxelTracer.trace(g, 12.5, 12, 12.5, 0, -1, 0, 4);
         check(plantHit.hit && plantHit.x == 12 && plantHit.y == 10 && plantHit.z == 12,
             "crossed plant geometry blocks a vertical lighting ray");
+        var insidePartial = VoxelTracer.trace(g, 10.5, 10.25, 10.5, 1, 0, 0, 4);
+        check(insidePartial.hit && insidePartial.t == 0.0
+                        && insidePartial.nx == 0 && insidePartial.ny == 0 && insidePartial.nz == 0,
+                "ray starting inside a partial shape reports an immediate hit without inventing an entry face");
+        var slabBoundaryGrazing = VoxelTracer.trace(g, 10.5, 10.5, 7.5, 0, 0, 1, 5);
+        check(!slabBoundaryGrazing.hit,
+                "ray exactly on the half-open slab top boundary does not enter the slab volume");
+
+        int[] cornerMask = new int[ShapeTable.MASK_UINTS];
+        int cornerBit = (8 * 16 + 8) * 16 + 8;
+        cornerMask[cornerBit >> 5] |= 1 << (cornerBit & 31);
+        int cornerShape = g.shapes.register(11, cornerMask);
+        g.setKind(30, 30, 30, cornerShape, VoxelGrid.PARTIAL);
+        double inverseSqrt3 = 1.0 / Math.sqrt(3.0);
+        double cornerStart = 30.96875;
+        double cornerExpectedT = (0.96875 - 0.5625) / inverseSqrt3;
+        var diagonalCorner = VoxelTracer.trace(g, cornerStart, cornerStart, cornerStart,
+                -inverseSqrt3, -inverseSqrt3, -inverseSqrt3, 2);
+        check(diagonalCorner.hit && Math.abs(diagonalCorner.t - cornerExpectedT) < 1e-8
+                        && diagonalCorner.nx == 1 && diagonalCorner.ny == 1 && diagonalCorner.nz == 1,
+                "diagonal sub-voxel corner crossing advances all tied axes and preserves the corner normal");
+
+        var diagonalEdge = VoxelTracer.trace(g, cornerStart, cornerStart, 30.53125,
+                -1.0 / Math.sqrt(2.0), -1.0 / Math.sqrt(2.0), 0, 2);
+        double edgeExpectedT = (0.96875 - 0.5625) * Math.sqrt(2.0);
+        check(diagonalEdge.hit && Math.abs(diagonalEdge.t - edgeExpectedT) < 1e-8
+                        && diagonalEdge.nx == 1 && diagonalEdge.ny == 1 && diagonalEdge.nz == 0,
+                "diagonal sub-voxel edge crossing advances both tied axes");
         // randomised comparison with brute-force fine marching on a stair
         int sid2 = g.shapes.register(9, ShapeRaster.rasterize(List.of(new double[]{0, 0, 0, 1, .5, 1}, new double[]{0, .5, 0, .5, 1, 1})));
         g.setKind(20, 20, 20, sid2, VoxelGrid.PARTIAL);
