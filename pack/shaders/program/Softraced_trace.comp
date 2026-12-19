@@ -144,7 +144,8 @@ void main() {
 			// initial reservoir: M = 1, W = pi / cos  (so that f * W == Lo for the cosine-sampled direction)
 			// srGISampleN draws from cosine(Ng), not the normal-mapped shading normal.
 			// Recover the exact ray direction from the same offset origin used by the tracer.
-			vec3 gRayDir = normalize(gHit - local);
+			vec3 gRayOrigin = local + Ng * 0.02;
+			vec3 gRayDir = normalize(gHit - gRayOrigin);
 			float gcos = dot(Ng, gRayDir);
 			vec4 ga = vec4(gHit + vec3(srOrigin.xyz), 3.14159265 / gcos);
 			vec4 gb = vec4(gLo, uintBitsToFloat(srGiPackMeta(1.0, gHitNormal, 0.0)));
