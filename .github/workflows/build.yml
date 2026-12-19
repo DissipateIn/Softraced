@@ -117,7 +117,7 @@ jobs:
       - name: Fetch Sodium 0.8.x for Minecraft 1.21.11
         run: |
           set -euo pipefail
-          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/sodium/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%221.21.11%22%5D' | jq -er '[.[] | select(.version_number | test("^0\\.8\\.")) | select(any(.game_versions[]; . == "1.21.11"))][0].files[0].url')
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/sodium/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%221.21.11%22%5D' | jq -er '[.[] | select(.version_number | test("0\\.8\\.")) | select(any(.game_versions[]; . == "1.21.11"))][0].files[0].url')
           echo "Sodium URL: $URL"
           curl -fL --retry 3 "$URL" -o run/mods/sodium-fabric-0.8.x+mc1.21.11.jar
           test -s run/mods/sodium-fabric-0.8.x+mc1.21.11.jar
