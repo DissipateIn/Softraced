@@ -44,61 +44,6 @@ repositories {
     mavenCentral()
 }
 
-configurations {
-    fabricApiCompileRaw
-}
-
-def sanitizedFabricApiDir = layout.buildDirectory.dir("sanitized-fabric-api")
-def sanitizeFabricApiCompileJars = tasks.register("sanitizeFabricApiCompileJars") {
-    inputs.files(configurations.fabricApiCompileRaw)
-    outputs.dir(sanitizedFabricApiDir)
-    doLast {
-        def outputDir = sanitizedFabricApiDir.get().asFile
-        project.delete(outputDir)
-        outputDir.mkdirs()
-        configurations.fabricApiCompileRaw.files.each { jarFile ->
-            def inputJar = new java.util.jar.JarFile(jarFile)
-            def outputFile = new File(outputDir, jarFile.name)
-            def outputJar = new java.util.jar.JarOutputStream(new java.io.FileOutputStream(outputFile))
-            try {
-                def entries = inputJar.entries()
-                while (entries.hasMoreElements()) {
-                    def entry = entries.nextElement()
-                    if (entry.isDirectory() || entry.name.endsWith(".accesswidener") || entry.name.endsWith(".classtweaker")) {
-                        continue
-                    }
-                    def inputStream = inputJar.getInputStream(entry)
-                    byte[] bytes
-                    try {
-                        bytes = inputStream.bytes
-                    } finally {
-                        inputStream.close()
-                    }
-                    if (entry.name == "fabric.mod.json") {
-                        def metadata = new groovy.json.JsonSlurper().parse(bytes)
-                        metadata.remove("accessWidener")
-                        metadata.remove("classTweaker")
-                        bytes = groovy.json.JsonOutput.toJson(metadata).getBytes("UTF-8")
-                    }
-                    def outputEntry = new java.util.jar.JarEntry(entry.name)
-                    outputEntry.time = entry.time
-                    outputJar.putNextEntry(outputEntry)
-                    outputJar.write(bytes)
-                    outputJar.closeEntry()
-                }
-            } finally {
-                outputJar.close()
-                inputJar.close()
-            }
-            println "Sanitized compile-only Fabric API module: ${jarFile.name}"
-        }
-    }
-}
-def sanitizedFabricApiJars = fileTree(sanitizedFabricApiDir.get().asFile) {
-    include "*.jar"
-}
-sanitizedFabricApiJars.builtBy(sanitizeFabricApiCompileJars)
-
 dependencies {
     minecraft "com.mojang:minecraft:${mcVersion}"
     if (mcVersion.startsWith('26.')) {
@@ -118,13 +63,9 @@ dependencies {
     // Minecraft 26.x is unobfuscated; Loom's noIntermediateMappings() selects the official namespace directly.
     implementation "net.fabricmc:fabric-loader:${loaderVersion}"
     if (target12111) {
-        // The published 1.21.11 modules ship intermediary class tweakers. Strip
-        // those runtime-only metadata files from compile copies so Loom can remap
-        // the API classes into official names; the runtime uses the untouched API.
-        fabricApiCompileRaw("net.fabricmc.fabric-api:fabric-api-base:${fabricApiVersion}") { transitive = false }
-        fabricApiCompileRaw("net.fabricmc.fabric-api:fabric-lifecycle-events-v1:${fabricApiVersion}") { transitive = false }
-        fabricApiCompileRaw("net.fabricmc.fabric-api:fabric-command-api-v2:${fabricApiVersion}") { transitive = false }
-        modCompileOnly sanitizedFabricApiJars
+        // The workflow prepares compile-only copies without runtime class tweakers.
+        // The runtime still uses the untouched Fabric API distribution.
+        modCompileOnly files(fileTree("libs/compile-only"))
     } else {
         implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
     }
