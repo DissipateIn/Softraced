@@ -204,6 +204,12 @@ public final class RestirGiReference {
         System.out.println("ok: " + message);
     }
 
+    private static double[] normalizedHitNormal(double[] normal) {
+        double length = Math.sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+        if (length < Math.sqrt(0.5)) return new double[]{0.0, 0.0, 0.0};
+        return new double[]{normal[0] / length, normal[1] / length, normal[2] / length};
+    }
+
     public static void main(String[] args) {
         check(materialClassesMatch(12, 12), "GI spatial reuse accepts matching receiver material classes");
         check(!materialClassesMatch(12, 13), "GI spatial reuse rejects different receiver material classes");
@@ -311,6 +317,15 @@ public final class RestirGiReference {
                 "an opaque voxel face hit remains a valid GI sample");
         check(!giTraceSampleValid(true, 0, 0, 0) && giInitialRepresentedSamples(false) == 0,
                 "a zero-normal t=0 opaque self-hit is rejected and contributes no reservoir samples");
+
+        double[] cornerHitNormal = normalizedHitNormal(new double[]{-1.0, -1.0, -1.0});
+        check(Math.abs(cornerHitNormal[0] * cornerHitNormal[0]
+                        + cornerHitNormal[1] * cornerHitNormal[1]
+                        + cornerHitNormal[2] * cornerHitNormal[2] - 1.0) < 1e-12,
+                "simultaneous three-axis voxel hits produce a unit shading normal");
+        double[] degenerateHitNormal = normalizedHitNormal(new double[]{0.0, 0.0, 0.0});
+        check(degenerateHitNormal[0] == 0.0 && degenerateHitNormal[1] == 0.0 && degenerateHitNormal[2] == 0.0,
+                "degenerate zero hit normals are rejected before shading");
 
         double[] planeNormal = {0.0, 0.0, -1.0};
         double[] hit = {0.0, 0.0, 2.0}, source = {0.0, 0.0, 0.0};

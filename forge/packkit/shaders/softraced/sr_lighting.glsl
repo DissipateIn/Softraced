@@ -214,6 +214,8 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 	if (srKindAt(h.voxel) == SR_KIND_PARTIAL) id = srShapes[id * uint(SR_SHAPE_STRIDE)] & 0xFFFu;   // PARTIAL voxels store a shape id; its palette id is in the shape table
 	SrPalEntry p = srPalette[id];
 	vec3 N = vec3(h.normal);
+	if (dot(N, N) < 0.5) return vec3(0.0);
+	N = normalize(N);
 	uint cid = id;
 	int face = h.normal.x > 0 ? 0 : (h.normal.x < 0 ? 1 : (h.normal.y > 0 ? 2 : (h.normal.y < 0 ? 3 : (h.normal.z > 0 ? 4 : 5))));
 	vec3 albedo = srFaces[cid * 6u + uint(face)].rgb;
