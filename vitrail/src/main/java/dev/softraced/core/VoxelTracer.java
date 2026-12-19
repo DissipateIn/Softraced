@@ -191,8 +191,14 @@ public final class VoxelTracer {
         boolean sourceWater = g.kindAt(sx0, sy0, sz0) == VoxelGrid.TRANSLUCENT
                 && palette[sourceId * 4 + 3] < 0f;
         long sourceFluidCorners = sourceWater ? FluidSurface.corners(g, sx0, sy0, sz0, sourceId) : 0L;
-        boolean insideWater = sourceWater && ay + dy * eps < sy0
-                + FluidSurface.height(sourceFluidCorners, ax - sx0 + dx * eps, az - sz0 + dz * eps);
+        double sourceSurfaceY = sy0 + FluidSurface.height(sourceFluidCorners,
+                ax - sx0, az - sz0);
+        double sourceSurfaceAheadY = sy0 + FluidSurface.height(sourceFluidCorners,
+                ax - sx0 + dx * eps, az - sz0 + dz * eps);
+        double sourceRaySurfaceDelta = dy * eps - (sourceSurfaceAheadY - sourceSurfaceY);
+        boolean startsOnFluidSurface = sourceWater && Math.abs(ay - sourceSurfaceY) <= eps;
+        boolean insideWater = sourceWater && (ay < sourceSurfaceY - eps
+                || (startsOnFluidSurface && sourceRaySurfaceDelta > 0.0));
         double entryCosTheta = 1.0;
         while (t < len) {
             double nextT = Math.min(tmx, Math.min(tmy, tmz));
