@@ -210,8 +210,8 @@ public final class VoxelTracer {
             boolean firstWaterState = !waterStateKnown;
             if (firstWaterState) {
                 double initialSurfaceY = y + FluidSurface.height(fluidCorners, startX, startZ);
-                insideWater = waterVoxel && (ay < initialSurfaceY - eps
-                        || (Math.abs(ay - initialSurfaceY) <= eps && dy > 0.0));
+                insideWater = waterVoxel && ay + dy * eps < y
+                        + FluidSurface.height(fluidCorners, startX + dx * eps, startZ + dz * eps);
                 waterStateKnown = true;
             }
             if (waterStart != insideWater) {

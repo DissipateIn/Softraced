@@ -83,6 +83,27 @@ public final class FeatureSelfTest {
         check(Math.abs(waterInterfaceReflectance(enteringCosine, true)
                         - waterInterfaceReflectance(transmittedCosine, false)) < 1e-12,
                 "air-to-water and reciprocal water-to-air angles produce equal Fresnel reflectance");
+        // A ray exactly on a sloped fluid surface must classify its medium at the same
+        // direction-offset point used by the shader, not at the unshifted surface point.
+        VoxelGrid slopedWater = new VoxelGrid(16, 8, 8);
+        slopedWater.setOrigin(0, 0, 0);
+        slopedWater.setFluid(1, 1, 1, 1, 0.5f);
+        slopedWater.setFluid(2, 1, 1, 1, 1.0f);
+        float[] waterPalette = new float[SrLayout.MAX_PALETTE * 4];
+        waterPalette[4] = waterPalette[5] = waterPalette[6] = 0.2f;
+        waterPalette[7] = -1.0f;
+        long sourceFluidCorners = FluidSurface.corners(slopedWater, 1, 1, 1, 1);
+        double surfaceOriginY = 1.0 + FluidSurface.height(sourceFluidCorners, 0.5, 0.5);
+        float[] slopedWaterVisibility = new float[3];
+        VoxelTracer.transmittance(slopedWater, waterPalette,
+                1.5, surfaceOriginY, 1.5, 2.25, surfaceOriginY, 1.5,
+                VoxelTracer.TRANSPARENCY_PER_VOXEL, slopedWaterVisibility);
+        float expectedSlopedWaterTransmission = (float) Math.exp(-0.2 * 0.75);
+        check(Math.abs(slopedWaterVisibility[0] - expectedSlopedWaterTransmission) < 1e-5
+                        && Math.abs(slopedWaterVisibility[1] - expectedSlopedWaterTransmission) < 1e-5
+                        && Math.abs(slopedWaterVisibility[2] - expectedSlopedWaterTransmission) < 1e-5,
+                "CPU transmittance uses the direction-offset origin to classify a ray on a sloped fluid surface");
+
         // Modded emitters may use weak but valid light levels; do not require a vanilla-style minimum.
         check(SrEngine.shouldCreateAutomaticEmitter(1) && SrEngine.shouldCreateAutomaticEmitter(3)
             && SrEngine.shouldCreateAutomaticEmitter(15) && !SrEngine.shouldCreateAutomaticEmitter(0),
