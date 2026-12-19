@@ -212,6 +212,239 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Compile Softraced compute shaders
         run: python3 scripts/validate_shaders.py
+  runtime_test_forge_1201:
+    name: Minecraft 1.20.1 Forge client runtime smoke test
+    needs: [forge]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the tested Forge JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: softraced-forge-1.20.1-jar
+          path: run/mods
+      - name: Fetch Oculus for Forge 1.20.1
+        run: |
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/GchcoXML/version?loaders=%5B%22forge%22%5D&game_versions=%5B%221.20.1%22%5D' | jq -er '[.[] | .files[] | select(.primary == true)][0].url')
+          curl -fL --retry 3 "$URL" -o run/mods/oculus-forge-1.20.1.jar
+          jar tf run/mods/oculus-forge-1.20.1.jar >/dev/null
+      - name: Fetch Embeddium for Forge 1.20.1
+        run: |
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/sk9rgfiA/version?loaders=%5B%22forge%22%5D&game_versions=%5B%221.20.1%22%5D' | jq -er '[.[] | .files[] | select(.primary == true)][0].url')
+          curl -fL --retry 3 "$URL" -o run/mods/embeddium-forge-1.20.1.jar
+          jar tf run/mods/embeddium-forge-1.20.1.jar >/dev/null
+      - name: Run Minecraft 1.20.1 with Forge, Oculus and Softraced
+        uses: headlesshq/mc-runtime-test@5.0.0
+        with:
+          mc: 1.20.1
+          modloader: forge
+          mc-runtime-test: forge
+          mc-runtime-test-version: latest
+          java: 17
+          dummy-assets: false
+          xvfb: true
+          cache-mc: github
+      - name: Verify Softraced initialized in the actual Forge client
+        if: success()
+        run: |
+          set -euo pipefail
+          LOG=run/logs/latest.log
+          test -s "$LOG"
+          grep -F "Softraced (Forge 1.20.1) initialised" "$LOG"
+      - name: Upload Forge runtime diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-1.20.1-forge-runtime-diagnostics
+          if-no-files-found: warn
+          path: |
+            run/logs/
+            run/crash-reports/
+            run/config/
+            run/mods/
+  runtime_test_neoforge_1211:
+    name: Minecraft 1.21.1 NeoForge client runtime smoke test
+    needs: [neoforge]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the tested NeoForge JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: softraced-neoforge-1.21.1-jar
+          path: run/mods
+      - name: Fetch Iris for NeoForge 1.21.1
+        run: |
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/YL57xq9U/version?loaders=%5B%22neoforge%22%5D&game_versions=%5B%221.21.1%22%5D' | jq -er '[.[] | .files[] | select(.primary == true)][0].url')
+          curl -fL --retry 3 "$URL" -o run/mods/iris-neoforge-1.21.1.jar
+          jar tf run/mods/iris-neoforge-1.21.1.jar >/dev/null
+      - name: Fetch Sodium for NeoForge 1.21.1
+        run: |
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/AANobbMI/version?loaders=%5B%22neoforge%22%5D&game_versions=%5B%221.21.1%22%5D' | jq -er '[.[] | .files[] | select(.primary == true)][0].url')
+          curl -fL --retry 3 "$URL" -o run/mods/sodium-neoforge-1.21.1.jar
+          jar tf run/mods/sodium-neoforge-1.21.1.jar >/dev/null
+      - name: Run Minecraft 1.21.1 with NeoForge, Iris and Softraced
+        uses: headlesshq/mc-runtime-test@5.0.0
+        with:
+          mc: 1.21.1
+          modloader: neoforge
+          mc-runtime-test: neoforge
+          mc-runtime-test-version: latest
+          java: 21
+          dummy-assets: false
+          xvfb: true
+          cache-mc: github
+      - name: Verify Softraced initialized in the actual NeoForge client
+        if: success()
+        run: |
+          set -euo pipefail
+          LOG=run/logs/latest.log
+          test -s "$LOG"
+          grep -F "Softraced (NeoForge 1.21.1) initialised" "$LOG"
+      - name: Upload NeoForge runtime diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-1.21.1-neoforge-runtime-diagnostics
+          if-no-files-found: warn
+          path: |
+            run/logs/
+            run/crash-reports/
+            run/config/
+            run/mods/
+  runtime_test_fabric_263:
+    name: Minecraft 26.3 Fabric client runtime smoke test
+    needs: [fabric]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the tested Fabric 26.3 JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: softraced-fabric-26.3-jar
+          path: run/mods
+      - name: Resolve Fabric API for Minecraft 26.3
+        id: api
+        run: |
+          set -euo pipefail
+          VERSION=$(grep '^fabric_api_version=' fabric/gradle.properties | cut -d= -f2 | sed 's/+26\.3$//')
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Fetch Iris for Fabric 26.3
+        run: |
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/YL57xq9U/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%2226.3%22%5D' | jq -er '[.[] | .files[] | select(.primary == true)][0].url')
+          curl -fL --retry 3 "$URL" -o run/mods/iris-fabric-26.3.jar
+          jar tf run/mods/iris-fabric-26.3.jar >/dev/null
+      - name: Fetch Sodium 0.9.x for Fabric 26.3
+        run: |
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/AANobbMI/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%2226.3%22%5D' | jq -er '[.[] | select(.version_number | test("0\\.9\\.")) | .files[] | select(.primary == true)][0].url')
+          curl -fL --retry 3 "$URL" -o run/mods/sodium-fabric-26.3.jar
+          jar tf run/mods/sodium-fabric-26.3.jar >/dev/null
+      - name: Run Minecraft 26.3 with Fabric, Iris and Softraced
+        uses: headlesshq/mc-runtime-test@5.0.0
+        with:
+          mc: 26.3
+          modloader: fabric
+          mc-runtime-test: fabric
+          mc-runtime-test-version: latest
+          java: 25
+          fabric-api: ${{ steps.api.outputs.version }}
+          dummy-assets: false
+          xvfb: true
+          cache-mc: github
+      - name: Verify Softraced initialized in the actual Fabric 26.3 client
+        if: success()
+        run: |
+          set -euo pipefail
+          LOG=run/logs/latest.log
+          test -s "$LOG"
+          grep -F "Softraced initialised (voxel window" "$LOG"
+      - name: Upload Fabric 26.3 runtime diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-26.3-fabric-runtime-diagnostics
+          if-no-files-found: warn
+          path: |
+            run/logs/
+            run/crash-reports/
+            run/config/
+            run/mods/
+  runtime_test_vitrail_262:
+    name: Minecraft 26.2 Fabric plus Vitrail client runtime smoke test
+    needs: [vitrail]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the tested Softraced Vitrail JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: softraced-vitrail-26.2-jar
+          path: run/mods
+      - name: Resolve Fabric API for Minecraft 26.2
+        id: api
+        run: |
+          set -euo pipefail
+          VERSION=$(curl -fsSL --retry 3 https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml | grep -o '<version>[^<]*+26\.2</version>' | sed -E 's#</?version>##g' | sort -V | tail -1)
+          test -n "$VERSION"
+          VERSION=${VERSION%+26.2}
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Fetch Vitrail 0.13.0 beta for Minecraft 26.2
+        run: |
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/oSIKhgz3/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%2226.2%22%5D' | jq -er '[.[] | select(.version_number | contains("0.13.0-beta")) | .files[] | select(.primary == true)][0].url')
+          curl -fL --retry 3 "$URL" -o run/mods/vitrail-fabric-26.2.jar
+          jar tf run/mods/vitrail-fabric-26.2.jar >/dev/null
+      - name: Fetch Sodium 0.9.x for Vitrail 26.2
+        run: |
+          set -euo pipefail
+          URL=$(curl -fsSL --retry 3 'https://api.modrinth.com/v2/project/AANobbMI/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%2226.2%22%5D' | jq -er '[.[] | select(.version_number | test("0\\.9\\.")) | .files[] | select(.primary == true)][0].url')
+          curl -fL --retry 3 "$URL" -o run/mods/sodium-fabric-0.9.x+mc26.2.jar
+          jar tf run/mods/sodium-fabric-0.9.x+mc26.2.jar >/dev/null
+      - name: Prefer Vulkan for Vitrail runtime test
+        run: |
+          mkdir -p run
+          printf 'preferredGraphicsBackend:"vulkan"\n' >> run/options.txt
+      - name: Run Minecraft 26.2 with Fabric, Vitrail, Sodium and Softraced
+        uses: headlesshq/mc-runtime-test@5.0.0
+        with:
+          mc: 26.2
+          modloader: fabric
+          mc-runtime-test: fabric
+          mc-runtime-test-version: latest
+          java: 25
+          fabric-api: ${{ steps.api.outputs.version }}
+          dummy-assets: false
+          xvfb: true
+          cache-mc: github
+      - name: Verify Softraced initialized in the actual Vitrail client
+        if: success()
+        run: |
+          set -euo pipefail
+          LOG=run/logs/latest.log
+          test -s "$LOG"
+          grep -F "Softraced initialised (voxel window" "$LOG"
+      - name: Upload Vitrail runtime diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minecraft-26.2-vitrail-runtime-diagnostics
+          if-no-files-found: warn
+          path: |
+            run/logs/
+            run/crash-reports/
+            run/config/
+            run/mods/
   verify_loader_jars:
     name: Verify packaged JARs for every supported target
     needs: [forge, neoforge, fabric, fabric_12111, vitrail]
@@ -265,7 +498,7 @@ jobs:
   release:
     # Creates or refreshes the draft release (tag v<mod_version>) after all validation jobs pass.
     if: github.ref == 'refs/heads/main'
-    needs: [forge, neoforge, fabric, fabric_12111, vitrail, shaders, verify_loader_jars]
+    needs: [forge, neoforge, fabric, fabric_12111, vitrail, shaders, verify_loader_jars, runtime_test_12111, runtime_test_forge_1201, runtime_test_neoforge_1211, runtime_test_fabric_263, runtime_test_vitrail_262]
     runs-on: ubuntu-latest
     permissions:
       contents: write
