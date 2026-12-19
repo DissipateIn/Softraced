@@ -440,7 +440,7 @@ jobs:
       - name: Download MC runtime test and Fabric API
         run: |
           set -euo pipefail
-          curl -fL --retry 3 "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/$${{ steps.api.outputs.version }}+26.2/fabric-api-$${{ steps.api.outputs.version }}+26.2.jar" -o "run/mods/fabric-api-$${{ steps.api.outputs.version }}+26.2.jar"
+          curl -fL --retry 3 "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/${{ steps.api.outputs.version }}+26.2/fabric-api-${{ steps.api.outputs.version }}+26.2.jar" -o "run/mods/fabric-api-${{ steps.api.outputs.version }}+26.2.jar"
         shell: bash
       - name: Download MC runtime test mod
         uses: robinraju/release-downloader@28fc21f50d76778e7023361aa1f863e717d3d56f
@@ -538,6 +538,8 @@ jobs:
               assert metadata.get("id") == "softraced", (path, metadata.get("id"))
               assert metadata.get("version") and not metadata["version"].startswith("${"), (path, metadata.get("version"))
               assert metadata.get("entrypoints", {}).get("client"), (path, "missing client entrypoint")
+              if "vitrail" in path:
+                  assert metadata.get("depends", {}).get("sodium") == ">=0.9.0 <=0.9.2", (path, metadata.get("depends", {}).get("sodium"))
               print(f"Valid Fabric metadata: {path} ({metadata['version']})")
           PY
   release:
