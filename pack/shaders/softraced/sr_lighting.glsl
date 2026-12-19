@@ -217,8 +217,15 @@ vec3 srShadeHit(SrHit h, vec3 hitPos, SrSky sky, float lightScale) {
 	if (dot(N, N) < 0.5) return vec3(0.0);
 	N = normalize(N);
 	uint cid = id;
-	int face = h.normal.x > 0 ? 0 : (h.normal.x < 0 ? 1 : (h.normal.y > 0 ? 2 : (h.normal.y < 0 ? 3 : (h.normal.z > 0 ? 4 : 5))));
-	vec3 albedo = srFaces[cid * 6u + uint(face)].rgb;
+	// At simultaneous edge/corner crossings, blend every participating face
+	// instead of arbitrarily choosing the first non-zero normal axis.
+	vec3 faceWeights = abs(N);
+	float faceWeightSum = faceWeights.x + faceWeights.y + faceWeights.z;
+	vec3 albedo = vec3(0.0);
+	if (faceWeights.x > 0.0) albedo += srFaces[cid * 6u + (h.normal.x > 0 ? 0u : 1u)].rgb * faceWeights.x;
+	if (faceWeights.y > 0.0) albedo += srFaces[cid * 6u + (h.normal.y > 0 ? 2u : 3u)].rgb * faceWeights.y;
+	if (faceWeights.z > 0.0) albedo += srFaces[cid * 6u + (h.normal.z > 0 ? 4u : 5u)].rgb * faceWeights.z;
+	albedo /= max(faceWeightSum, 1e-6);
 	// material word (emission.w): floor = metalness*255, fract = roughness (older mods store plain roughness < 1 -> metalness 0)
 	float srMetal = floor(p.emission.w + 0.0001) / 255.0;
 	albedo *= 1.0 - 0.8 * srMetal;                                 // metals have little diffuse; they mostly reflect (handled by the pack's own reflections)
