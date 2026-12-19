@@ -27,6 +27,11 @@ loom {
     } else {
         productionNamespace = "official"
     }
+    if (target12111) {
+        // Fabric API module access wideners are already intermediary; this
+        // profile compiles against Mojang official names and uses only public API.
+        enableTransitiveAccessWideners = false
+    }
 }
 
 version = project.mod_version
