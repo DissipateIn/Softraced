@@ -53,8 +53,8 @@ dependencies {
         // Compile only against the two Fabric API modules used by this profile.
         // The aggregate API jar carries a transitive access widener in intermediary
         // namespace that Loom cannot apply to the official-mappings compile setup.
-        modImplementation "net.fabricmc.fabric-api:fabric-lifecycle-events-v1:${fabricApiVersion}"
-        modImplementation "net.fabricmc.fabric-api:fabric-command-api-v2:${fabricApiVersion}"
+        modImplementation fabricApi.module("fabric-lifecycle-events-v1", fabricApiVersion)
+        modImplementation fabricApi.module("fabric-command-api-v2", fabricApiVersion)
     } else {
         implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
     }
