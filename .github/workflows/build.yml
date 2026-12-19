@@ -212,10 +212,60 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Compile Softraced compute shaders
         run: python3 scripts/validate_shaders.py
+  verify_loader_jars:
+    name: Verify packaged JARs for every supported target
+    needs: [forge, neoforge, fabric, fabric_12111, vitrail]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Verify each loader JAR contains its loader metadata and mixin configuration
+        run: |
+          set -euo pipefail
+          find_jar() {
+            find "dist/$1" -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' -print -quit
+          }
+          verify_entries() {
+            local jar_file="$1"
+            shift
+            test -s "$jar_file"
+            jar tf "$jar_file" >/dev/null
+            local entries
+            entries=$(jar tf "$jar_file")
+            for entry in "$@"; do
+              grep -Fx "$entry" <<< "$entries" >/dev/null || {
+                echo "Missing $entry from $jar_file"
+                exit 1
+              }
+            done
+            echo "Verified: $jar_file"
+          }
+          forge_jar=$(find_jar softraced-forge-1.20.1-jar)
+          neoforge_jar=$(find_jar softraced-neoforge-1.21.1-jar)
+          fabric_263_jar=$(find_jar softraced-fabric-26.3-jar)
+          fabric_12111_jar=$(find_jar softraced-fabric-1.21.11-jar)
+          vitrail_jar=$(find_jar softraced-vitrail-26.2-jar)
+          verify_entries "$forge_jar" META-INF/mods.toml softraced.oculus.mixins.json
+          verify_entries "$neoforge_jar" META-INF/neoforge.mods.toml softraced.neoforge.mixins.json
+          verify_entries "$fabric_263_jar" fabric.mod.json softraced.iris263.mixins.json
+          verify_entries "$fabric_12111_jar" fabric.mod.json softraced.iris.mixins.json
+          verify_entries "$vitrail_jar" fabric.mod.json softraced.vitrail.mixins.json
+          python3 - "$fabric_263_jar" "$fabric_12111_jar" "$vitrail_jar" <<'PY'
+          import json, sys, zipfile
+          for path in sys.argv[1:]:
+              with zipfile.ZipFile(path) as archive:
+                  metadata = json.loads(archive.read("fabric.mod.json"))
+              assert metadata.get("id") == "softraced", (path, metadata.get("id"))
+              assert metadata.get("version") and not metadata["version"].startswith("${"), (path, metadata.get("version"))
+              assert metadata.get("entrypoints", {}).get("client"), (path, "missing client entrypoint")
+              print(f"Valid Fabric metadata: {path} ({metadata['version']})")
+          PY
   release:
     # Creates or refreshes the draft release (tag v<mod_version>) after all validation jobs pass.
     if: github.ref == 'refs/heads/main'
-    needs: [forge, neoforge, fabric, fabric_12111, vitrail, shaders]
+    needs: [forge, neoforge, fabric, fabric_12111, vitrail, shaders, verify_loader_jars]
     runs-on: ubuntu-latest
     permissions:
       contents: write
