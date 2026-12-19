@@ -226,8 +226,10 @@ def main() -> None:
         raise SystemExit("ReSTIR GI sample hit positions and proposal PDF must use the exact offset ray origin")
     if "temporalConfidence" in gi_source or "sourceConfidence" in gi_source:
         raise SystemExit("ReSTIR GI must not fade accepted reservoir energy with uncorrected motion heuristics")
-    if "vec3 selectedVisibility = srTransmittance(local + N * 0.02, visibilityEnd);" not in gi_source:
-        raise SystemExit("ReSTIR GI must evaluate the selected path's visibility from the destination receiver")
+    if "vec3 Ng = srGiGeometricNormal(px, N);" not in gi_source or "vec3 selectedVisibility = srTransmittance(local + Ng * 0.02, visibilityEnd);" not in gi_source:
+        raise SystemExit("ReSTIR GI selected-path visibility must offset from the destination receiver along its geometric normal")
+    if "vec3 srGiGeometricNormal(ivec2 px, vec3 N)" not in gi_source or "#ifdef SR_GI_NORMALMAP" not in gi_source or "vec3 gw = normalize(mat3(gbufferModelViewInverse) * gv);" not in gi_source:
+        raise SystemExit("ReSTIR GI must reconstruct the geometric normal when normal mapping is enabled")
     if "srTransmittance(o, hitPos)" in lighting_source or "srTransmittance(o, o + dir * maxDist)" in lighting_source:
         raise SystemExit("ReSTIR GI reservoirs must store outgoing radiance without source-receiver visibility baked in")
     if "srGiSoftClampW" in gi_source or "clamp(J, 0.1, 10.0)" in reservoir_source:
