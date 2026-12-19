@@ -193,6 +193,19 @@ public final class RestirGiReference {
         System.out.println("ok: " + message);
     }
 
+    private static double[] weightedFaceAlbedo(double[][] faces, double[] normal) {
+        double[] n = normalizedHitNormal(normal);
+        double sum = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]);
+        if (sum == 0.0) return new double[]{0.0, 0.0, 0.0};
+        int[] face = {n[0] > 0.0 ? 0 : 1, n[1] > 0.0 ? 2 : 3, n[2] > 0.0 ? 4 : 5};
+        double[] result = new double[3];
+        for (int axis = 0; axis < 3; axis++) {
+            double weight = Math.abs(n[axis]) / sum;
+            for (int channel = 0; channel < 3; channel++) result[channel] += faces[face[axis]][channel] * weight;
+        }
+        return result;
+    }
+
     private static double[] normalizedHitNormal(double[] normal) {
         double length = Math.sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
         if (length < Math.sqrt(0.5)) return new double[]{0.0, 0.0, 0.0};
@@ -306,6 +319,24 @@ public final class RestirGiReference {
                 "an opaque voxel face hit remains a valid GI sample");
         check(!giTraceSampleValid(true, 0, 0, 0) && giInitialRepresentedSamples(false) == 0,
                 "a zero-normal t=0 opaque self-hit is rejected and contributes no reservoir samples");
+
+        double[][] faceColors = {
+                {1.0, 0.0, 0.0}, {1.0, 0.0, 0.0},
+                {0.0, 1.0, 0.0}, {0.0, 1.0, 0.0},
+                {0.0, 0.0, 1.0}, {0.0, 0.0, 1.0}
+        };
+        double[] edgeAlbedo = weightedFaceAlbedo(faceColors, new double[]{-1.0, -1.0, 0.0});
+        check(Math.abs(edgeAlbedo[0] - 0.5) < 1e-12 && Math.abs(edgeAlbedo[1] - 0.5) < 1e-12
+                        && edgeAlbedo[2] == 0.0,
+                "two-axis edge hits blend the two participating face albedos equally");
+        double[] axisAlbedo = weightedFaceAlbedo(faceColors, new double[]{0.0, 0.0, 1.0});
+        check(axisAlbedo[2] == 1.0 && axisAlbedo[0] == 0.0 && axisAlbedo[1] == 0.0,
+                "single-axis face hits preserve the original face albedo exactly");
+        double[] cornerAlbedo = weightedFaceAlbedo(faceColors, new double[]{-1.0, -1.0, -1.0});
+        check(Math.abs(cornerAlbedo[0] - 1.0 / 3.0) < 1e-12
+                        && Math.abs(cornerAlbedo[1] - 1.0 / 3.0) < 1e-12
+                        && Math.abs(cornerAlbedo[2] - 1.0 / 3.0) < 1e-12,
+                "three-axis corner hits blend all participating face albedos");
 
         double[] cornerHitNormal = normalizedHitNormal(new double[]{-1.0, -1.0, -1.0});
         check(Math.abs(cornerHitNormal[0] * cornerHitNormal[0]
