@@ -27,6 +27,12 @@ loom {
     } else {
         productionNamespace = "official"
     }
+    if (target12111) {
+        // The Fabric API modules' access wideners are runtime-applied by Fabric Loader.
+        // The 1.21.11 official-mappings compile uses only public API and skips Loom's
+        // incompatible transitive AW remap path.
+        enableTransitiveAccessWideners = false
+    }
 }
 
 version = project.mod_version
