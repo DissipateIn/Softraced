@@ -49,7 +49,11 @@ dependencies {
     }
     // Minecraft 26.x is unobfuscated; Loom's noIntermediateMappings() selects the official namespace directly.
     implementation "net.fabricmc:fabric-loader:${loaderVersion}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    if (target12111) {
+        modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    } else {
+        implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    }
     // Compile-time only: Softraced uses Iris' public classes (no mixins), Iris provides them at runtime.
     compileOnly files(irisJar)
     // Fabric Loader supplies Mixin at runtime; compile-only annotations are needed by both Iris profiling adapters.
