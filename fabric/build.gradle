@@ -61,9 +61,11 @@ def sanitizeFabricApiCompileJars = tasks.register("sanitizeFabricApiCompileJars"
             def outputFile = new File(outputDir, jarFile.name)
             def outputJar = new java.util.jar.JarOutputStream(new java.io.FileOutputStream(outputFile))
             try {
-                inputJar.entries().each { entry ->
+                def entries = inputJar.entries()
+                while (entries.hasMoreElements()) {
+                    def entry = entries.nextElement()
                     if (entry.isDirectory() || entry.name.endsWith(".accesswidener") || entry.name.endsWith(".classtweaker")) {
-                        return
+                        continue
                     }
                     def inputStream = inputJar.getInputStream(entry)
                     byte[] bytes
