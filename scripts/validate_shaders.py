@@ -232,6 +232,8 @@ def main() -> None:
         raise SystemExit("ReSTIR GI must reconstruct the geometric normal when normal mapping is enabled")
     if "return false;" not in lighting_source or "all(equal(h.normal, ivec3(0)))" not in lighting_source or "gSampleValid ? 1.0 : 0.0" not in trace_source:
         raise SystemExit("ReSTIR GI must reject zero-normal opaque self-hits instead of encoding them as sky samples")
+    if "any(notEqual(finalHit.normal, ivec3(0)))" not in lighting_source or "any(notEqual(reflectedHit.normal, ivec3(0)))" not in lighting_source or "any(notEqual(cappedHit.normal, ivec3(0)))" not in lighting_source:
+        raise SystemExit("Water-refraction GI branches must not shade zero-normal opaque self-hits as arbitrary block faces")
     if "acc.M = own.M;" not in gi_source or "own.M > 0.0 && own.W > 0.0" not in gi_source:
         raise SystemExit("Invalid fresh GI self-hits must not seed the reservoir represented sample count")
     if "srTransmittance(o, hitPos)" in lighting_source or "srTransmittance(o, o + dir * maxDist)" in lighting_source:

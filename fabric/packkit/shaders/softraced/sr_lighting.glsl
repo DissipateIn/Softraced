@@ -281,7 +281,7 @@ vec3 srWaterRefractedPathRadiance(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float 
             vec3 endPos = finalHit.hit ? current + rayDir * finalHit.t : current + rayDir * remaining;
             vec3 pathT = srTransmittance(current, endPos);
             vec3 finalRadiance = finalHit.hit
-                ? srShadeHit(finalHit, endPos, sky, lightScale)
+                ? (any(notEqual(finalHit.normal, ivec3(0))) ? srShadeHit(finalHit, endPos, sky, lightScale) : vec3(0.0))
                 : srSkyAt(rayDir, sky);
             return radiance + throughput * pathT * finalRadiance;
         }
@@ -303,7 +303,7 @@ vec3 srWaterRefractedPathRadiance(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float 
                 : reflectedOrigin + reflectedDir * reflectedMaxDist;
             vec3 reflectedT = srTransmittance(reflectedOrigin, reflectedEnd);
             vec3 reflectedL = reflectedHit.hit
-                ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale)
+                ? (any(notEqual(reflectedHit.normal, ivec3(0))) ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale) : vec3(0.0))
                 : srSkyAt(reflectedDir, sky);
             radiance += throughput * segmentT * F * reflectedT * reflectedL;
         }
@@ -327,7 +327,7 @@ vec3 srWaterRefractedPathRadiance(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float 
     vec3 cappedEnd = cappedHit.hit ? current + rayDir * cappedHit.t : current + rayDir * remaining;
     vec3 cappedT = srTransmittance(current, cappedEnd);
     vec3 cappedL = cappedHit.hit
-        ? srShadeHit(cappedHit, cappedEnd, sky, lightScale)
+        ? (any(notEqual(cappedHit.normal, ivec3(0))) ? srShadeHit(cappedHit, cappedEnd, sky, lightScale) : vec3(0.0))
         : srSkyAt(rayDir, sky);
     return radiance + throughput * cappedT * cappedL;
 }
