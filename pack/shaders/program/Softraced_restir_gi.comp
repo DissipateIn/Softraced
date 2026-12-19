@@ -117,8 +117,10 @@ void main() {
 	                   : srGiResLoad(imageLoad(sr_gres0_image, srPB(px)), imageLoad(sr_gres1_image, srPB(px)));
 	SrGiAcc acc;
 	acc.y = own;
-	acc.M = 1.0;
-	acc.wSum = srGiTarget(own, local, N) * own.W;                       // == lum(Lo) for the fresh sample
+	// M=0 marks an invalid t=0 self-hit. It contributes no candidate samples;
+	// temporal or spatial reuse may still supply a valid reservoir.
+	acc.M = own.M;
+	acc.wSum = own.M > 0.0 && own.W > 0.0 ? srGiTarget(own, local, N) * own.W : 0.0;
 
 	// ------------------------------------------------------------------ temporal reuse
 	vec3 worldPos = local + vec3(srOrigin.xyz);

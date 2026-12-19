@@ -281,7 +281,7 @@ vec3 srWaterRefractedPathRadiance(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float 
             vec3 endPos = finalHit.hit ? current + rayDir * finalHit.t : current + rayDir * remaining;
             vec3 pathT = srTransmittance(current, endPos);
             vec3 finalRadiance = finalHit.hit
-                ? srShadeHit(finalHit, endPos, sky, lightScale)
+                ? (any(notEqual(finalHit.normal, ivec3(0))) ? srShadeHit(finalHit, endPos, sky, lightScale) : vec3(0.0))
                 : srSkyAt(rayDir, sky);
             return radiance + throughput * pathT * finalRadiance;
         }
@@ -303,7 +303,7 @@ vec3 srWaterRefractedPathRadiance(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float 
                 : reflectedOrigin + reflectedDir * reflectedMaxDist;
             vec3 reflectedT = srTransmittance(reflectedOrigin, reflectedEnd);
             vec3 reflectedL = reflectedHit.hit
-                ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale)
+                ? (any(notEqual(reflectedHit.normal, ivec3(0))) ? srShadeHit(reflectedHit, reflectedEnd, sky, lightScale) : vec3(0.0))
                 : srSkyAt(reflectedDir, sky);
             radiance += throughput * segmentT * F * reflectedT * reflectedL;
         }
@@ -327,7 +327,7 @@ vec3 srWaterRefractedPathRadiance(vec3 pos, vec3 dir, vec3 Ng, SrSky sky, float 
     vec3 cappedEnd = cappedHit.hit ? current + rayDir * cappedHit.t : current + rayDir * remaining;
     vec3 cappedT = srTransmittance(current, cappedEnd);
     vec3 cappedL = cappedHit.hit
-        ? srShadeHit(cappedHit, cappedEnd, sky, lightScale)
+        ? (any(notEqual(cappedHit.normal, ivec3(0))) ? srShadeHit(cappedHit, cappedEnd, sky, lightScale) : vec3(0.0))
         : srSkyAt(rayDir, sky);
     return radiance + throughput * cappedT * cappedL;
 }
@@ -342,22 +342,28 @@ vec3 srGIDir(vec3 N, vec3 Ng) {
 // GI sample for ReSTIR GI: one cosine-weighted path segment, returns the hit point and the outgoing radiance there.
 // N = (normal-mapped) shading normal for the cosine weighting, Ng = geometric normal for the ray origin / horizon clamp.
 // A sky miss returns a far-away hit point (1e4 blocks) and the sky radiance.
-void srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo, out vec3 hitNormal) {
+bool srGISampleN(vec3 pos, vec3 N, vec3 Ng, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo, out vec3 hitNormal) {
 	vec3 dir = srGIDir(N, Ng);
 	vec3 o = pos + Ng * 0.02;
 	SrHit h = srTrace(o, dir, maxDist);
 	if (!h.hit) {
 		hitPos = o + dir * 1.0e4;
 		Lo = srSkyAt(dir, sky);
-		// Visibility and translucent throughput are evaluated at the destination
-		// after reservoir selection, not baked into a source-receiver reservoir.
 		hitNormal = vec3(0.0);
-		return;
+		return true; // genuine sky miss
+	}
+	if (all(equal(h.normal, ivec3(0)))) {
+		// An opaque t=0 hit means the origin was already inside its voxel.
+		// It is an invalid self-hit, not a sky sample or a surface hit.
+		hitPos = o;
+		Lo = vec3(0.0);
+		hitNormal = vec3(0.0);
+		return false;
 	}
 	hitPos = o + dir * h.t;
 	hitNormal = vec3(h.normal);
-	// Store source-side outgoing radiance; receiver visibility is applied after reservoir selection.
 	Lo = srShadeHit(h, o + dir * h.t, sky, lightScale);
+	return true;
 }
 void srGISample(vec3 pos, vec3 N, SrSky sky, float maxDist, float lightScale, out vec3 hitPos, out vec3 Lo) {
 	vec3 hitNormal;

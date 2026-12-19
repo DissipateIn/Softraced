@@ -81,6 +81,14 @@ public final class RestirGiReference {
         return Math.min(historyM, mCap);
     }
 
+    private static boolean giTraceSampleValid(boolean hit, int nx, int ny, int nz) {
+        return !hit || nx != 0 || ny != 0 || nz != 0;
+    }
+
+    private static int giInitialRepresentedSamples(boolean valid) {
+        return valid ? 1 : 0;
+    }
+
     private static double[] normalize(double[] v) {
         return scale(v, 1.0 / Math.sqrt(dot(v, v)));
     }
@@ -294,6 +302,12 @@ public final class RestirGiReference {
         check(skyNormal[0] == 0.0 && skyNormal[1] == 0.0 && skyNormal[2] == 0.0
                         && ((skyPacked >> 18) & 31) == 3 && (skyPacked & 63) == 41,
                 "sky GI metadata preserves sky marker, M, and age");
+        check(giTraceSampleValid(false, 0, 0, 0),
+                "a genuine sky miss remains a valid GI sample");
+        check(giTraceSampleValid(true, 1, 0, 0),
+                "an opaque voxel face hit remains a valid GI sample");
+        check(!giTraceSampleValid(true, 0, 0, 0) && giInitialRepresentedSamples(false) == 0,
+                "a zero-normal t=0 opaque self-hit is rejected and contributes no reservoir samples");
 
         double[] planeNormal = {0.0, 0.0, -1.0};
         double[] hit = {0.0, 0.0, 2.0}, source = {0.0, 0.0, 0.0};
