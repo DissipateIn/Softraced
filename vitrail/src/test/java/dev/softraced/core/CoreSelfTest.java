@@ -807,6 +807,28 @@ public final class CoreSelfTest {
                 && packedBuffers[5].remaining() == SrLayout.SIZE_PALETTE,
                 "parallel voxel packing produces all six correctly sized SSBO payloads");
 
+
+        long[] uploadedVersions = {-1L, -1L, -1L, -1L, -1L, -1L};
+        BlockPalette dirtyPackPalette = new BlockPalette();
+        VoxelGrid dirtyPackGrid = new VoxelGrid(8, 8, 8, 4);
+        java.util.List<GpuPacker.PreparedBuffer> initialDirtyPack =
+                GpuPacker.packDirtyBuffers(dirtyPackGrid, dirtyPackPalette, uploadedVersions);
+        for (GpuPacker.PreparedBuffer prepared : initialDirtyPack)
+            uploadedVersions[prepared.versionIndex()] = prepared.version();
+        check(initialDirtyPack.size() == 6
+                && initialDirtyPack.stream().allMatch(prepared -> prepared.fullData() != null && prepared.update() == null),
+                "first dirty pack emits complete independent SSBO payloads");
+        dirtyPackGrid.setKind(1, 1, 1, 7, VoxelGrid.OPAQUE);
+        java.util.List<GpuPacker.PreparedBuffer> incrementalDirtyPack =
+                GpuPacker.packDirtyBuffers(dirtyPackGrid, dirtyPackPalette, uploadedVersions);
+        for (GpuPacker.PreparedBuffer prepared : incrementalDirtyPack)
+            uploadedVersions[prepared.versionIndex()] = prepared.version();
+        check(incrementalDirtyPack.size() == 3
+                && incrementalDirtyPack.stream().allMatch(prepared -> prepared.fullData() == null && prepared.update() != null),
+                "incremental dirty brick-index, occupancy and block-ID ranges are packed as independent worker tasks");
+        check(GpuPacker.packDirtyBuffers(dirtyPackGrid, dirtyPackPalette, uploadedVersions).isEmpty(),
+                "clean SSBO versions schedule no packing work");
+
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }
