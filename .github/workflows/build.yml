@@ -125,7 +125,7 @@ jobs:
           jar tf run/mods/iris-fabric-1.10.8+mc1.21.11.jar >/dev/null
           find run/mods -maxdepth 1 -type f -name '*.jar' -printf '%f\n' | sort
       - name: Run Minecraft 1.21.11 with Fabric, Iris and Softraced
-        uses: headlesshq/mc-runtime-test@v5.1.0
+        uses: headlesshq/mc-runtime-test@5.0.0
         with:
           mc: 1.21.11
           modloader: fabric
