@@ -57,8 +57,8 @@ public final class SoftracedClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
             ClientCommandManager.literal("softraced")
-                .then(ClientCommands.literal("settings").executes(source -> { openSettingsNext = true; return 1; }))
-                .then(ClientCommands.literal("reload").executes(source -> {
+                .then(ClientCommandManager.literal("settings").executes(source -> { openSettingsNext = true; return 1; }))
+                .then(ClientCommandManager.literal("reload").executes(source -> {
                     ensureConfig();
                     worker.lock();
                     try { loadConfig(); BlockTextures.clear(); engine.resetWorld(); uploader.invalidate(); }
@@ -66,7 +66,7 @@ public final class SoftracedClient implements ClientModInitializer {
                     say("Softraced config and resource-pack textures reloaded");
                     return 1;
                 }))
-                .then(ClientCommands.literal("export")
+                .then(ClientCommandManager.literal("export")
                     .executes(source -> export(engine.config.exportRadius))
                     .then(ClientCommandManager.argument("radius", IntegerArgumentType.integer(1, 127))
                         .executes(source -> export(IntegerArgumentType.getInteger(source, "radius")))))));
