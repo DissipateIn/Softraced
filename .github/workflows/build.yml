@@ -247,8 +247,8 @@ jobs:
           fabric_263_jar=$(find_jar softraced-fabric-26.3-jar)
           fabric_12111_jar=$(find_jar softraced-fabric-1.21.11-jar)
           vitrail_jar=$(find_jar softraced-vitrail-26.2-jar)
-          verify_entries "$forge_jar" META-INF/mods.toml softraced.oculus.mixins.json
-          verify_entries "$neoforge_jar" META-INF/neoforge.mods.toml softraced.neoforge.mixins.json
+          verify_entries "$forge_jar" META-INF/mods.toml softraced.oculus.mixins.json dev/softraced/forge/SoftracedClient.class
+          verify_entries "$neoforge_jar" META-INF/neoforge.mods.toml softraced.neoforge.mixins.json dev/softraced/neoforge/SoftracedClient.class
           verify_entries "$fabric_263_jar" fabric.mod.json softraced.iris263.mixins.json dev/softraced/client/SoftracedClient.class
           verify_entries "$fabric_12111_jar" fabric.mod.json softraced.iris.mixins.json dev/softraced/client/SoftracedClient.class
           verify_entries "$vitrail_jar" fabric.mod.json softraced.vitrail.mixins.json dev/softraced/client/SoftracedClient.class
