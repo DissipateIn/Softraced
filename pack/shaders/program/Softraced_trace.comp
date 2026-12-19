@@ -144,9 +144,10 @@ void main() {
 			// A zero-normal opaque t=0 self-hit is invalid; do not encode it as sky.
 			vec3 gRayOrigin = local + Ng * 0.02;
 			vec3 gRayDir = gSampleValid ? normalize(gHit - gRayOrigin) : Ng;
-			float gcos = max(dot(Ng, gRayDir), 1e-6);
+			float gcos = dot(Ng, gRayDir);
+			float safeGcos = max(gcos, 1e-6);
 			float gInitialM = gSampleValid ? 1.0 : 0.0;
-			vec4 ga = vec4(gHit + vec3(srOrigin.xyz), gSampleValid ? 3.14159265 / gcos : 0.0);
+			vec4 ga = vec4(gHit + vec3(srOrigin.xyz), gSampleValid ? 3.14159265 / safeGcos : 0.0);
 			vec4 gb = vec4(gLo, uintBitsToFloat(srGiPackMeta(gInitialM, gHitNormal, 0.0)));
 			if ((frameCounter & 1) == 0) { imageStore(sr_gres0_image, srPA(px), ga); imageStore(sr_gres1_image, srPA(px), gb); }
 			else { imageStore(sr_gres0_image, srPB(px), ga); imageStore(sr_gres1_image, srPB(px), gb); }
