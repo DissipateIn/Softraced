@@ -437,6 +437,14 @@ jobs:
           fileName: headlessmc.jar
       - name: Install Fabric 26.2
         run: java -jar headlessmc.jar version install fabric 26.2
+      - name: Remove HeadlessMC unsafe LWJGL patch for Sodium compatibility
+        run: |
+          set -euo pipefail
+          PATCHED=$(find HeadlessMC/cache/patches -path '*/lwjgl/org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-unsafe.jar' -print -quit)
+          test -n "$PATCHED"
+          curl -fL --retry 5 --retry-delay 2 https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1.jar -o /tmp/lwjgl-3.4.1.jar
+          jar tf /tmp/lwjgl-3.4.1.jar | grep -F 'org/lwjgl/Version.class'
+          cp /tmp/lwjgl-3.4.1.jar "$PATCHED"
       - name: Download MC runtime test and Fabric API
         run: |
           set -euo pipefail
