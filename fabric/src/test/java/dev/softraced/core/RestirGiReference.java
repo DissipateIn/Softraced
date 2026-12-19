@@ -370,12 +370,8 @@ public final class RestirGiReference {
                 && Math.abs(reconstructed[1] - worldReceiver[1]) < 1e-12
                 && Math.abs(reconstructed[2] - worldReceiver[2]) < 1e-12,
                 "temporal GI receiver reconstruction undoes previous model-view rotation");
-        check(Math.abs(temporalReuseM(20.0, 20.0) - 20.0) < 1e-12,
-                "GI temporal reuse retains full represented history below its M cap");
-        check(Math.abs(temporalReuseM(20.0, 20.0) - 20.0) < 1e-12,
-                "GI temporal reuse does not apply a heuristic motion-confidence fade");
-        check(temporalReuseM(20.0, 20.0) == temporalReuseM(20.0, 20.0),
-                "GI temporal sample weight is independent of motion after surface validation");
+        check(Math.abs(temporalReuseM(20.0, 12.0) - 12.0) < 1e-12,
+                "GI temporal reuse caps represented history at the configured M limit");
         check(Math.abs(temporalReuseM(8.0, 20.0) - 8.0) < 1e-12,
                 "GI temporal reuse preserves history M below the cap");
 
