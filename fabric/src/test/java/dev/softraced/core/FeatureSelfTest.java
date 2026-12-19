@@ -228,17 +228,22 @@ public final class FeatureSelfTest {
                 1.25, 1.5, 1.5, 1.75, 2.3, 1.5,
                 VoxelTracer.TRANSPARENCY_PER_VOXEL, diagonalExitVisibility);
         double diagonalRayLength = Math.sqrt(0.5 * 0.5 + 0.8 * 0.8);
-        double diagonalSurfaceSlope = 0.25;
-        double diagonalSurfaceT = 0.0625 * diagonalRayLength / (0.8 - 0.5 * diagonalSurfaceSlope);
-        double diagonalIncidenceCosine = (0.8 - 0.5 * diagonalSurfaceSlope)
-                / diagonalRayLength / Math.sqrt(1.0 + diagonalSurfaceSlope * diagonalSurfaceSlope);
+        double diagonalDx = 0.5 / diagonalRayLength, diagonalDy = 0.8 / diagonalRayLength;
+        double diagonalSurfaceT = FluidSurface.intersectionT(leftFluidCorners, 1, 1, 1,
+                1.25, 1.5, 1.5, diagonalDx, diagonalDy, 0.0, 0.0, diagonalRayLength);
+        double diagonalSurfaceX = 1.25 + diagonalDx * diagonalSurfaceT - 1.0;
+        double diagonalSurfaceZ = 0.5;
+        double diagonalIncidenceCosine = FluidSurface.incidenceCosine(leftFluidCorners,
+                diagonalSurfaceX, diagonalSurfaceZ, diagonalDx, diagonalDy, 0.0);
         float diagonalExitTransmission = 1f - VoxelTracer.waterInterfaceReflectance(
                 diagonalIncidenceCosine, false);
         float expectedDiagonalExit = diagonalExitTransmission * (float) Math.exp(-0.2 * diagonalSurfaceT);
         check(Math.abs(diagonalExitVisibility[0] - expectedDiagonalExit) < 1e-5
                         && Math.abs(diagonalExitVisibility[1] - expectedDiagonalExit) < 1e-5
                         && Math.abs(diagonalExitVisibility[2] - expectedDiagonalExit) < 1e-5,
-                "diagonal water-to-air surface crossing applies one Fresnel event after in-water absorption");
+                "diagonal water-to-air surface crossing applies one Fresnel event after in-water absorption"
+                        + " (actual=" + diagonalExitVisibility[0] + ", expected=" + expectedDiagonalExit
+                        + ", t=" + diagonalSurfaceT + ", cosine=" + diagonalIncidenceCosine + ")");
 
         // ---- transmittance: partial blocks block light ----
         float[] pal = new float[SrLayout.MAX_PALETTE * 4]; float[] out = new float[3];
