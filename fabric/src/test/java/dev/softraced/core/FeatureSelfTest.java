@@ -213,6 +213,7 @@ public final class FeatureSelfTest {
                 "adjacent same-fluid voxels reconstruct an identical shared edge height");
         float[] seamWaterVisibility = new float[3];
         VoxelTracer.transmittance(seamWater, waterPalette,
+                1.25, 1.25, 1.5, 2.75, 1.25, 1.5,
                 VoxelTracer.TRANSPARENCY_PER_VOXEL, seamWaterVisibility);
         float expectedSeamWaterTransmission = (float) Math.exp(-0.2 * 1.5);
         check(Math.abs(seamWaterVisibility[0] - expectedSeamWaterTransmission) < 1e-5
