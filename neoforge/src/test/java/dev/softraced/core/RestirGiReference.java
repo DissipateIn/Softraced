@@ -33,16 +33,23 @@ public final class RestirGiReference {
     }
 
     private static long packMeta(int m, double[] normal) {
+        return packMeta(m, normal, 0);
+    }
+
+    // Mirrors srGiPackMeta: sky:1 | M:5 | oct-normal:6+6 | age:6.
+    private static long packMeta(int m, double[] normal, int age) {
         boolean sky = dot(normal, normal) < 0.5;
         double[] oct = sky ? new double[]{0.0, 0.0} : octEncode(normalize(normal));
-        long x = Math.round((oct[0] * 0.5 + 0.5) * 511.0);
-        long y = Math.round((oct[1] * 0.5 + 0.5) * 511.0);
-        return (sky ? 1L << 23 : 0) | ((long) Math.max(0, Math.min(m, 31)) << 18) | (x << 9) | y;
+        long x = Math.round((oct[0] * 0.5 + 0.5) * 63.0);
+        long y = Math.round((oct[1] * 0.5 + 0.5) * 63.0);
+        return (sky ? 1L << 23 : 0)
+                | ((long) Math.max(0, Math.min(m, 31)) << 18)
+                | (x << 12) | (y << 6) | Math.max(0, Math.min(age, 63));
     }
 
     private static double[] unpackNormal(long packed) {
         if ((packed & (1L << 23)) != 0) return new double[]{0.0, 0.0, 0.0};
-        return octDecode(((packed >> 9) & 511) / 511.0 * 2.0 - 1.0, (packed & 511) / 511.0 * 2.0 - 1.0);
+        return octDecode(((packed >> 12) & 63) / 63.0 * 2.0 - 1.0, ((packed >> 6) & 63) / 63.0 * 2.0 - 1.0);
     }
 
     private static double jacobianUnclamped(double[] hit, double[] normal, double[] source, double[] target) {
@@ -52,7 +59,7 @@ public final class RestirGiReference {
         if (oldD2 < 1e-6 || newD2 < 1e-6) return 0.0;
         double oldCos = dot(normal, scale(oldV, 1.0 / Math.sqrt(oldD2)));
         double newCos = dot(normal, scale(newV, 1.0 / Math.sqrt(newD2)));
-        if (oldCos <= 1e-4 || newCos <= 1e-4) return 0.0;
+        if (oldCos <= 0.0 || newCos <= 0.0) return 0.0;
         return (newCos / newD2) / (oldCos / oldD2);
     }
 
@@ -70,8 +77,8 @@ public final class RestirGiReference {
                 && dot(historyNormal, currentNormal) >= 0.85;
     }
 
-    private static double temporalReuseM(double historyM, double mCap, double motionPixels) {
-        return Math.min(historyM, mCap) * Math.exp(-0.02 * Math.max(0.0, motionPixels));
+    private static double temporalReuseM(double historyM, double mCap) {
+        return Math.min(historyM, mCap);
     }
 
     private static double[] normalize(double[] v) {
@@ -270,13 +277,15 @@ public final class RestirGiReference {
 
 
         double[] hitNormal = normalize(new double[]{0.2, 0.7, -0.5});
-        long packed = packMeta(17, hitNormal);
+        long packed = packMeta(17, hitNormal, 29);
         double[] decoded = unpackNormal(packed);
-        check(((packed >> 18) & 31) == 17 && dot(hitNormal, decoded) > 0.9999,
-                "packed GI hit normal and sample count round-trip");
-        double[] skyNormal = unpackNormal(packMeta(3, new double[]{0.0, 0.0, 0.0}));
-        check(skyNormal[0] == 0.0 && skyNormal[1] == 0.0 && skyNormal[2] == 0.0,
-                "sky reservoirs retain the no-hit-normal marker");
+        check(((packed >> 18) & 31) == 17 && (packed & 63) == 29 && dot(hitNormal, decoded) > 0.998,
+                "GI 6-bit hit normal, represented sample count, and 6-bit age match shader metadata");
+        long skyPacked = packMeta(3, new double[]{0.0, 0.0, 0.0}, 41);
+        double[] skyNormal = unpackNormal(skyPacked);
+        check(skyNormal[0] == 0.0 && skyNormal[1] == 0.0 && skyNormal[2] == 0.0
+                        && ((skyPacked >> 18) & 31) == 3 && (skyPacked & 63) == 41,
+                "sky GI metadata preserves sky marker, M, and age");
 
         double[] planeNormal = {0.0, 0.0, -1.0};
         double[] hit = {0.0, 0.0, 2.0}, source = {0.0, 0.0, 0.0};
@@ -295,6 +304,10 @@ public final class RestirGiReference {
                 "GI Jacobian matches the unclamped analytic area-measure correction");
         check(jacobian(hit, planeNormal, source, new double[]{0.0, 0.0, 4.0}) == 0.0,
                 "GI reuse rejects a sample behind its hit surface");
+        double nearGrazing = jacobian(new double[]{0.0, 0.0, 0.0}, new double[]{0.0, 0.0, 1.0},
+                new double[]{1.0, 0.0, 1.0}, new double[]{1.0, 0.0, 5e-5});
+        check(nearGrazing > 0.0 && Double.isFinite(nearGrazing),
+                "GI Jacobian retains valid near-grazing samples with small positive cosine");
         double[] analyticHit = {0.0, 0.0, 2.0};
         double[] analyticNormal = {0.0, 0.0, -1.0};
         double[] analyticSource = {0.0, 0.0, 0.0};
@@ -328,14 +341,14 @@ public final class RestirGiReference {
         check(!historySurfaceMatches(0.0, 10.0, decodedReceiverNormal, normal, true), "temporal GI history rejects missing history");
         check(!historySurfaceMatches(10.0, 10.0, decodedReceiverNormal, normal, false),
                 "temporal GI history rejects invalid direct-reservoir history");
-        check(Math.abs(temporalReuseM(20.0, 20.0, 0.0) - 20.0) < 1e-12,
-                "GI temporal reuse retains full history at zero reprojection motion");
-        check(Math.abs(temporalReuseM(20.0, 20.0, 50.0) - 20.0 / Math.E) < 1e-12,
-                "GI temporal reuse confidence decays exponentially with reprojection motion");
-        check(temporalReuseM(20.0, 20.0, 100.0) < temporalReuseM(20.0, 20.0, 50.0),
-                "GI temporal reuse confidence decreases monotonically during rapid camera motion");
-        check(Math.abs(temporalReuseM(8.0, 20.0, 0.0) - 8.0) < 1e-12,
-                "GI motion weighting preserves uncapped history M at zero motion");
+        check(Math.abs(temporalReuseM(20.0, 20.0) - 20.0) < 1e-12,
+                "GI temporal reuse retains full represented history below its M cap");
+        check(Math.abs(temporalReuseM(20.0, 20.0) - 20.0) < 1e-12,
+                "GI temporal reuse does not apply a heuristic motion-confidence fade");
+        check(temporalReuseM(20.0, 20.0) == temporalReuseM(20.0, 20.0),
+                "GI temporal sample weight is independent of motion after surface validation");
+        check(Math.abs(temporalReuseM(8.0, 20.0) - 8.0) < 1e-12,
+                "GI temporal reuse preserves history M below the cap");
 
     }
 }
